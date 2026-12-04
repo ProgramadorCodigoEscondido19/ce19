@@ -1,5 +1,4 @@
 from ui.responsive import Responsive
-from ui.responsive_layout import ResponsiveLayout
 import flet as ft
 from services.codificador_service import CodificadorService
 from services.alfabetos_service import AlfabetosService
@@ -10,18 +9,14 @@ from ui.compartir import compartir_texto, descargar_archivo
 from ui.tema import (
     PERLA_BORDE,
     PERLA_PURPURA,
-    SUPERFICIE_PERLADA,
     TEXTO_PRINCIPAL,
     TEXTO_SECUNDARIO,
     PURPURA_IOS,
     sombra_suave,
 )
 from ui.teclado import ocultar_teclado
-from ui.tareas import ejecutar_demorado
 from ui.sonidos import reproducir_resultado_8
 from ui.dialogos import cerrar_dialogo, mostrar_dialogo
-from core.app_state import state
-from core.event_bus import bus
 
 REFERENCIAS_INICIO = {
     "colores": {
@@ -46,25 +41,18 @@ class InicioView:
     def __init__(self, page, router):
         self.page = page
         self.router = router
-        self.historial = state.historial
         self.responsive = Responsive(self.page)
-        self.layout = ResponsiveLayout(self.page, self.responsive)
         self.page.on_resize = self._on_resize
 
         self.codificador_service = CodificadorService()
         self.motor = self.codificador_service.motor
         self.crear_controles()
-        state.bind(self._on_state_change)
-        bus.subscribe("historial_updated", self._on_historial_update)
 
     # =======================================
     # F (ON RESIZE)
     # =======================================
     def _on_resize(self, e):
         self.router.refrescar()
-
-    def get_page(self):
-        return self.page
 
     # =====================================================
     # CREAR CONTROLES
@@ -92,70 +80,111 @@ class InicioView:
             label="Ingrese texto",
             hint_text="Ej: Hola",
             multiline=True,
-            min_lines=1,
-            max_lines=2,
+            min_lines=2,
+            max_lines=3,
             expand=False,
-            text_size=18,
-            border_radius=18,
+            text_size=16,
+            label_style=ft.TextStyle(size=13, color=TEXTO_SECUNDARIO),
+            border_radius=14,
             filled=True,
-            bgcolor="#FCFAFF",
-            border_color="#E7DCEB",
-            focused_border_color="#A44BA8",
+            bgcolor="#FAF7FF",
+            border_color="#D8C8F0",
+            focused_border_color="#9B72CC",
+            content_padding=ft.Padding(left=16, top=14, right=16, bottom=14),
             on_submit=self.codificar,
             on_click=lambda e: self._activar_campo_texto(e.control),
         )
 
         self.modo_codificacion = ft.Dropdown(
-            label="Tipo de codificación",
             value="texto_a_numeros",
             options=[
                 ft.dropdown.Option("texto_a_numeros", text="Texto a números"),
                 ft.dropdown.Option("numeros_a_texto", text="Números a texto"),
             ],
-            border_radius=18,
+            border_radius=14,
             filled=True,
-            bgcolor="#FCFAFF",
-            border_color="#E7DCEB",
-            focused_border_color="#A44BA8",
+            bgcolor="#FAF7FF",
+            border_color="#D8C8F0",
+            focused_border_color="#9B72CC",
+            text_size=14,
+            content_padding=ft.Padding(left=16, top=10, right=16, bottom=10),
             on_select=self._actualizar_modo_codificacion,
         )
 
         self.alfabeto_selector = ft.Dropdown(
-            label="Alfabeto",
-            border_radius=18,
+            border_radius=14,
             filled=True,
-            bgcolor="#FCFAFF",
-            border_color="#E7DCEB",
-            focused_border_color="#A44BA8",
+            bgcolor="#FAF7FF",
+            border_color="#D8C8F0",
+            focused_border_color="#9B72CC",
+            text_size=14,
+            content_padding=ft.Padding(left=16, top=10, right=16, bottom=10),
             on_select=self._seleccionar_alfabeto,
+        )
+
+        self._modo_cod_wrapper = ft.Column(
+            spacing=4,
+            controls=[
+                ft.Text("Tipo de codificación", size=12, color=TEXTO_SECUNDARIO, weight=ft.FontWeight.W_500),
+                self.modo_codificacion,
+            ],
+        )
+        self._alfabeto_wrapper = ft.Column(
+            spacing=4,
+            controls=[
+                ft.Text("Alfabeto", size=12, color=TEXTO_SECUNDARIO, weight=ft.FontWeight.W_500),
+                self.alfabeto_selector,
+            ],
         )
         self.actualizar_alfabeto(actualizar_pantalla=False)
 
-        self.ayuda_modo = ft.Text(
-            "Texto normal: Hola → 9 + 18 + 13 + 1",
-            size=12,
-            color=TEXTO_SECUNDARIO,
+        self.ayuda_modo = ft.Container(
+            padding=ft.Padding(left=12, top=6, right=12, bottom=6),
+            bgcolor="#EEE8FF",
+            border_radius=10,
+            content=ft.Text(
+                "Texto normal: Hola → 9 + 18 + 13 + 1",
+                size=12,
+                color=TEXTO_SECUNDARIO,
+                italic=True,
+            ),
         )
 
         self.boton = ft.ElevatedButton(
             "CODIFICAR",
-            width=250,
-            height=45,
-            icon=ft.Icons.PLAY_ARROW,
+            width=200,
+            height=44,
+            icon=ft.Icons.PLAY_ARROW_ROUNDED,
+            style=ft.ButtonStyle(
+                bgcolor={"": "#9B72CC"},
+                color={"": "#FFFFFF"},
+                shape=ft.RoundedRectangleBorder(radius=12),
+                elevation={"": 2},
+            ),
             on_click=self.codificar,
         )
 
         self.boton_limpiar = ft.OutlinedButton(
             "Limpiar",
-            height=45,
-            icon=ft.Icons.CLEAR,
+            height=44,
+            icon=ft.Icons.CLEAR_ROUNDED,
+            style=ft.ButtonStyle(
+                side={"": ft.BorderSide(1.5, "#D8C8F0")},
+                shape=ft.RoundedRectangleBorder(radius=12),
+                color={"": TEXTO_SECUNDARIO},
+            ),
             on_click=self.limpiar_codificador,
         )
 
         self.boton_comparar = ft.OutlinedButton(
             "Comparar",
-            height=45,
-            icon=ft.Icons.COMPARE_ARROWS,
+            height=44,
+            icon=ft.Icons.COMPARE_ARROWS_ROUNDED,
+            style=ft.ButtonStyle(
+                side={"": ft.BorderSide(1.5, "#D8C8F0")},
+                shape=ft.RoundedRectangleBorder(radius=12),
+                color={"": TEXTO_SECUNDARIO},
+            ),
             on_click=self.abrir_comparacion,
         )
 
@@ -182,10 +211,10 @@ class InicioView:
         return ft.Container(
             expand=expand,
             padding=padding,
-            bgcolor=SUPERFICIE_PERLADA,
-            border=ft.Border.all(1, PERLA_BORDE),
-            border_radius=20,
-            shadow=sombra_suave(0.055, 18, 0, 6),
+            bgcolor="#FAF7FF",
+            border=ft.Border.all(1.2, "#D8C8F0"),
+            border_radius=18,
+            shadow=sombra_suave(0.045, 22, 0, 5),
             content=content,
         )
 
@@ -217,8 +246,8 @@ class InicioView:
         self.titulo.size = 22 if es_movil else 26 if es_tablet else 30
         self.boton.width = None if es_movil else 220 if es_tablet else 250
         self.palabra_input.max_lines = 4 if es_movil else 2
-        self.alfabeto_selector.visible = puede_elegir_alfabeto
-        self.modo_codificacion.visible = not solo_texto_a_numeros
+        self._alfabeto_wrapper.visible = puede_elegir_alfabeto
+        self._modo_cod_wrapper.visible = not solo_texto_a_numeros
         if not puede_elegir_alfabeto:
             self.alfabeto_selector.value = AlfabetosService.ID_BASE
             self.codificador_service.usar_alfabeto_temporal(AlfabetosService.ID_BASE)
@@ -245,64 +274,100 @@ class InicioView:
 
         panel_formulario = self._tarjeta_visual(
             ft.Column(
-                spacing=14,
+                spacing=16,
                 controls=[
+                    # Encabezado
                     ft.Row(
                         alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
                         controls=[
                             ft.Text(
                                 "Entrada",
-                                size=16,
-                                weight=ft.FontWeight.BOLD,
+                                size=15,
+                                weight=ft.FontWeight.W_600,
                                 color=TEXTO_PRINCIPAL,
                             ),
                             self.referencias_inicio,
                         ],
                     ),
+                    ft.Divider(height=1, color="#D8C8F0"),
+                    # Campo de texto
                     self.palabra_input,
-                    self.alfabeto_selector,
-                    self.modo_codificacion,
-                    self.ayuda_modo,
-                    ft.Container(
-                        padding=ft.Padding(left=12, top=6, right=12, bottom=6),
-                        bgcolor=PERLA_PURPURA,
-                        border=ft.Border.all(1, PERLA_BORDE),
-                        border_radius=16,
-                        content=ft.Text(
-                            "Código 19",
-                            size=13,
-                            color=PURPURA_IOS,
-                            weight=ft.FontWeight.BOLD,
-                        ),
+                    # Selectores en fila si hay espacio
+                    ft.Column(
+                        spacing=12,
+                        controls=[
+                            self._alfabeto_wrapper,
+                            self._modo_cod_wrapper,
+                        ],
                     ),
+                    # Ayuda
+                    self.ayuda_modo,
+                    # Badge Código 19
+                    ft.Row(
+                        controls=[
+                            ft.Container(
+                                padding=ft.Padding(left=14, top=7, right=14, bottom=7),
+                                bgcolor=PERLA_PURPURA,
+                                border=ft.Border.all(1, PERLA_BORDE),
+                                border_radius=99,
+                                content=ft.Row(
+                                    tight=True,
+                                    spacing=6,
+                                    controls=[
+                                        ft.Icon(ft.Icons.STAR_ROUNDED, size=14, color=PURPURA_IOS),
+                                        ft.Text(
+                                            "Código 19",
+                                            size=12,
+                                            color=PURPURA_IOS,
+                                            weight=ft.FontWeight.W_600,
+                                        ),
+                                    ],
+                                ),
+                            ),
+                        ],
+                    ),
+                    ft.Divider(height=1, color="#D8C8F0"),
+                    # Acciones
                     acciones,
                     self.mensaje_exito,
                     self.mensaje_error,
                 ],
             ),
+            padding=20,
             expand=not es_movil,
         )
 
         panel_resultado = self._tarjeta_visual(
             ft.Column(
                 expand=not es_movil,
-                spacing=12,
+                spacing=16,
                 controls=[
                     ft.Row(
                         alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
                         controls=[
                             ft.Text(
                                 "Resultado",
-                                size=16,
-                                weight=ft.FontWeight.BOLD,
+                                size=15,
+                                weight=ft.FontWeight.W_600,
                                 color=TEXTO_PRINCIPAL,
                             ),
-                            ft.Icon(ft.Icons.INSIGHTS, color=PURPURA_IOS, size=22),
+                            ft.Container(
+                                width=32,
+                                height=32,
+                                border_radius=10,
+                                bgcolor=PERLA_PURPURA,
+                                alignment=ft.Alignment(0, 0),
+                                content=ft.Icon(ft.Icons.INSIGHTS_ROUNDED, color=PURPURA_IOS, size=18),
+                            ),
                         ],
                     ),
+                    ft.Divider(height=1, color="#D8C8F0"),
                     ft.Container(expand=not es_movil, content=self.resultado_actual),
                 ],
             ),
+            padding=20,
             expand=not es_movil,
         )
 
@@ -329,10 +394,10 @@ class InicioView:
 
     def _padding_responsive(self):
         if self.responsive.is_mobile():
-            return 4
+            return ft.Padding(left=8, top=10, right=8, bottom=10)
         if self.responsive.is_tablet():
-            return 6
-        return 8
+            return ft.Padding(left=14, top=14, right=14, bottom=14)
+        return ft.Padding(left=20, top=16, right=20, bottom=16)
 
     def _crear_boton_referencia(self, clave):
         referencia = REFERENCIAS_INICIO[clave]
@@ -361,9 +426,6 @@ class InicioView:
             referencia["archivo"],
             f"Guardar {referencia['titulo']}",
         )
-
-    def abrir_referencia_colores(self, e=None):
-        self.abrir_referencia_imagen("colores")
 
     def abrir_referencia_imagen(self, clave):
         referencia = REFERENCIAS_INICIO[clave]
@@ -652,11 +714,6 @@ class InicioView:
         if self.modo_codificacion.value != "numeros_a_texto" and datos.get("resultado") == 8:
             reproducir_resultado_8(self.page)
 
-        def guardar_historial():
-            self.historial.agregar(datos, notificar=False)
-
-        ejecutar_demorado(self.page, 0.01, guardar_historial)
-
     def _activar_campo_texto(self, campo):
         campo.can_request_focus = True
         try:
@@ -723,24 +780,3 @@ class InicioView:
             nombre,
             "Guardar codificacion en el dispositivo",
         )
-
-    # ======================================================
-    # OCULTAR MENSAJE
-    # ======================================================
-    def ocultar_mensaje_exito(self):
-        try:
-            self.mensaje_exito.visible = False
-            self.page.update()
-        except RuntimeError:
-            pass
-
-    def _on_state_change(self, event=None):
-        if event == "update":
-            if hasattr(self, "resultado_actual"):
-                self.resultado_actual.update()
-                self.page.update()
-            return
-        self.page.update()
-
-    def _on_historial_update(self, data):
-        self.page.update()

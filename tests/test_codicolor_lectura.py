@@ -1,5 +1,6 @@
 """Casos de diccionarios y continuidad incremental de lectura."""
 import os
+import re
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -9,7 +10,13 @@ _storage = tempfile.TemporaryDirectory()
 os.environ["FLET_APP_STORAGE_DATA"] = _storage.name
 
 import flet as ft
-from logica.analizador_colores import analizar_codigo_visual, tokenizar, exportar_pdf_colores, resumen_colores_informe
+from logica.analizador_colores import (
+    analizar_codigo_visual,
+    conteo_colores_palabras,
+    exportar_pdf_colores,
+    resumen_colores_informe,
+    tokenizar,
+)
 from pathlib import Path
 from router import Router
 from vistas.analizador_colores import AnalizadorColoresView
@@ -40,6 +47,47 @@ class CodicolorTest(unittest.TestCase):
         for digito in range(10):
             self.assertEqual(conteos["Total"][digito], sum(conteos[e][digito] for e in ("Texto", "Primario", "Secundario", "Terciario")))
 
+    def test_conteo_colores_lala_respeta_repeticiones(self):
+        resultado = analizar_codigo_visual("LALA")
+        self.assertEqual(
+            resultado["conteo_colores_palabras"],
+            {
+                "una_cifra": {1: 2, 4: 2},
+                "dos_cifras": {1: 2, 3: 2},
+                "total": {1: 4, 3: 2, 4: 2},
+            },
+        )
+
+    def test_conteo_colores_excluye_valores_de_tres_cifras(self):
+        resultado = analizar_codigo_visual("AAB", {"A": 999, "B": 10})
+        self.assertEqual(
+            conteo_colores_palabras(resultado),
+            {
+                "una_cifra": {1: 1},
+                "dos_cifras": {0: 1, 1: 1},
+                "total": {0: 1, 1: 2},
+            },
+        )
+
+    def test_numeros_escritos_se_cuentan_digito_por_digito(self):
+        resultado = analizar_codigo_visual("LALA 19")
+        self.assertEqual(
+            resultado["conteo_colores_palabras"],
+            {
+                "una_cifra": {1: 3, 4: 2, 9: 1},
+                "dos_cifras": {1: 2, 3: 2},
+                "total": {1: 5, 3: 2, 4: 2, 9: 1},
+            },
+        )
+        self.assertEqual(
+            analizar_codigo_visual("99")["conteo_colores_palabras"],
+            {
+                "una_cifra": {9: 2},
+                "dos_cifras": {},
+                "total": {9: 2},
+            },
+        )
+
     def test_pdf_completo_sin_paginas_de_detalle(self):
         resultados = []
         for nombre, valores in (("Biblico", {"CH": 4}), ("Americano", {"C": 3, "H": 8})):
@@ -47,7 +95,7 @@ class CodicolorTest(unittest.TestCase):
             r["diccionario_nombre"] = nombre
             resultados.append(r)
         with tempfile.TemporaryDirectory() as carpeta:
-            for formato, paginas in (("pc", 4), ("celular", 8)):
+            for formato, paginas in (("pc", 6), ("celular", 8)):
                 ruta = Path(carpeta) / f"{formato}.pdf"
                 exportar_pdf_colores(resultados[0], archivo=ruta, formato=formato, resultados=resultados)
                 contenido = ruta.read_bytes()
@@ -58,6 +106,19 @@ class CodicolorTest(unittest.TestCase):
                 self.assertEqual(contenido.count(b"RESUMEN DE COLORES"), 2)
                 self.assertIn(b"Letras: 1", contenido)
                 self.assertIn(b"Letras: 2", contenido)
+
+    def test_pdf_texto_largo_conserva_inicio_y_final(self):
+        texto = "INICIO " + "PALABRA " * 180 + "FINAL"
+        resultado = analizar_codigo_visual(texto)
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta = Path(carpeta) / "largo.pdf"
+            exportar_pdf_colores(resultado, archivo=ruta, formato="pc")
+            contenido = ruta.read_bytes()
+            self.assertIn(b"INICIO", contenido)
+            self.assertIn(b"FINAL", contenido)
+            paginas = re.search(rb"/Type /Pages .*?/Count (\d+)", contenido)
+            self.assertIsNotNone(paginas)
+            self.assertGreater(int(paginas.group(1)), 2)
 
     def test_analisis_apilados_y_acciones_por_diccionario(self):
         for ancho in (390, 1280):
@@ -76,10 +137,12 @@ class CodicolorTest(unittest.TestCase):
             for seccion, resultado in zip(secciones, resultados):
                 encabezado = seccion.controls[0].content.controls[0].value
                 self.assertIn(resultado["diccionario_nombre"], encabezado)
-                self.assertEqual(len(seccion.controls), 6)
+                self.assertEqual(len(seccion.controls), 8)
+                self.assertEqual(seccion.controls[4].content.controls[0].value, "Cantidad de colores en las palabras")
+                self.assertEqual(seccion.controls[5].content.controls[0].value, "Cantidad del texto")
                 for indice, metodo in enumerate(("guardar_resultado", "abrir_opciones_pdf", "abrir_opciones_copiado")):
                     with patch.object(vista, metodo) as accion:
-                        seccion.controls[4].controls[indice].on_click(None)
+                        seccion.controls[6].controls[indice].on_click(None)
                         accion.assert_called_once_with(None)
                         self.assertIs(vista.resultado, resultado)
             # Cambiar la escala o refrescar conserva todos los analisis.

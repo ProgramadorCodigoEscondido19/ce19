@@ -3,8 +3,6 @@ import traceback
 
 import flet as ft
 
-from core.app_state import state
-from logica.historial import Historial
 from ui.tema import APP_NAME, APP_VERSION, FONDO_APP, PERLA_PANEL, PERLA_PURPURA, PURPURA_IOS, icono_estrella
 from services.rutas_service import RutasService
 from services.vistas_registry_service import VistasRegistryService
@@ -21,11 +19,10 @@ class AppStartupService:
     Version final del Camino 1:
     - usa AppPaths si existe
     - registra vistas desde VistasRegistryService
-    - mantiene backup automatico tolerante
     - mantiene pantalla de error clara
     """
 
-    RUTAS_BASE = ("datos", "backups", "logs")
+    RUTAS_BASE = ("datos", "logs")
 
     @staticmethod
     def preparar_estructura_base():
@@ -34,11 +31,6 @@ class AppStartupService:
             return
         for ruta in AppStartupService.RUTAS_BASE:
             Path(ruta).mkdir(parents=True, exist_ok=True)
-
-    @staticmethod
-    def inicializar_estado(page=None):
-        state.historial = Historial(page=page)
-        return state
 
     @staticmethod
     def precalentar_biblia(page):

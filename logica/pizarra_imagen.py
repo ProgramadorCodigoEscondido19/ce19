@@ -480,13 +480,6 @@ def convertir_png_base64_a_jpg_base64(imagen_png_base64, calidad=88):
     return base64.b64encode(salida.getvalue()).decode("ascii")
 
 
-def renderizar_lienzo_jpg_base64(lienzo, ancho=900, alto=520, calidad=88):
-    return convertir_png_base64_a_jpg_base64(
-        renderizar_lienzo_png_base64(lienzo, ancho, alto),
-        calidad=calidad,
-    )
-
-
 def renderizar_lienzo_exportable_base64(lienzo, ancho=900, alto=520):
     png = renderizar_lienzo_png_base64(lienzo, ancho, alto)
 

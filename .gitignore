@@ -22,6 +22,7 @@ __pycache__/
 
 # Archivos temporales y logs
 logs/
+tmp/
 *.log
 *.tmp
 *.bak
@@ -49,3 +50,6 @@ datos/exportaciones/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Material auxiliar que no forma parte de la aplicacion
+assets/investigacion.jpg

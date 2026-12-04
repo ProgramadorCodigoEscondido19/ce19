@@ -46,29 +46,3 @@ def registrar_error(origen: str, error=None, contexto: str | None = None):
             archivo.write("\n".join(partes))
     except Exception:
         pass
-
-
-def leer_ultimos_errores(max_chars: int = 12000) -> str:
-    try:
-        _asegurar_logs()
-        if not ARCHIVO_ERRORES.exists():
-            return "Todavía no hay errores registrados."
-
-        texto = ARCHIVO_ERRORES.read_text(encoding="utf-8", errors="replace")
-        if not texto.strip():
-            return "Todavía no hay errores registrados."
-
-        if len(texto) > max_chars:
-            return "... LOG RECORTADO, MOSTRANDO EL FINAL ...\n\n" + texto[-max_chars:]
-        return texto
-    except Exception as error:
-        return f"No se pudo leer el log de errores: {error}"
-
-
-def limpiar_log_errores():
-    try:
-        _asegurar_logs()
-        ARCHIVO_ERRORES.write_text("", encoding="utf-8")
-        return True
-    except Exception:
-        return False

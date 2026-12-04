@@ -17,6 +17,7 @@ from logica.biblia import (
 )
 from services.app_config_service import AppConfigService
 from services.biblia_service import BibliaService
+from vistas.biblia import BibliaView
 
 
 class IntegridadBibliaTest(unittest.TestCase):
@@ -33,7 +34,7 @@ class IntegridadBibliaTest(unittest.TestCase):
     def test_indices_invalidos_no_devuelven_final(self):
         with patch.object(BibliaService, "libro_por_nombre", return_value=self.libros[0]):
             for indice in (0, -1, -2, "0", None, "invalido", 999):
-                for metodo in ("obtener_capitulo", "obtener_secciones", "obtener_parrafos"):
+                for metodo in ("obtener_capitulo", "obtener_parrafos"):
                     self.assertEqual(getattr(BibliaService, metodo)("Prueba", indice), [])
                 self.assertEqual(BibliaService.obtener_versiculo("Prueba", 1, indice), "")
             self.assertEqual(BibliaService.obtener_versiculo("Prueba", 1, 2), "ultimo")
@@ -44,8 +45,8 @@ class IntegridadBibliaTest(unittest.TestCase):
             self.assertEqual(cargar_resaltados(self.ruta), {})
             self.assertEqual(cargar_comentarios(self.ruta), {})
 
-    def test_guardados_conservan_texto_y_referencias(self):
-        datos = {"Prueba|1|1": {"texto": "Anotación", "referencias": ["Juan 3:16"]}}
+    def test_guardados_conservan_texto(self):
+        datos = {"Prueba|1|1": {"texto": "Anotación"}}
         for guardar, cargar in ((guardar_resaltados, cargar_resaltados),
                                 (guardar_comentarios, cargar_comentarios)):
             guardar(datos, self.ruta)
@@ -69,13 +70,17 @@ class IntegridadBibliaTest(unittest.TestCase):
         self.assertEqual(json.loads(self.ruta.read_text()), {"original": True})
         self.assertEqual(list(self.ruta.parent.glob("*.tmp")), [])
 
-    def test_ultima_lectura_y_historial_toleran_tipos_incorrectos(self):
-        with patch("services.biblia_service.ULTIMA_LECTURA_ARCHIVO", self.ruta):
-            self.ruta.write_text('[]', encoding="utf-8")
-            self.assertEqual(BibliaService.cargar_ultima_lectura(), {})
-        with patch("services.biblia_service.HISTORIAL_REFERENCIAS_ARCHIVO", self.ruta):
-            self.ruta.write_text('[null, 4, {"referencia": "Juan 3:16"}]', encoding="utf-8")
-            self.assertEqual(BibliaService.cargar_historial_referencias(), [{"referencia": "Juan 3:16"}])
+    def test_comentarios_ya_no_guardan_referencias(self):
+        vista = BibliaView.__new__(BibliaView)
+        vista.comentarios = {
+            "Prueba|1|1": {"texto": "Anterior", "referencias": ["Juan 3:16"]}
+        }
+
+        vista._guardar_datos_comentario("Prueba|1|1", "Actualizado")
+
+        self.assertEqual(vista.comentarios["Prueba|1|1"], {"texto": "Actualizado"})
+        self.assertFalse(hasattr(BibliaService, "parsear_referencia"))
+        self.assertFalse(hasattr(BibliaService, "cargar_historial_referencias"))
 
     def test_carga_concurrente_y_refresco_de_indices(self):
         class ServicioAislado(BibliaService):

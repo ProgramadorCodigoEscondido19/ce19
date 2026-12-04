@@ -619,101 +619,6 @@ class PizarraView:
 
         return max(ANCHO_LIENZO, int(math.ceil(ancho_visible)), int(math.ceil(ancho_objetos)))
 
-    def _control_objeto(self, objeto):
-        tipo = objeto["tipo"]
-
-        if tipo == "linea":
-            x1, y1 = objeto["desde"]
-            x2, y2 = objeto["hasta"]
-            sx1, sy1 = self._pantalla((x1, y1))
-            sx2, sy2 = self._pantalla((x2, y2))
-            largo = max(math.hypot(sx2 - sx1, sy2 - sy1), 1)
-            angulo = math.atan2(y2 - y1, x2 - x1)
-
-            return ft.Container(
-                left=sx1,
-                top=sy1 - objeto["grosor"] * self.zoom / 2,
-                width=largo,
-                height=max(objeto["grosor"] * self.zoom, 1),
-                bgcolor=objeto["color"],
-                border_radius=max(objeto["grosor"] * self.zoom / 2, 1),
-                rotate=ft.Rotate(
-                    angle=angulo,
-                    alignment=ft.Alignment(-1, 0),
-                ),
-            )
-
-        if tipo == "trazo":
-            return ft.Container()
-
-        if tipo in ("rectangulo", *FORMAS_3D):
-            x1, y1 = objeto["desde"]
-            x2, y2 = objeto["hasta"]
-            sx1, sy1 = self._pantalla((x1, y1))
-            sx2, sy2 = self._pantalla((x2, y2))
-
-            return ft.Container(
-                left=min(sx1, sx2),
-                top=min(sy1, sy2),
-                width=max(abs(sx2 - sx1), 4),
-                height=max(abs(sy2 - sy1), 4),
-                border=ft.Border.all(max(objeto["grosor"] * self.zoom, 1), objeto["color"]),
-            )
-
-        if tipo == "circulo":
-            x1, y1 = objeto["desde"]
-            x2, y2 = objeto["hasta"]
-            sx1, sy1 = self._pantalla((x1, y1))
-            sx2, sy2 = self._pantalla((x2, y2))
-            medida = max(abs(sx2 - sx1), abs(sy2 - sy1), 6)
-
-            return ft.Container(
-                left=min(sx1, sx2),
-                top=min(sy1, sy2),
-                width=medida,
-                height=medida,
-                shape=ft.BoxShape.CIRCLE,
-                border=ft.Border.all(max(objeto["grosor"] * self.zoom, 1), objeto["color"]),
-            )
-
-        if tipo == "texto":
-            sx, sy = self._pantalla((objeto["x"], objeto["y"]))
-            texto = objeto.get("texto", "")
-            size = max(14, objeto["grosor"] * 5 * self.zoom)
-            ancho = max(len(texto) * size * 0.68 + 24, 72)
-            alto = max(size * 1.55 + 16, 42)
-            indice = self._indice_objeto(objeto)
-            seleccionado = indice in self._indices_seleccionados()
-
-            return ft.GestureDetector(
-                left=sx - 8,
-                top=sy - 8,
-                mouse_cursor=ft.MouseCursor.MOVE,
-                on_tap=lambda e, obj=objeto: self._seleccionar_objeto_directo(obj),
-                on_double_tap_down=lambda e, obj=objeto: self._activar_movimiento_objeto_directo(obj),
-                on_long_press_start=lambda e, obj=objeto: self._activar_movimiento_objeto_directo(obj),
-                on_long_press_end=lambda e: self._finalizar_movimiento_gesto(),
-                on_pan_update=lambda e, obj=objeto: self._mover_objeto_directo(obj, e),
-                content=ft.Container(
-                    width=ancho,
-                    height=alto,
-                    padding=ft.Padding(left=8, top=6, right=8, bottom=6),
-                    border=(
-                        ft.Border.all(1.5, PURPURA_IOS)
-                        if seleccionado
-                        else None
-                    ),
-                    border_radius=6,
-                    content=ft.Text(
-                        texto,
-                        color=objeto["color"],
-                        size=size,
-                        weight=ft.FontWeight.BOLD,
-                    ),
-                ),
-            )
-
-        return ft.Container()
 
     def _pan_start(self, e):
         punto = self._punto(e.local_position)
@@ -960,13 +865,6 @@ class PizarraView:
         self._ultimo = punto
         self._redibujar_lienzo()
 
-    def _mover_seleccion_por_delta(self, dx, dy):
-        seleccion = self._indices_seleccionados()
-
-        if not seleccion:
-            return
-
-        self.mover_objetos(seleccion, dx, dy)
 
     def _finalizar_movimiento_gesto(self, redibujar=True):
         self._modo_mover_gesto = False
@@ -1465,44 +1363,8 @@ class PizarraView:
             )
         ]
 
-    def _forma_borrado_punto(self, punto, tamano=None):
-        tamano = max(tamano or self.borrador, 1)
-        medida = max(tamano * self.zoom, 1)
-        sx, sy = self._pantalla(punto)
-        return cv.Rect(
-            sx - medida / 2,
-            sy - medida / 2,
-            medida,
-            medida,
-            paint=self._pintura_relleno(self.lienzos[self.lienzo_actual].get("fondo", "#FFFFFF")),
-        )
 
-    def _forma_borrado_segmento(self, desde, hasta, tamano=None):
-        tamano = max(tamano or self.borrador, 1)
-        sx1, sy1 = self._pantalla(desde)
-        sx2, sy2 = self._pantalla(hasta)
-        return cv.Line(
-            sx1,
-            sy1,
-            sx2,
-            sy2,
-            paint=self._pintura_borrador(tamano),
-        )
 
-    def _agregar_formas_canvas(self, formas):
-        if not formas:
-            return
-
-        if not self.canvas:
-            self._redibujar_lienzo()
-            return
-
-        self.canvas.shapes.extend(formas)
-
-        try:
-            self.canvas.update()
-        except (RuntimeError, AssertionError):
-            self._redibujar_lienzo()
 
     def _iniciar_borrado_canvas(self):
         if not self.canvas or self._borrado_actual is None:
@@ -1587,56 +1449,8 @@ class PizarraView:
 
         return self._formas_con_borde_blanco(path, color, grosor)
 
-    def _controles_lienzo(self):
-        lienzo = self.lienzos[self.lienzo_actual]
-        controles = []
 
-        for objeto in lienzo["objetos"]:
-            controles.extend(self._controles_objeto(objeto))
 
-        controles.extend(self._overlays_lienzo())
-        return controles
-
-    def _controles_objeto(self, objeto):
-        if objeto.get("tipo") == "trazo":
-            return self._controles_trazo(objeto)
-
-        return [self._control_objeto(objeto)]
-
-    def _controles_trazo(self, objeto):
-        puntos = objeto.get("puntos", [])
-        grosor = objeto.get("grosor", self.grosor)
-        color = objeto.get("color", self.color)
-
-        if len(puntos) < 2:
-            if not puntos:
-                return []
-
-            sx, sy = self._pantalla(puntos[0])
-            medida = max(grosor * self.zoom, 2)
-            return [
-                ft.Container(
-                    left=sx - medida / 2,
-                    top=sy - medida / 2,
-                    width=medida,
-                    height=medida,
-                    bgcolor=color,
-                    shape=ft.BoxShape.CIRCLE,
-                )
-            ]
-
-        return [
-            self._control_objeto(
-                {
-                    "tipo": "linea",
-                    "desde": puntos[indice],
-                    "hasta": puntos[indice + 1],
-                    "color": color,
-                    "grosor": grosor,
-                }
-            )
-            for indice in range(len(puntos) - 1)
-        ]
 
     def _redibujar_lienzo(self):
         if not self.canvas or not self.overlay_stack:
@@ -1829,14 +1643,6 @@ class PizarraView:
 
         return []
 
-    def _indice_objeto(self, objeto):
-        objetos = self.lienzos[self.lienzo_actual]["objetos"]
-
-        for indice, actual in enumerate(objetos):
-            if actual is objeto:
-                return indice
-
-        return None
 
     def _seleccionar_indice_directo(self, indice):
         objetos = self.lienzos[self.lienzo_actual]["objetos"]
@@ -1883,58 +1689,8 @@ class PizarraView:
             e.local_delta.y / max(self.zoom, 0.3),
         )
 
-    def _seleccionar_objeto_directo(self, objeto):
-        if self.herramienta != "seleccionar":
-            return
 
-        indice = self._indice_objeto(objeto)
 
-        if indice is None:
-            return
-
-        self.objeto_seleccionado = indice
-        self.objetos_seleccionados = [indice]
-        self._moviendo_objeto = True
-        self._cuadro_seleccion = None
-        self._redibujar_lienzo()
-
-    def _activar_movimiento_objeto_directo(self, objeto):
-        if self.herramienta != "seleccionar":
-            return
-
-        indice = self._indice_objeto(objeto)
-
-        if indice is None:
-            return
-
-        self.objeto_seleccionado = indice
-        self.objetos_seleccionados = [indice]
-        self._modo_mover_gesto = True
-        self._moviendo_objeto = True
-        self._cuadro_seleccion = None
-        self._ultimo_offset_largo = None
-        self._redibujar_lienzo()
-
-    def _mover_objeto_directo(self, objeto, e):
-        if (
-            self.herramienta != "seleccionar"
-            or not self._modo_mover_gesto
-            or not e.local_delta
-        ):
-            return
-
-        indice = self._indice_objeto(objeto)
-
-        if indice is None:
-            return
-
-        self.objeto_seleccionado = indice
-        self.objetos_seleccionados = [indice]
-        self.mover_objetos(
-            [indice],
-            e.local_delta.x / max(self.zoom, 0.3),
-            e.local_delta.y / max(self.zoom, 0.3),
-        )
 
     def _punto_en_seleccion(self, punto):
         seleccion = self._indices_seleccionados()
@@ -2307,48 +2063,6 @@ class PizarraView:
             "usar_fondo": True,
         }
 
-    def _trazo_sin_borrado(self, objeto, punto):
-        puntos = objeto.get("puntos", [])
-        radio = max(self.borrador / 2, objeto.get("grosor", 4) + 4)
-
-        if len(puntos) < 2:
-            if self._punto_toca_objeto(punto, objeto):
-                return []
-            return [objeto]
-
-        partes = []
-        actual = []
-        hubo_borrado = False
-
-        for indice in range(len(puntos) - 1):
-            desde = puntos[indice]
-            hasta = puntos[indice + 1]
-            toca = self._distancia_segmento(punto, desde, hasta) <= radio
-
-            if toca:
-                hubo_borrado = True
-
-                if len(actual) >= 2:
-                    nuevo = copy.deepcopy(objeto)
-                    nuevo["puntos"] = actual
-                    partes.append(nuevo)
-
-                actual = []
-                continue
-
-            if not actual:
-                actual = [desde, hasta]
-            else:
-                if actual[-1] != desde:
-                    actual.append(desde)
-                actual.append(hasta)
-
-        if len(actual) >= 2:
-            nuevo = copy.deepcopy(objeto)
-            nuevo["puntos"] = actual
-            partes.append(nuevo)
-
-        return partes if hubo_borrado else [objeto]
 
     def _agregar_objeto(self, objeto):
         if self._objeto_es_invisible_en_fondo(objeto):
@@ -2565,8 +2279,6 @@ class PizarraView:
         self.page.snack_bar.open = True
         self.page.update()
 
-    def actualizar_texto(self, texto):
-        self.texto = texto
 
     def actualizar_grosor(self, valor):
         self.grosor = int(float(valor))
@@ -2729,22 +2441,3 @@ class PizarraView:
 
         compacto["objetos"] = objetos
         return compacto
-
-    def _capturar_lienzo_base64(self):
-        try:
-            screenshot = self.screenshot_ref.current
-
-            if screenshot is None:
-                return None
-
-            captura = screenshot.capture(pixel_ratio=2, delay=50)
-
-            if not captura:
-                return None
-
-            if isinstance(captura, str):
-                return captura
-
-            return base64.b64encode(captura).decode("ascii")
-        except Exception:
-            return None

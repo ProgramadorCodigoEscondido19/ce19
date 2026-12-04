@@ -137,15 +137,6 @@ def variantes_numero(numero):
     return {normalizar_busqueda(variante) for variante in variantes}
 
 
-def normalizar_versiculo(texto):
-    texto = re.sub(r"\s+", " ", str(texto)).strip()
-    texto = re.sub(r"\s+([,.;:!?])", r"\1", texto)
-    texto = re.sub(r"([¿¡])\s+", r"\1", texto)
-    texto = re.sub(r"\(\s+", "(", texto)
-    texto = re.sub(r"\s+\)", ")", texto)
-    return texto
-
-
 def cargar_biblia(archivo=BIBLIA_ARCHIVO):
     if not os.path.exists(archivo):
         archivo_json = ruta_recurso("datos/biblia_rvr1960.json")

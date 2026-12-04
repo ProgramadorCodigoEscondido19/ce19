@@ -3,7 +3,6 @@
 from datetime import datetime
 from pathlib import Path
 import re
-import textwrap
 import unicodedata
 import zlib
 
@@ -179,14 +178,36 @@ class ExportadorBibliaCodificada:
 
     @staticmethod
     def _envolver_pdf(texto, ancho=92):
-        """Parte lineas extensas para una pagina A4 sin cargar imagenes en memoria."""
+        """Envuelve sin separar las letras de una palabra codificada.
+
+        ``_`` une letras y nunca es un punto de corte. ``__`` separa palabras,
+        por lo que se conserva al final del renglon cuando el PDF necesita saltar.
+        """
         texto = str(texto or "")
-        return textwrap.wrap(
-            texto,
-            width=ancho,
-            break_long_words=True,
-            break_on_hyphens=False,
-        ) or [""]
+        unidades = re.findall(r".+?(?:__|\s+|$)", texto)
+        lineas = []
+        actual = ""
+
+        for unidad in unidades:
+            candidato = actual + unidad
+            if actual and len(candidato.rstrip()) > ancho:
+                lineas.append(actual.rstrip())
+                actual = unidad.lstrip()
+            else:
+                actual = candidato
+
+        if actual or not lineas:
+            lineas.append(actual.rstrip())
+
+        return lineas
+
+    @staticmethod
+    def _tamano_pdf_para_linea(texto, tamanio, ancho_maximo=510):
+        """Reduce solo una linea excepcionalmente larga; nunca corta su palabra."""
+        ancho_estimado = max(1.0, len(str(texto or "")) * float(tamanio) * 0.56)
+        if ancho_estimado <= ancho_maximo:
+            return float(tamanio)
+        return max(3.5, float(tamanio) * ancho_maximo / ancho_estimado)
 
     @staticmethod
     def _pdf_hex(texto):
@@ -320,10 +341,11 @@ class ExportadorBibliaCodificada:
                 x_texto = 42
                 texto_a_dibujar = fragmento
                 comandos_resaltado = []
+                tamanio_linea = self._tamano_pdf_para_linea(fragmento, tamanio)
 
                 # Resalta solo la altura real de cada subtitulo, sin alcanzar otros renglones.
                 if resaltado and texto_resaltado and indice_fragmento == 0 and fragmento.startswith(texto_resaltado):
-                    ancho_fondo = self._ancho_aproximado(texto_resaltado, tamanio)
+                    ancho_fondo = self._ancho_aproximado(texto_resaltado, tamanio_linea)
                     base_fondo = y - (3 if negrita else 2)
                     alto_fondo = 15 if negrita else 11
                     comandos_resaltado.extend(
@@ -333,7 +355,7 @@ class ExportadorBibliaCodificada:
                             f"42 {base_fondo} {ancho_fondo:.1f} {alto_fondo} re f",
                             "Q",
                             "BT",
-                            f"/{fuente} {tamanio} Tf",
+                            f"/{fuente} {tamanio_linea:.2f} Tf",
                             f"{self._pdf_rgb(resaltado['texto'])} rg",
                             f"1 0 0 1 42 {y} Tm",
                             f"<{self._pdf_hex(texto_resaltado)}> Tj",
@@ -346,7 +368,7 @@ class ExportadorBibliaCodificada:
                 comandos.extend(
                     comandos_resaltado + [
                         "BT",
-                        f"/{fuente} {tamanio} Tf",
+                        f"/{fuente} {tamanio_linea:.2f} Tf",
                         "0.090 0.075 0.114 rg",
                         f"1 0 0 1 {x_texto:.1f} {y} Tm",
                         f"<{self._pdf_hex(texto_a_dibujar)}> Tj",

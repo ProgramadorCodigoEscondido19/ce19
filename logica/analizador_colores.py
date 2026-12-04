@@ -1,6 +1,4 @@
-import csv
 import colorsys
-import base64
 import json
 import os
 import re
@@ -41,50 +39,6 @@ DIGITO_COLORES = {
 }
 
 
-# Resultado de mezclar pigmentos de los colores puros disponibles en la app.
-# Se priorizan los tres resultados primarios y se evita promediar RGB/HSV,
-# porque dicho promedio produce tonos que no representan una mezcla de pintura.
-MEZCLAS_PIGMENTOS = {
-    frozenset(("ROJO", "AMARILLO")): "NARANJA",
-    frozenset(("ROJO", "AZUL")): "PURPURA",
-    frozenset(("AMARILLO", "AZUL")): "VERDE",
-    frozenset(("ROJO", "NARANJA")): "NARANJA",
-    frozenset(("NARANJA", "AMARILLO")): "NARANJA",
-    frozenset(("AMARILLO", "VERDE")): "VERDE",
-    frozenset(("VERDE", "AZUL")): "VERDE",
-    frozenset(("AZUL", "PURPURA")): "PURPURA",
-    frozenset(("PURPURA", "ROJO")): "PURPURA",
-}
-
-
-def nombre_color_publico(nombre):
-    nombre = str(nombre or "").upper().strip()
-    equivalencias = {
-        "VIOLETA": "PURPURA",
-        "PÚRPURA": "PURPURA",
-    }
-    return equivalencias.get(nombre, nombre)
-
-
-def mezclar_pigmentos(nombre_a, nombre_b):
-    """Devuelve el color puro resultante de dos pigmentos de la paleta."""
-    color_a = nombre_color_publico(nombre_a)
-    color_b = nombre_color_publico(nombre_b)
-
-    if color_a not in {color["nombre"] for color in COLORES.values()}:
-        return color_b or "MARRON"
-    if color_b not in {color["nombre"] for color in COLORES.values()}:
-        return color_a or "MARRON"
-    if color_a == color_b:
-        return color_a
-
-    mezcla = frozenset((color_a, color_b))
-    if "BLANCO" in mezcla or "GRIS" in mezcla:
-        return next(color for color in mezcla if color not in {"BLANCO", "GRIS"})
-    if "MARRON" in mezcla:
-        return "MARRON"
-
-    return MEZCLAS_PIGMENTOS.get(mezcla, "MARRON")
 
 
 def limpiar_texto(texto):
@@ -287,8 +241,46 @@ def analizar_codigo_visual(texto, valores=None):
             "cantidad_letras": contar_letras_informe(texto, valores),
         }
     )
+    base["conteo_colores_palabras"] = conteo_colores_palabras(base)
     base["suma_resultados"] = suma_resultados_colores(base)
     return base
+
+
+def conteo_colores_palabras(resultado):
+    """Cuenta reducidos individuales y digitos de valores originales de dos cifras."""
+    una_cifra = Counter()
+    dos_cifras = Counter()
+
+    for item in (resultado or {}).get("detalle_visual", []):
+        try:
+            valor = abs(int(item.get("valor", 0)))
+        except (TypeError, ValueError):
+            continue
+
+        # Los valores personalizados de tres o mas cifras quedan fuera de este informe.
+        if valor >= 100:
+            continue
+
+        reducido = item.get("reducido")
+        try:
+            reducido = int(reducido)
+        except (TypeError, ValueError):
+            reducido = reducir_numero(valor)
+        una_cifra[reducido] += 1
+
+        if valor >= 10:
+            dos_cifras.update(int(digito) for digito in str(valor))
+
+    total = una_cifra + dos_cifras
+
+    def ordenar(conteo):
+        return {numero: conteo[numero] for numero in sorted(conteo)}
+
+    return {
+        "una_cifra": ordenar(una_cifra),
+        "dos_cifras": ordenar(dos_cifras),
+        "total": ordenar(total),
+    }
 
 
 def suma_resultados_colores(resultado):
@@ -296,37 +288,6 @@ def suma_resultados_colores(resultado):
     return (int(resultado.get("resultado_final", 0))
             + sum(valores_terciarios_colores(resultado))
             + sum(valores_secundarios_colores(resultado)))
-
-
-def _pil_colores():
-    try:
-        from PIL import Image, ImageDraw, ImageFont, ImageOps
-    except Exception as exc:
-        raise RuntimeError("No se pudo cargar el generador de tarjetas.") from exc
-
-    return Image, ImageDraw, ImageFont, ImageOps
-
-
-def _fuente_colores(ImageFont, tamano, negrita=False):
-    nombres = [
-        "arialbd.ttf" if negrita else "arial.ttf",
-        "DejaVuSans-Bold.ttf" if negrita else "DejaVuSans.ttf",
-    ]
-    rutas = [Path("C:/Windows/Fonts") / nombre for nombre in nombres]
-
-    for ruta in rutas:
-        try:
-            return ImageFont.truetype(str(ruta), tamano)
-        except Exception:
-            pass
-
-    for nombre in nombres:
-        try:
-            return ImageFont.truetype(nombre, tamano)
-        except Exception:
-            pass
-
-    return ImageFont.load_default()
 
 
 def _color_texto_para(hex_color):
@@ -343,118 +304,11 @@ def _slug_colores(texto):
     return texto.strip("_") or "colores"
 
 
-def generar_tarjeta_colores(resultado, titulo=None, nombre_archivo=None):
-    Image, ImageDraw, ImageFont, ImageOps = _pil_colores()
-    ancho, alto = 1536, 1024
-    fondo_base = Path(__file__).resolve().parent / "recursos" / "tarjeta_versiculo_base.png"
-
-    if fondo_base.exists():
-        resampling = getattr(getattr(Image, "Resampling", Image), "LANCZOS")
-        imagen = ImageOps.fit(Image.open(fondo_base).convert("RGB"), (ancho, alto), method=resampling)
-    else:
-        imagen = Image.new("RGB", (ancho, alto), "#25004A")
-
-    draw = ImageDraw.Draw(imagen)
-    fuente_titulo = _fuente_colores(ImageFont, 54, True)
-    fuente = _fuente_colores(ImageFont, 30, False)
-    fuente_negrita = _fuente_colores(ImageFont, 34, True)
-    fuente_chica = _fuente_colores(ImageFont, 23, True)
-
-    panel = (86, 76, ancho - 86, alto - 78)
-    draw.rounded_rectangle(panel, radius=34, fill=(255, 252, 247), outline=(222, 205, 226), width=3)
-
-    titulo = str(titulo or resultado.get("texto_limpio") or "Codigo de colores").strip()
-    if len(titulo) > 48:
-        titulo = titulo[:45] + "..."
-    draw.text((ancho / 2, 112), titulo, font=fuente_titulo, fill="#4A2A18", anchor="mm")
-
-    detalle = resultado.get("detalle_visual", [])[:24]
-    x, y = 130, 178
-    tile_w, tile_h = 118, 170
-    gap_x, gap_y = 14, 22
-    por_fila = 8
-
-    for indice, item in enumerate(detalle):
-        col = indice % por_fila
-        fila = indice // por_fila
-        tx = x + col * (tile_w + gap_x)
-        ty = y + fila * (tile_h + gap_y)
-        color = item.get("hex", "#FFFFFF")
-        borde = "#795548" if item.get("reducido") == 9 else "#FFFFFF"
-        draw.rounded_rectangle((tx, ty, tx + tile_w, ty + 42), radius=7, fill=color, outline=borde, width=3)
-        draw.text((tx + tile_w / 2, ty + 21), item.get("letra", ""), font=fuente_chica, fill=_color_texto_para(color), anchor="mm")
-        draw.text((tx + tile_w / 2, ty + 62), str(item.get("valor", "")), font=fuente_chica, fill="#17131D", anchor="mm")
-
-        digitos = item.get("digitos_colores", [])
-        dx = tx + (tile_w - len(digitos) * 35 - max(len(digitos) - 1, 0) * 4) / 2
-        for digito in digitos:
-            digito_hex = digito.get("hex", "#FFFFFF")
-            digito_valor = digito.get("digito", "")
-            draw.text((dx + 17, ty + 86), str(digito_valor), font=fuente_chica, fill="#17131D", anchor="mm")
-            draw.rectangle((dx, ty + 102, dx + 34, ty + 134), fill=digito_hex, outline="#795548" if digito_valor == 9 else "#777777", width=2)
-            dx += 39
-
-        if len(digitos) > 1:
-            reducido = item.get("reducido", "")
-            reducido_hex = item.get("hex", "#FFFFFF")
-            draw.rectangle(
-                (tx + tile_w / 2 - 20, ty + 142, tx + tile_w / 2 + 20, ty + 178),
-                fill=reducido_hex,
-                outline="#795548" if reducido == 9 else "#777777",
-                width=2,
-            )
-            draw.text(
-                (tx + tile_w / 2, ty + 160),
-                str(reducido),
-                font=fuente_chica,
-                fill=_color_texto_para(reducido_hex),
-                anchor="mm",
-            )
-
-    total = resultado.get("total_codigo", 0)
-    pasos = resultado.get("pasos_reduccion", [total])
-    final = resultado.get("resultado_final", 0)
-    final_hex = resultado.get("hex_final", "#FFFFFF")
-    resumen_y = 780
-    draw.rounded_rectangle((230, resumen_y, ancho - 230, resumen_y + 54), radius=8, fill="#F5EFE7")
-    draw.text((ancho / 2, resumen_y + 27), f"TOTAL DE CODIGOS: {total}", font=fuente_negrita, fill="#4A2A18", anchor="mm")
-
-    proceso = " -> ".join(str(p) for p in pasos)
-    draw.text((ancho / 2, resumen_y + 94), f"PROCESO DE REDUCCION: {proceso}", font=fuente, fill="#4A2A18", anchor="mm")
-    draw.rounded_rectangle((ancho / 2 - 75, resumen_y + 126, ancho / 2 + 75, resumen_y + 206), radius=8, fill=final_hex, outline="#795548", width=3)
-    draw.text((ancho / 2, resumen_y + 166), str(final), font=fuente_titulo, fill=_color_texto_para(final_hex), anchor="mm")
-
-    if len(resultado.get("detalle_visual", [])) > len(detalle):
-        draw.text((ancho / 2, alto - 112), f"Vista resumida: {len(detalle)} de {len(resultado.get('detalle_visual', []))} caracteres", font=fuente, fill="#6F6677", anchor="mm")
-
-    nombre = nombre_archivo or f"tarjeta_colores_{_slug_colores(titulo)}_{int(time.time() * 1000)}.jpg"
-    ruta = Path(ruta_exportacion(nombre))
-    ruta.parent.mkdir(parents=True, exist_ok=True)
-    imagen.save(ruta, format="JPEG", quality=94, optimize=True)
-    return str(ruta)
-
-
-def datos_tarjeta_colores(resultado, titulo=None, incluir_base64=False):
-    archivo = generar_tarjeta_colores(resultado, titulo=titulo)
-    datos = {
-        "archivo": archivo,
-        "mime": "image/jpeg",
-        "extension": "jpg",
-    }
-    if incluir_base64:
-        datos["base64"] = base64.b64encode(Path(archivo).read_bytes()).decode("ascii")
-    return datos
-
-
 def valores_secundarios_colores(resultado):
     return [
         int(item.get("reducido") or 0)
         for item in (resultado or {}).get("detalle_visual", [])
     ]
-
-
-def total_secundario_colores(resultado):
-    return sum(valores_secundarios_colores(resultado))
 
 
 def valores_terciarios_colores(resultado):
@@ -478,10 +332,6 @@ def valores_terciarios_colores(resultado):
             valores.extend(digitos(pasos[indice + 1]))
     valores.extend(digitos(final))
     return valores or [0]
-
-
-def total_terciario_colores(resultado):
-    return sum(valores_terciarios_colores(resultado))
 
 
 def _pdf_escape(texto):
@@ -607,36 +457,55 @@ def _pdf_wrap(texto, max_chars):
     return lineas or [""]
 
 
-def _pdf_pagina_resumen(resultado, titulo):
-    ancho, alto = 842, 595
-    comandos = [
-        b"0.988 0.980 1.000 rg 0 0 842 595 re f",
-    ]
+def _pdf_pagina_base_pc(titulo):
+    comandos = [b"0.988 0.980 1.000 rg 0 0 842 595 re f"]
     _pdf_texto(comandos, "CÓDIGO ESCONDIDO 19 - COLORES", 421, 558, 18, "#17131D", True, True)
     _pdf_texto(comandos, titulo or "Análisis de colores", 421, 536, 10, "#6F6677", False, True)
+    return comandos
 
-    texto = resultado.get("texto_limpio", "")
-    _pdf_rect(comandos, 32, 485, 778, 38, "#FFFEFC", "#EFD7DB")
-    for indice, linea in enumerate(_pdf_wrap(texto, 112)[:2]):
-        _pdf_texto(comandos, linea or "Sin texto", 46, 508 - indice * 13, 10, "#17131D", indice == 0)
 
-    total = resultado.get("total_codigo", 0)
-    pasos = resultado.get("pasos_reduccion", [])
-    final = resultado.get("resultado_final", 0)
-    final_hex = resultado.get("hex_final", "#FFFFFF")
+def _pdf_altura_panel_primario(resultado):
+    pasos = list(resultado.get("pasos_reduccion") or [])
+    if len(pasos) <= 1:
+        return 130
+
+    cursor = -92
+    inferior = cursor
+    for indice in range(len(pasos) - 1):
+        inferior_fila = _pdf_fila_suma(
+            [],
+            _pdf_digitos_numero(pasos[indice]),
+            0,
+            cursor,
+            22,
+            360,
+            pasos[indice + 1],
+        )
+        inferior = min(inferior, inferior_fila)
+        cursor = inferior_fila - 32
+    return max(130, int(-inferior + 40))
+
+
+def _pdf_altura_panel_suma(valores, tamano, max_ancho, inicio=77):
+    inferior = _pdf_fila_suma([], valores, 0, -inicio, tamano, max_ancho)
+    return max(130, int(-inferior + 50))
+
+
+def _pdf_panel_primario_fluido(comandos, resultado, superior, altura):
     panel_x = 36
     panel_ancho = 770
-    panel_alto = 130
-    primario_y = 342
-    secundario_y = 50
-    terciario_y = 196
+    inferior = superior - altura
+    total = resultado.get("total_codigo", 0)
+    pasos = list(resultado.get("pasos_reduccion") or [])
+    final = resultado.get("resultado_final", 0)
+    final_hex = resultado.get("hex_final", "#FFFFFF")
 
-    _pdf_rect(comandos, panel_x, primario_y, panel_ancho, panel_alto, "#FFFEFC", "#171717", 1.4)
-    _pdf_texto(comandos, "ANÁLISIS PRIMARIO", panel_x + panel_ancho / 2, primario_y + panel_alto - 22, 12, "#17131D", True, True)
-    _pdf_texto(comandos, "TOTAL DE CÓDIGOS:", 146, primario_y + panel_alto - 56, 12, "#17131D", True, True)
-    _pdf_fila_digitos(comandos, _pdf_digitos_numero(total), 146, primario_y + panel_alto - 93, 27, 14)
-    _pdf_texto(comandos, "PROCESO DE REDUCCIÓN", 418, primario_y + panel_alto - 56, 9, "#6F6677", True, True)
-    y = primario_y + panel_alto - 92
+    _pdf_rect(comandos, panel_x, inferior, panel_ancho, altura, "#FFFEFC", "#171717", 1.4)
+    _pdf_texto(comandos, "ANÁLISIS PRIMARIO", 421, superior - 22, 12, "#17131D", True, True)
+    _pdf_texto(comandos, "TOTAL DE CÓDIGOS:", 146, superior - 56, 12, "#17131D", True, True)
+    _pdf_fila_digitos(comandos, _pdf_digitos_numero(total), 146, superior - 93, 27, 14)
+    _pdf_texto(comandos, "PROCESO DE REDUCCIÓN", 418, superior - 56, 9, "#6F6677", True, True)
+    y = superior - 92
     if len(pasos) <= 1:
         _pdf_fila_digitos(comandos, _pdf_digitos_numero(total), 418, y, 23, 8)
     else:
@@ -650,58 +519,90 @@ def _pdf_pagina_resumen(resultado, titulo):
                 360,
                 pasos[indice + 1],
             ) - 32
-    _pdf_texto(comandos, "RESULTADO FINAL", 706, primario_y + panel_alto - 56, 9, "#6F6677", True, True)
-    _pdf_rect(comandos, 668, primario_y + panel_alto - 104, 76, 44, final_hex, final_hex, 1.4)
-    _pdf_texto(comandos, str(final), 706, primario_y + panel_alto - 90, 23, _color_texto_para(final_hex), True, True)
+    _pdf_texto(comandos, "RESULTADO FINAL", 706, superior - 56, 9, "#6F6677", True, True)
+    _pdf_rect(comandos, 668, superior - 104, 76, 44, final_hex, final_hex, 1.4)
+    _pdf_texto(comandos, str(final), 706, superior - 90, 23, _color_texto_para(final_hex), True, True)
 
-    valores = valores_secundarios_colores(resultado)
-    total_secundario = sum(valores)
-    _pdf_rect(comandos, panel_x, secundario_y, panel_ancho, panel_alto, "#FFFEFC", "#171717", 1.4)
-    _pdf_texto(comandos, "ANÁLISIS TERCIARIO", panel_x + panel_ancho / 2, secundario_y + panel_alto - 22, 12, "#17131D", True, True)
-    _pdf_texto(comandos, "SUMA DE RESULTADOS EN 1 DÍGITO:", panel_x + panel_ancho / 2, secundario_y + panel_alto - 48, 10, "#17131D", True, True)
-    visibles = valores[:16]
-    y_sec = _pdf_fila_suma(comandos, visibles, panel_x + panel_ancho / 2, secundario_y + panel_alto - 78, 19, panel_ancho - 72)
+
+def _pdf_panel_secundario_fluido(comandos, resultado, superior, altura):
+    panel_x = 36
+    panel_ancho = 770
+    inferior = superior - altura
+    valores = valores_terciarios_colores(resultado)
+    visibles = valores[:42]
+    total = sum(valores)
+
+    _pdf_rect(comandos, panel_x, inferior, panel_ancho, altura, "#FFFEFC", "#171717", 1.4)
+    _pdf_texto(comandos, "ANÁLISIS SECUNDARIO", 421, superior - 22, 12, "#17131D", True, True)
+    _pdf_texto(comandos, "SUMA DE TODOS LOS NÚMEROS DEL ANÁLISIS PRIMARIO:", 421, superior - 48, 9, "#6F6677", True, True)
+    _pdf_fila_suma(comandos, visibles, 421, superior - 77, 18, panel_ancho - 72)
     if len(valores) > len(visibles):
-        _pdf_texto(comandos, f"+ {len(valores) - len(visibles)} valores más incluidos en el total", 185, secundario_y + 22, 8, "#6F6677", False, True)
-    _pdf_texto(comandos, "RESULTADO SIN REDUCIR:", 515, secundario_y + 22, 9, "#6F6677", True, True)
-    _pdf_fila_digitos(comandos, _pdf_digitos_numero(total_secundario), 700, secundario_y + 14, 22, 6)
-
-    valores_terciarios = valores_terciarios_colores(resultado)
-    total_terciario = sum(valores_terciarios)
-    _pdf_rect(comandos, panel_x, terciario_y, panel_ancho, panel_alto, "#FFFEFC", "#171717", 1.4)
-    _pdf_texto(comandos, "ANÁLISIS SECUNDARIO", panel_x + panel_ancho / 2, terciario_y + panel_alto - 22, 12, "#17131D", True, True)
-    _pdf_texto(comandos, "SUMA DE TODOS LOS NÚMEROS DEL ANÁLISIS PRIMARIO:", panel_x + panel_ancho / 2, terciario_y + panel_alto - 48, 9, "#6F6677", True, True)
-    _pdf_fila_suma(comandos, valores_terciarios[:42], panel_x + panel_ancho / 2, terciario_y + panel_alto - 77, 18, panel_ancho - 72)
-    if len(valores_terciarios) > 42:
-        _pdf_texto(comandos, f"+ {len(valores_terciarios) - 42} valores incluidos", panel_x + panel_ancho / 2, terciario_y + 40, 8, "#6F6677", False, True)
-    _pdf_texto(comandos, "RESULTADO SIN REDUCIR:", 330, terciario_y + 22, 9, "#6F6677", True, True)
-    _pdf_fila_digitos(comandos, _pdf_digitos_numero(total_terciario), 500, terciario_y + 14, 22, 6)
-    return comandos
+        _pdf_texto(comandos, f"+ {len(valores) - len(visibles)} valores incluidos", 240, inferior + 22, 8, "#6F6677", False, True)
+    _pdf_texto(comandos, "RESULTADO SIN REDUCIR:", 520, inferior + 22, 9, "#6F6677", True, True)
+    _pdf_fila_digitos(comandos, _pdf_digitos_numero(total), 700, inferior + 14, 22, 6)
 
 
-def _pdf_paginas_detalle(resultado):
-    detalle = resultado.get("detalle_visual", [])
+def _pdf_panel_terciario_fluido(comandos, resultado, superior, altura):
+    panel_x = 36
+    panel_ancho = 770
+    inferior = superior - altura
+    valores = valores_secundarios_colores(resultado)
+    visibles = valores[:16]
+    total = sum(valores)
+
+    _pdf_rect(comandos, panel_x, inferior, panel_ancho, altura, "#FFFEFC", "#171717", 1.4)
+    _pdf_texto(comandos, "ANÁLISIS TERCIARIO", 421, superior - 22, 12, "#17131D", True, True)
+    _pdf_texto(comandos, "SUMA DE RESULTADOS EN 1 DÍGITO:", 421, superior - 48, 10, "#17131D", True, True)
+    _pdf_fila_suma(comandos, visibles, 421, superior - 78, 19, panel_ancho - 72)
+    if len(valores) > len(visibles):
+        _pdf_texto(comandos, f"+ {len(valores) - len(visibles)} valores más incluidos en el total", 230, inferior + 22, 8, "#6F6677", False, True)
+    _pdf_texto(comandos, "RESULTADO SIN REDUCIR:", 520, inferior + 22, 9, "#6F6677", True, True)
+    _pdf_fila_digitos(comandos, _pdf_digitos_numero(total), 700, inferior + 14, 22, 6)
+
+
+def _pdf_paginas_resumen(resultado, titulo):
+    """Compone el resumen en flujo; nunca recorta texto ni superpone paneles."""
     paginas = []
-    ancho, alto = 842, 595
-    por_pagina = 30
-    for inicio in range(0, len(detalle), por_pagina):
-        comandos = [b"0.988 0.980 1.000 rg 0 0 842 595 re f"]
-        _pdf_texto(comandos, "DETALLE DEL ANÁLISIS", 36, 560, 16, "#17131D", True)
-        _pdf_texto(comandos, f"Bloques {inicio + 1} - {min(inicio + por_pagina, len(detalle))} de {len(detalle)}", 36, 540, 9, "#6F6677")
-        y = 506
-        for indice, item in enumerate(detalle[inicio:inicio + por_pagina], start=inicio + 1):
-            _pdf_rect(comandos, 36, y - 6, 770, 22, "#FFFEFC", "#EFD7DB", 0.6)
-            color = item.get("hex", "#FFFFFF")
-            _pdf_rect(comandos, 48, y - 2, 20, 16, color, "#795548" if item.get("reducido") == 9 else "#EFD7DB", 0.8)
-            _pdf_texto(comandos, str(item.get("letra", "")), 58, y + 3, 8, _color_texto_para(color), True, True)
-            _pdf_texto(comandos, f"{indice}. valor {item.get('valor', '')}", 80, y + 2, 9, "#17131D")
-            _pdf_texto(comandos, f"resultado {item.get('reducido', '')} - {item.get('color', '')}", 180, y + 2, 9, "#17131D")
-            x = 360
-            for digito in item.get("digitos_colores", [])[:6]:
-                _pdf_bloque_digito(comandos, digito.get("digito", 0), x, y - 3, 17)
-                x += 22
-            y -= 30
+    comandos = _pdf_pagina_base_pc(titulo)
+    cursor = 510
+
+    def nueva_pagina():
+        nonlocal comandos, cursor
         paginas.append(comandos)
+        comandos = _pdf_pagina_base_pc(titulo)
+        cursor = 510
+
+    lineas = _pdf_wrap(resultado.get("texto_limpio", ""), 112) or ["Sin texto"]
+    indice = 0
+    while indice < len(lineas):
+        max_lineas = max(1, int((cursor - 58) // 13))
+        bloque = lineas[indice:indice + max_lineas]
+        altura = max(38, 24 + len(bloque) * 13)
+        if altura > cursor - 42:
+            nueva_pagina()
+            continue
+        inferior = cursor - altura
+        _pdf_rect(comandos, 32, inferior, 778, altura, "#FFFEFC", "#EFD7DB")
+        for posicion, linea in enumerate(bloque):
+            _pdf_texto(comandos, linea or "Sin texto", 46, cursor - 18 - posicion * 13, 10, "#17131D", indice == 0 and posicion == 0)
+        cursor = inferior - 14
+        indice += len(bloque)
+
+    valores_secundarios = valores_terciarios_colores(resultado)[:42]
+    valores_terciarios = valores_secundarios_colores(resultado)[:16]
+    paneles = [
+        (_pdf_altura_panel_primario(resultado), _pdf_panel_primario_fluido),
+        (_pdf_altura_panel_suma(valores_secundarios, 18, 698), _pdf_panel_secundario_fluido),
+        (_pdf_altura_panel_suma(valores_terciarios, 19, 698, 78), _pdf_panel_terciario_fluido),
+    ]
+
+    for altura, dibujar in paneles:
+        if altura > cursor - 42:
+            nueva_pagina()
+        dibujar(comandos, resultado, cursor, altura)
+        cursor -= altura + 14
+
+    paginas.append(comandos)
     return paginas
 
 
@@ -737,10 +638,32 @@ def _pdf_encabezado_celular(comandos, titulo, seccion):
         _pdf_texto(comandos, linea, 210, 668 - indice * 13, 9, "#6F6677", False, True)
 
 
+def _pdf_paginas_texto_celular(texto, titulo):
+    lineas = _pdf_wrap(texto, 57)
+    paginas = []
+    fondo = b"0.988 0.980 1.000 rg 0 0 420 744 re f"
+    por_pagina = 36
+    for inicio in range(0, len(lineas), por_pagina):
+        comandos = [fondo]
+        _pdf_encabezado_celular(comandos, titulo, "TEXTO ANALIZADO")
+        bloque = lineas[inicio:inicio + por_pagina]
+        altura = 28 + len(bloque) * 14
+        superior = 632
+        _pdf_rect(comandos, 20, superior - altura, 380, altura, "#FFFEFC", "#EFD7DB")
+        for indice, linea in enumerate(bloque):
+            _pdf_texto(comandos, linea or "Sin texto", 32, superior - 20 - indice * 14, 9, "#17131D", inicio == 0 and indice == 0)
+        paginas.append(comandos)
+    return paginas
+
+
 def _pdf_paginas_resumen_celular(resultado, titulo):
     paginas = []
     fondo = b"0.988 0.980 1.000 rg 0 0 420 744 re f"
     texto = resultado.get("texto_limpio", "")
+    lineas_texto = _pdf_wrap(texto, 57)
+    texto_en_paginas = len(lineas_texto) > 3
+    if texto_en_paginas:
+        paginas.extend(_pdf_paginas_texto_celular(texto, titulo))
     total = resultado.get("total_codigo", 0)
     pasos = resultado.get("pasos_reduccion", [])
     final = resultado.get("resultado_final", 0)
@@ -749,7 +672,8 @@ def _pdf_paginas_resumen_celular(resultado, titulo):
     comandos = [fondo]
     _pdf_encabezado_celular(comandos, titulo, "ANÁLISIS PRIMARIO")
     _pdf_rect(comandos, 20, 580, 380, 62, "#FFFEFC", "#EFD7DB")
-    for indice, linea in enumerate(_pdf_wrap(texto, 57)[:3]):
+    lineas_primario = ["Texto completo en las páginas anteriores."] if texto_en_paginas else lineas_texto
+    for indice, linea in enumerate(lineas_primario[:3]):
         _pdf_texto(comandos, linea or "Sin texto", 32, 616 - indice * 14, 9, "#17131D", indice == 0)
 
     _pdf_texto(comandos, "TOTAL DE CÓDIGOS", 210, 550, 10, "#17131D", True, True)
@@ -863,75 +787,9 @@ def _pdf_paginas_resumen_celular(resultado, titulo):
         340,
     )
     paginas.append(comandos)
-    return [paginas[0], paginas[2], paginas[1]]
-
-
-def _pdf_paginas_detalle_celular(resultado, titulo):
-    detalle = resultado.get("detalle_visual", [])
-    paginas = []
-    fondo = b"0.988 0.980 1.000 rg 0 0 420 744 re f"
-    por_pagina = 9
-    for inicio in range(0, len(detalle), por_pagina):
-        comandos = [fondo]
-        _pdf_encabezado_celular(comandos, titulo, "DETALLE DEL ANÁLISIS")
-        _pdf_texto(
-            comandos,
-            f"Bloques {inicio + 1} - {min(inicio + por_pagina, len(detalle))} de {len(detalle)}",
-            210,
-            632,
-            8,
-            "#6F6677",
-            False,
-            True,
-        )
-        y = 574
-        for indice, item in enumerate(detalle[inicio:inicio + por_pagina], start=inicio + 1):
-            _pdf_rect(comandos, 20, y, 380, 54, "#FFFEFC", "#EFD7DB", 0.7)
-            color = item.get("hex", "#FFFFFF")
-            _pdf_rect(
-                comandos,
-                32,
-                y + 13,
-                28,
-                28,
-                color,
-                "#795548" if item.get("reducido") == 9 else "#EFD7DB",
-                0.8,
-            )
-            _pdf_texto(
-                comandos,
-                str(item.get("letra", "")),
-                46,
-                y + 22,
-                10,
-                _color_texto_para(color),
-                True,
-                True,
-            )
-            _pdf_texto(
-                comandos,
-                f"{indice}. valor {item.get('valor', '')}",
-                72,
-                y + 32,
-                9,
-                "#17131D",
-                True,
-            )
-            _pdf_texto(
-                comandos,
-                f"resultado {item.get('reducido', '')} - {item.get('color', '')}",
-                72,
-                y + 16,
-                8,
-                "#6F6677",
-            )
-            x = 260
-            for digito in item.get("digitos_colores", [])[:6]:
-                _pdf_bloque_digito(comandos, digito.get("digito", 0), x, y + 16, 20)
-                x += 22
-            y -= 62
-        paginas.append(comandos)
-    return paginas
+    cantidad_texto = len(paginas) - 3
+    resumen = paginas[cantidad_texto:]
+    return paginas[:cantidad_texto] + [resumen[0], resumen[2], resumen[1]]
 
 
 def _pdf_guardar(paginas, archivo, ancho=842, alto=595):
@@ -1050,7 +908,7 @@ def exportar_pdf_colores(resultado, titulo=None, archivo=None, formato="pc", res
         if formato == "celular":
             paginas.extend(_pdf_paginas_resumen_celular(item, titulo_item))
         else:
-            paginas.append(_pdf_pagina_resumen(item, titulo_item))
+            paginas.extend(_pdf_paginas_resumen(item, titulo_item))
         paginas.append(_pdf_resumen_colores(item, titulo_item, formato))
     ancho, alto = (420, 744) if formato == "celular" else (842, 595)
     return _pdf_guardar(paginas or [[b"BT ET"]], archivo, ancho, alto)
@@ -1101,16 +959,6 @@ def calcular_mezcla(conteo):
         ],
         "metodo": "Sin repetir colores",
     }
-
-
-def describir_mezcla(rgb):
-    base = color_base_mezcla(rgb)
-    detalle = _detalle_luminosidad(rgb)
-
-    if detalle:
-        return f"{base.lower()} {detalle}"
-
-    return base
 
 
 def color_base_mezcla(rgb):
@@ -1170,18 +1018,6 @@ def hex_color_puro(nombre, fallback="#FFFFFF"):
     return fallback
 
 
-def _detalle_luminosidad(rgb):
-    r, g, b = rgb
-    h, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
-
-    if v < 0.42:
-        return "oscuro"
-    if v > 0.74:
-        return "claro"
-
-    return "medio"
-
-
 def guardar_historial(resultado, archivo=None):
     archivo = archivo or ruta_datos("analisis_colores_historial.json")
     os.makedirs(os.path.dirname(archivo), exist_ok=True)
@@ -1197,34 +1033,3 @@ def guardar_historial(resultado, archivo=None):
 
     with open(archivo, "w", encoding="utf-8") as salida:
         json.dump(historial, salida, indent=4, ensure_ascii=False)
-
-
-def exportar_json(resultado, archivo=None):
-    archivo = archivo or ruta_datos("analisis_colores_export.json", copiar_desde_datos=False)
-    os.makedirs(os.path.dirname(archivo), exist_ok=True)
-
-    with open(archivo, "w", encoding="utf-8") as salida:
-        json.dump(resultado, salida, indent=4, ensure_ascii=False)
-
-    return archivo
-
-
-def exportar_csv(resultado, archivo=None):
-    archivo = archivo or ruta_datos("analisis_colores_export.csv", copiar_desde_datos=False)
-    os.makedirs(os.path.dirname(archivo), exist_ok=True)
-
-    with open(archivo, "w", encoding="utf-8", newline="") as salida:
-        writer = csv.writer(salida)
-        writer.writerow(["letra", "valor", "reducido", "color"])
-
-        for item in resultado["detalle"]:
-            writer.writerow(
-                [
-                    item["letra"],
-                    item["valor"],
-                    item["reducido"],
-                    item["color"],
-                ]
-            )
-
-    return archivo

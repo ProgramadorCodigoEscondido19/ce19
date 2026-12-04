@@ -97,7 +97,6 @@ EXCLUSIONES_PAQUETE = [
 ARCHIVOS_REQUERIDOS_APP_ZIP = [
     "main.py",
     "core/__init__.py",
-    "core/app_state.py",
     "ui/__init__.py",
     "ui/tema.py",
     "vistas/analizador_colores.py",
@@ -113,7 +112,6 @@ ARCHIVOS_REQUERIDOS_APP_ZIP = [
 ARCHIVOS_REQUERIDOS_WINDOWS_APP_ZIP = [
     "main.pyc",
     "core/__init__.pyc",
-    "core/app_state.pyc",
     "ui/__init__.pyc",
     "ui/tema.pyc",
     "vistas/analizador_colores.pyc",
@@ -131,7 +129,6 @@ ARCHIVOS_REQUERIDOS_WINDOWS_APP_ZIP = [
 ARCHIVOS_REQUERIDOS_ANDROID_APP_ZIP = [
     "main.pyc",
     "core/__init__.pyc",
-    "core/app_state.pyc",
     "ui/__init__.pyc",
     "ui/tema.pyc",
     "vistas/analizador_colores.pyc",
@@ -149,7 +146,6 @@ ARCHIVOS_REQUERIDOS_ANDROID_APP_ZIP = [
 MARCADORES_REQUERIDOS_APP_ZIP = {
     "logica/analizador_colores.py": [
         "valores_terciarios_colores",
-        "total_terciario_colores",
     ],
 }
 EXCLUSIONES_APP_ZIP = [
@@ -621,42 +617,6 @@ def _ruta_excluida_app_zip(rel):
     return False
 
 
-def recrear_app_zip(app_dir):
-    app_dir.mkdir(parents=True, exist_ok=True)
-    zip_path = app_dir / "app.zip"
-    temporal = app_dir / "app.zip.tmp"
-
-    if temporal.exists():
-        temporal.unlink()
-
-    with zipfile.ZipFile(temporal, "w", compression=zipfile.ZIP_DEFLATED) as paquete:
-        for carpeta, subcarpetas, archivos in os.walk(ROOT):
-            carpeta_path = Path(carpeta)
-            rel_carpeta = carpeta_path.relative_to(ROOT).as_posix()
-            if rel_carpeta == ".":
-                rel_carpeta = ""
-
-            subcarpetas[:] = [
-                subcarpeta
-                for subcarpeta in subcarpetas
-                if not _ruta_excluida_app_zip(
-                    f"{rel_carpeta}/{subcarpeta}".strip("/")
-                )
-            ]
-
-            for archivo in archivos:
-                ruta = carpeta_path / archivo
-                rel = ruta.relative_to(ROOT).as_posix()
-                if _ruta_excluida_app_zip(rel):
-                    continue
-                paquete.write(ruta, rel)
-
-    shutil.move(str(temporal), str(zip_path))
-    (app_dir / "app.zip.hash").write_text(
-        hashlib.sha256(zip_path.read_bytes()).hexdigest(),
-        encoding="utf-8",
-    )
-    return zip_path
 
 
 def copiar_fuente_limpia(destino):
@@ -797,8 +757,6 @@ def validar_app_zip_bytes(datos, origen, plataforma=None):
         raise RuntimeError("\n".join(errores))
 
 
-def validar_app_zip(ruta):
-    validar_app_zip_bytes(Path(ruta).read_bytes(), str(ruta))
 
 
 def validar_app_zip_windows(ruta):
@@ -944,8 +902,6 @@ def copiar_salida_android():
     return destino
 
 
-def tiene_visual_studio_cpp():
-    return estado_visual_studio_cpp()["cpp_ok"]
 
 
 def mostrar_requisito_windows(estado=None):

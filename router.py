@@ -7,7 +7,6 @@ from services.app_paths import AppPaths
 from services.rutas_service import RutasService
 
 from ui.tema import (
-    AZUL,
     BLANCO,
     FONDO_APP,
     FONDO_APP_IMAGEN,
@@ -18,12 +17,10 @@ from ui.tema import (
     SUPERFICIE,
     TEXTO,
     TEXTO_MUTED,
-    VERDE,
     PURPURA,
     PURPURA_IOS,
-    PURPURA_SUAVE,
     APP_VERSION,
-    icono_estrella,
+    sol_icono,
     opacidad,
     sombra_color,
     sombra_suave,
@@ -43,11 +40,11 @@ class Router:
     CAPACIDADES_POR_NIVEL = {
         "inicio_diccionarios": 4,
         "inicio_comparar": 4,
-        "biblia_buscar": 2,
+        "biblia_buscar": 1,
         "biblia_editar": 3,
-        "biblia_color": 3,
-        "biblia_marcas": 3,
-        "biblia_cordero": 3,
+        "biblia_color": 1,
+        "biblia_marcas": 1,
+        "biblia_cordero": 1,
         "biblia_diccionario_hebreo": 4,
         "tiempo_consultar": 3,
         "tiempo_guardar": 3,
@@ -94,10 +91,6 @@ class Router:
             self.page.update()
         except (RuntimeError, AssertionError):
             pass
-
-    def registrar(self, nombre, vista):
-        self.vistas[nombre] = vista
-        self.fabricas_vistas.pop(nombre, None)
 
     def registrar_lazy(self, nombre, fabrica):
         self.vistas[nombre] = None
@@ -150,6 +143,12 @@ class Router:
                 except Exception as error:
                     registrar_error("Router.navegar.on_leave", error, f"ruta={ruta_anterior}")
         self.ruta_actual = ruta
+
+        # Persistir ruta en el navegador para restaurar al refrescar
+        try:
+            self.page.client_storage.set("ce19_ultima_ruta", ruta)
+        except Exception:
+            pass
 
         if self.page.navigation_bar and ruta in self.orden_navegacion:
             self.page.navigation_bar.selected_index = self.orden_navegacion.index(ruta)
@@ -247,18 +246,6 @@ class Router:
             metodo(e)
         except Exception as error:
             registrar_error("Router.deseleccionar_vista_actual", error, f"ruta={self.ruta_actual}")
-
-    def _fondo_luminoso(self, contenido):
-        return ft.Stack(
-            expand=True,
-            controls=[
-                ft.Container(left=-210, top=-180, width=520, height=520, bgcolor=opacidad(0.12, AZUL), border_radius=520),
-                ft.Container(right=-190, top=40, width=470, height=470, bgcolor=opacidad(0.13, PURPURA), border_radius=470),
-                ft.Container(left=220, bottom=-260, width=620, height=620, bgcolor=opacidad(0.12, NARANJA), border_radius=620),
-                ft.Container(right=260, bottom=-190, width=390, height=390, bgcolor=opacidad(0.10, VERDE), border_radius=390),
-                contenido,
-            ],
-        )
 
     def _envolver_en_marco(self, contenido):
         # Panel lateral eliminado: la app usa solo la barra inferior en PC, notebook y celular.
@@ -377,31 +364,6 @@ class Router:
             ),
         )
 
-    def _barra_superior_contextual(self):
-        label, icono = self.meta_rutas.get(self.ruta_actual, ("Inicio", ft.Icons.HOME))
-        return ft.Container(
-            height=54,
-            padding=ft.Padding(left=16, top=0, right=16, bottom=0),
-            bgcolor=opacidad(0.82, BLANCO),
-            border=ft.Border.all(1, opacidad(0.75, PERLA_BORDE)),
-            border_radius=24,
-            shadow=sombra_suave(0.055, 18, 0, 5),
-            content=ft.Row(
-                alignment=ft.MainAxisAlignment.START,
-                vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                controls=[
-                    ft.Row(
-                        spacing=10,
-                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                        controls=[
-                            ft.Container(width=34, height=34, border_radius=13, bgcolor=PURPURA_SUAVE, alignment=ft.Alignment(0, 0), content=ft.Icon(icono, size=19, color=PURPURA_IOS)),
-                            ft.Text(label, size=17, weight=ft.FontWeight.BOLD, color=TEXTO),
-                        ],
-                    ),
-                ],
-            ),
-        )
-
     def _menu_lateral(self):
         compacto = not self.menu_lateral_abierto
         return ft.Container(
@@ -451,7 +413,7 @@ class Router:
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 controls=[
                     boton_toggle,
-                    icono_estrella(42),
+                    sol_icono(52),
                 ],
             )
 
@@ -461,7 +423,7 @@ class Router:
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
             controls=[
                 ft.Row(alignment=ft.MainAxisAlignment.END, controls=[boton_toggle]),
-                icono_estrella(42),
+                sol_icono(52),
                 ft.Text("Código Escondido", size=16, weight=ft.FontWeight.BOLD, color=TEXTO, text_align=ft.TextAlign.CENTER),
                 ft.Text(f"Versión {APP_VERSION}", size=10, color=TEXTO_MUTED, text_align=ft.TextAlign.CENTER),
             ],
@@ -506,11 +468,6 @@ class Router:
     def _alternar_menu_lateral(self, e=None):
         self.menu_lateral_abierto = not self.menu_lateral_abierto
         self.refrescar()
-
-    def _cambiar_desde_menu_lateral(self, e):
-        indice = e.control.selected_index
-        if 0 <= indice < len(self.orden_navegacion):
-            self.navegar(self.orden_navegacion[indice])
 
     def _actualizar_barra_inferior(self):
         # En escritorio/web se usa menú lateral; en celular queda la barra inferior.

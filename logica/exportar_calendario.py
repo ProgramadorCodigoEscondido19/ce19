@@ -52,28 +52,10 @@ def _celda(fila, columna, valor, estilo=0):
     )
 
 
-def _celda_formula(fila, columna, formula, estilo=0, valor=0):
-    """Crea una celda con formula para que Excel recalcule al abrirla."""
-    referencia = f"{_columna_excel(columna)}{fila}"
-    formula = escape(str(formula).lstrip("="))
-    return f'<c r="{referencia}" s="{estilo}"><f>{formula}</f><v>{valor}</v></c>'
 
 
-def _celda_formula_texto(fila, columna, formula, estilo=0, valor=""):
-    """Crea una formula cuyo resultado es texto, incluso antes de 1900."""
-    referencia = f"{_columna_excel(columna)}{fila}"
-    formula = escape(str(formula).lstrip("="))
-    contenido = escape(str(valor))
-    return (
-        f'<c r="{referencia}" s="{estilo}" t="str">'
-        f'<f>{formula}</f><v>{contenido}</v></c>'
-    )
 
 
-def _celda_numero(fila, columna, valor, estilo=0):
-    """Crea una celda numérica editable para los campos del convertidor."""
-    referencia = f"{_columna_excel(columna)}{fila}"
-    return f'<c r="{referencia}" s="{estilo}"><v>{valor}</v></c>'
 
 
 def _fila_xml(numero, valores, estilos=None, alto=None):
@@ -119,137 +101,10 @@ def _estilos_excel():
     )
 
 
-def _archivo_convertidor(archivo=None):
-    if archivo:
-        os.makedirs(os.path.dirname(os.path.abspath(archivo)), exist_ok=True)
-        return archivo
-
-    nombre = f"convertidor_calendario_biblico_{datetime.now():%Y%m%d_%H%M%S}.xlsx"
-    try:
-        destino = ruta_exportacion(nombre)
-        os.makedirs(os.path.dirname(destino), exist_ok=True)
-        with open(destino, "ab"):
-            pass
-        return destino
-    except OSError:
-        return os.path.join(tempfile.gettempdir(), nombre)
 
 
-def _hoja_convertidor():
-    """Genera un formulario guiado de conversiones para usar sin fórmulas."""
-    meses = '"Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre","Enero","Febrero","Marzo"'
-    # Excel no puede mostrar sus fechas numéricas anteriores a 1900. Esta
-    # formula calcula el calendario gregoriano y devuelve una fecha legible.
-    formula_biblica = (
-        "LET(z,21650+(A14-6000)*360+(B14-1)*30+C14-1,"
-        "q,z+719468,"
-        "era,IF(q>=0,QUOTIENT(q,146097),QUOTIENT(q-146096,146097)),"
-        "doe,q-era*146097,"
-        "yoe,QUOTIENT(doe-QUOTIENT(doe,1460)+QUOTIENT(doe,36524)-QUOTIENT(doe,146096),365),"
-        "y,yoe+era*400,"
-        "doy,doe-(365*yoe+QUOTIENT(yoe,4)-QUOTIENT(yoe,100)),"
-        "mp,QUOTIENT(5*doy+2,153),"
-        "d,doy-QUOTIENT(153*mp+2,5)+1,"
-        "m,IF(mp<10,mp+3,mp-9),"
-        "yy,y+IF(m<=2,1,0),"
-        "TEXT(d,\"00\")&\"/\"&TEXT(m,\"00\")&\"/\"&TEXT(IF(yy>=1,yy,1-yy),\"0000\")&IF(yy>=1,\" DC\",\" AC\"))"
-    )
-    filas = [
-        _fila_xml(1, ["CONVERTIDOR DE CALENDARIO BÍBLICO"], [1], alto=28),
-        _fila_xml(2, ["Base: 11/04/2029 = año bíblico 6000, mes 1, día 1. No se aplica corrección solar."], [2], alto=22),
-        _fila_xml(4, ["PASO 1 · Escribí una fecha del calendario gregoriano"], [1], alto=24),
-        _fila_xml(5, ["Día", "Mes", "Año", "Fecha calculada", "Diferencia en días"], [3] * 5),
-        '<row r="6">'
-        + _celda_numero(6, 0, 11, 6)
-        + _celda_numero(6, 1, 4, 6)
-        + _celda_numero(6, 2, 2029, 6)
-        + _celda_formula(6, 3, "DATE(C6,B6,A6)", 5, 47219)
-        + _celda_formula(6, 4, "D6-DATE(2029,4,11)", 7)
-        + '</row>',
-        _fila_xml(8, ["PASO 2 · Leé la fecha equivalente en el calendario bíblico"], [1], alto=24),
-        _fila_xml(9, ["Año bíblico", "Día del año", "Mes bíblico", "Día bíblico", "Nombre del mes"], [3] * 5),
-        '<row r="10">'
-        + _celda_formula(10, 0, "6000+INT(E6/360)", 7)
-        + _celda_formula(10, 1, "MOD(E6,360)+1", 7)
-        + _celda_formula(10, 2, "INT((B10-1)/30)+1", 7)
-        + _celda_formula(10, 3, "MOD(B10-1,30)+1", 7)
-        + _celda_formula(10, 4, f"CHOOSE(C10,{meses})", 7)
-        + '</row>',
-        _fila_xml(12, ["PASO 3 · O escribí una fecha bíblica para convertirla a gregoriana"], [1], alto=24),
-        _fila_xml(13, ["Año bíblico", "Mes (1 a 12)", "Día (1 a 30)", "Fecha gregoriana equivalente"], [3] * 4),
-        '<row r="14">'
-        + _celda_numero(14, 0, 6000, 6)
-        + _celda_numero(14, 1, 1, 6)
-        + _celda_numero(14, 2, 1, 6)
-        + _celda_formula_texto(14, 3, formula_biblica, 7, "11/04/2029 DC")
-        + '</row>',
-        _fila_xml(17, ["GUÍA RÁPIDA"], [1], alto=24),
-        _fila_xml(18, ["1. Solo modificá las casillas marrones.  2. Las casillas crema se calculan solas."], [2], alto=22),
-        _fila_xml(19, ["Usá el Paso 1 y Paso 2 para convertir una fecha real. Usá el Paso 3 para convertir una fecha bíblica."], [2], alto=22),
-    ]
-    columnas = ''.join(
-        f'<col min="{indice}" max="{indice}" width="{ancho}" customWidth="1"/>'
-        for indice, ancho in enumerate([20, 18, 18, 32, 24], start=1)
-    )
-    combinaciones = ''.join(
-        f'<mergeCell ref="{referencia}"/>'
-        for referencia in ("A1:E1", "A2:E2", "A4:E4", "A8:E8", "A12:E12", "A17:E17", "A18:E18", "A19:E19")
-    )
-    return (
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-        '<sheetViews><sheetView workbookViewId="0"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
-        '<sheetFormatPr defaultRowHeight="20"/>'
-        f'<cols>{columnas}</cols><sheetData>{"".join(filas)}</sheetData>'
-        f'<mergeCells count="8">{combinaciones}</mergeCells>'
-        '<pageMargins left="0.3" right="0.3" top="0.5" bottom="0.5" header="0.2" footer="0.2"/>'
-        '</worksheet>'
-    )
 
 
-def exportar_convertidor_calendario_xlsx(archivo=None):
-    """Genera una planilla autónoma de conversiones de calendario."""
-    archivo = _archivo_convertidor(archivo)
-    os.makedirs(os.path.dirname(archivo), exist_ok=True)
-    with zipfile.ZipFile(archivo, "w", compression=zipfile.ZIP_DEFLATED) as paquete:
-        paquete.writestr(
-            "[Content_Types].xml",
-            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
-            '<Default Extension="xml" ContentType="application/xml"/>'
-            '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
-            '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
-            '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
-            '</Types>',
-        )
-        paquete.writestr(
-            "_rels/.rels",
-            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
-            '</Relationships>',
-        )
-        paquete.writestr(
-            "xl/workbook.xml",
-            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
-            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-            '<sheets><sheet name="Convertidor" sheetId="1" r:id="rId1"/></sheets>'
-            '<calcPr calcId="1" fullCalcOnLoad="1" forceFullCalc="1"/>'
-            '</workbook>',
-        )
-        paquete.writestr(
-            "xl/_rels/workbook.xml.rels",
-            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
-            '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
-            '</Relationships>',
-        )
-        paquete.writestr("xl/styles.xml", _estilos_excel())
-        paquete.writestr("xl/worksheets/sheet1.xml", _hoja_convertidor())
-    return archivo
 
 
 def _hoja_anio(anio):

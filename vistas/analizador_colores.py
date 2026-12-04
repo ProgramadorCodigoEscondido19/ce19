@@ -5,9 +5,9 @@ import flet as ft
 from logica.analizador_colores import (
     DIGITO_COLORES,
     analizar_codigo_visual,
+    conteo_colores_palabras,
     exportar_pdf_colores,
     guardar_historial,
-    reducir_numero,
     suma_resultados_colores,
     tokenizar,
     valores_secundarios_colores,
@@ -200,16 +200,6 @@ class AnalizadorColoresView:
             border=ft.Border.all(1, BORDE_SUAVE),
             border_radius=20,
             shadow=sombra_suave(0.055, 18, 0, 6),
-            content=content,
-        )
-
-    def _panel_suave(self, content, padding=12):
-        return ft.Container(
-            padding=padding,
-            bgcolor=ft.Colors.with_opacity(0.90, BLANCO),
-            border=ft.Border.all(1, PERLA_BORDE),
-            border_radius=18,
-            shadow=sombra_suave(0.035, 12, 0, 4),
             content=content,
         )
 
@@ -418,32 +408,6 @@ class AnalizadorColoresView:
             content=self.panel_resultado,
         )
 
-    def _leyenda_colores(self):
-        return ft.Row(
-            wrap=True,
-            spacing=5,
-            run_spacing=5,
-            controls=[
-                self._chip_color(numero, color["nombre"], color["hex"], compacto=True)
-                for numero, color in DIGITO_COLORES.items()
-            ],
-        )
-
-    def _chip_color(self, numero, nombre, hex_color, compacto=False):
-        borde = ft.Border.all(1.4, MARRON) if numero == 9 else ft.Border.all(1, ft.Colors.GREY_400)
-        return ft.Container(
-            padding=ft.Padding(left=7, top=4, right=7, bottom=4),
-            bgcolor=hex_color,
-            border=borde,
-            border_radius=7,
-            content=ft.Text(
-                f"{numero} {nombre}" if not compacto else str(numero),
-                size=11,
-                weight=ft.FontWeight.BOLD,
-                color=self._texto_contraste(hex_color),
-            ),
-            tooltip=f"{numero} {nombre}",
-        )
 
     def _texto_contraste(self, hex_color):
         color = str(hex_color or "").strip().lstrip("#")
@@ -668,6 +632,8 @@ class AnalizadorColoresView:
                             self._bloques_caracteres(),
                             self._resumen_codigo(),
                             self._panel_suma_resultados(),
+                            self._panel_cantidad_colores(),
+                            self._panel_contador_texto(),
                             self._acciones_resultado(resultado),
                             ft.Divider(height=self._tam(24, 12), color=PERLA_BORDE),
                         ],
@@ -703,6 +669,128 @@ class AnalizadorColoresView:
             ft.Text(f"{final} + {secundario} + {terciario} = {suma_resultados_colores(self.resultado)}",
                     size=self._tam(24, 16), weight=ft.FontWeight.BOLD, selectable=True),
         ])
+
+    def _panel_cantidad_colores(self):
+        conteos = self.resultado.get("conteo_colores_palabras")
+        if not isinstance(conteos, dict):
+            conteos = conteo_colores_palabras(self.resultado)
+
+        grupos = (
+            ("NÚMEROS DE 1 CIFRA", conteos.get("una_cifra", {})),
+            ("NÚMEROS DE 2 CIFRAS", conteos.get("dos_cifras", {})),
+            ("TOTAL", conteos.get("total", {})),
+        )
+
+        tarjetas = []
+        for titulo, valores in grupos:
+            filas = []
+            for numero, cantidad in sorted(valores.items(), key=lambda item: int(item[0])):
+                filas.append(
+                    ft.Row(
+                        tight=True,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        spacing=self._tam(8, 4),
+                        controls=[
+                            self._cuadro_digito(int(numero), compacto=True),
+                            ft.Text(
+                                f": {cantidad} {'vez' if int(cantidad) == 1 else 'veces'}",
+                                size=self._tam(14, 10),
+                                weight=ft.FontWeight.BOLD,
+                                color=TEXTO_PRINCIPAL,
+                            ),
+                        ],
+                    )
+                )
+
+            if not filas:
+                filas.append(
+                    ft.Text(
+                        "Sin valores",
+                        size=self._tam(13, 9),
+                        color=TEXTO_SECUNDARIO,
+                        text_align=ft.TextAlign.CENTER,
+                    )
+                )
+
+            tarjetas.append(
+                ft.Container(
+                    width=self._tam(250 if self.responsive.is_mobile() else 280, 180),
+                    padding=self._tam(10, 6),
+                    bgcolor="#FFFFFF",
+                    border=ft.Border.all(1, PERLA_BORDE),
+                    border_radius=10,
+                    content=ft.Column(
+                        tight=True,
+                        spacing=self._tam(7, 4),
+                        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                        controls=[
+                            ft.Text(
+                                titulo,
+                                size=self._tam(12, 9),
+                                weight=ft.FontWeight.BOLD,
+                                color=TEXTO_SECUNDARIO,
+                                text_align=ft.TextAlign.CENTER,
+                            ),
+                            *filas,
+                        ],
+                    ),
+                )
+            )
+
+        return self._panel_analisis(
+            "Cantidad de colores en las palabras",
+            [
+                ft.Row(
+                    wrap=True,
+                    alignment=ft.MainAxisAlignment.CENTER,
+                    vertical_alignment=ft.CrossAxisAlignment.START,
+                    spacing=self._tam(10, 5),
+                    run_spacing=self._tam(10, 5),
+                    controls=tarjetas,
+                )
+            ],
+        )
+
+    def _panel_contador_texto(self):
+        palabras = int(self.resultado.get("cantidad_palabras", 0) or 0)
+        letras = int(self.resultado.get("cantidad_letras", 0) or 0)
+
+        def indicador(etiqueta, cantidad):
+            return ft.Container(
+                width=self._tam(210 if self.responsive.is_mobile() else 250, 150),
+                padding=self._tam(12, 7),
+                bgcolor="#FFFFFF",
+                border=ft.Border.all(1, PERLA_BORDE),
+                border_radius=10,
+                content=ft.Column(
+                    tight=True,
+                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                    spacing=self._tam(4, 2),
+                    controls=[
+                        ft.Text(etiqueta, weight=ft.FontWeight.BOLD, color=TEXTO_SECUNDARIO),
+                        ft.Text(
+                            str(cantidad),
+                            size=self._tam(28, 18),
+                            weight=ft.FontWeight.BOLD,
+                            color=TEXTO_PRINCIPAL,
+                            selectable=True,
+                        ),
+                    ],
+                ),
+            )
+
+        return self._panel_analisis(
+            "Cantidad del texto",
+            [
+                ft.Row(
+                    wrap=True,
+                    alignment=ft.MainAxisAlignment.CENTER,
+                    spacing=self._tam(12, 6),
+                    run_spacing=self._tam(10, 5),
+                    controls=[indicador("PALABRAS", palabras), indicador("LETRAS", letras)],
+                )
+            ],
+        )
 
     def _encabezado_resultado(self):
         texto_limpio = self.resultado.get("texto_limpio", "")
@@ -1079,36 +1167,6 @@ class AnalizadorColoresView:
             controls=controles,
         )
 
-    def _bloque_suma_de_sumas(self, total_suma_de_sumas, resultado_suma_de_sumas):
-        if int(total_suma_de_sumas or 0) <= 9:
-            return self._cuadro_digito(resultado_suma_de_sumas)
-
-        return ft.Column(
-            tight=True,
-            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-            spacing=0,
-            controls=[
-                self._fila_suma_sin_resultado(total_suma_de_sumas),
-                ft.Text("=", size=self._tam(14, 10), weight=ft.FontWeight.BOLD, color=NEGRO),
-                self._cuadro_digito(resultado_suma_de_sumas),
-            ],
-        )
-
-    def _fila_suma_sin_resultado(self, valor):
-        controles = []
-        for indice, digito in enumerate(self._digitos_numero(valor)):
-            if indice:
-                controles.append(self._signo_operacion("+", tamano=15))
-            controles.append(self._cuadro_digito(digito, compacto=True))
-
-        return ft.Row(
-            tight=True,
-            alignment=ft.MainAxisAlignment.CENTER,
-            vertical_alignment=ft.CrossAxisAlignment.CENTER,
-            spacing=self._tam(4, 2),
-            controls=controles,
-        )
-
     def _digitos_en_fila(self, valor, alineacion=ft.MainAxisAlignment.START, separacion=8):
         return ft.Row(
             wrap=True,
@@ -1140,27 +1198,6 @@ class AnalizadorColoresView:
 
     def _signo_operacion(self, signo, tamano=20):
         return ft.Text(signo, size=self._tam(tamano, 10), weight=ft.FontWeight.BOLD, color=NEGRO)
-
-    @staticmethod
-    def _color_reduccion(valor):
-        """Colorea cada paso por el resultado de sumar sus digitos."""
-        try:
-            reducido = reducir_numero(int(valor))
-        except (TypeError, ValueError):
-            reducido = 0
-        return DIGITO_COLORES.get(reducido, DIGITO_COLORES[0])["hex"]
-
-    def _cuadro_numero(self, valor, color):
-        return ft.Container(
-            width=max(54, len(str(valor)) * 18 + 22),
-            height=44,
-            alignment=ft.Alignment(0, 0),
-            padding=ft.Padding(left=10, top=0, right=10, bottom=0),
-            bgcolor=color,
-            border=ft.Border.all(1.5, MARRON) if color == "#FFFFFF" else ft.Border.all(1, PERLA_BORDE),
-            border_radius=6,
-            content=ft.Text(str(valor), size=18, weight=ft.FontWeight.BOLD, color=self._texto_contraste(color)),
-        )
 
     def _acciones_resultado(self, resultado=None):
         resultado = self.resultado if resultado is None else resultado
@@ -1385,16 +1422,6 @@ class AnalizadorColoresView:
             "todo": False,
         }
 
-    def _opciones_copiado_todo(self):
-        return {
-            "letras_numeros": True,
-            "resultados": True,
-            "sumas": True,
-            "cuadritos": True,
-            "solo_palabras": True,
-            "todo": True,
-        }
-
     def _marca_color_copiado(self, color, incluir_cuadrito):
         if not incluir_cuadrito:
             return ""
@@ -1449,36 +1476,6 @@ class AnalizadorColoresView:
             return f"({''.join(partes)}={final_texto})"
 
         return final_texto
-
-    def _linea_color_compartir(self, item, opciones=None):
-        opciones = opciones or {}
-        letras_numeros = bool(opciones.get("letras_numeros"))
-        incluir_sumas = bool(opciones.get("sumas"))
-        incluir_cuadrito = bool(opciones.get("cuadritos"))
-        letra = item.get("letra", "")
-        valor = item.get("valor", "")
-        reducido = item.get("reducido", "")
-        digitos = item.get("digitos_colores", [])
-        color_final = _nombre_color_publico(item.get("color", ""))
-        marca_final = self._marca_color_copiado(color_final, incluir_cuadrito)
-        final_texto = self._numero_con_color(reducido, color_final, letras_numeros, False)
-
-        if len(digitos) > 1 and (letras_numeros or incluir_sumas):
-            partes = [
-                self._numero_con_color(
-                    d.get("digito", ""),
-                    d.get("color", ""),
-                    letras_numeros,
-                    incluir_cuadrito,
-                )
-                for d in digitos
-            ]
-            operador = "=" if incluir_sumas else "->"
-            marca = f" {marca_final}" if marca_final else ""
-            return f"{letra}: {valor} ({''.join(partes)}{operador}{final_texto}){marca} {color_final}"
-
-        valor_texto = self._numero_con_color(valor, color_final, letras_numeros, incluir_cuadrito)
-        return f"{letra}: {valor_texto} {color_final}"
 
     def _color_digito_copiado(self, digito):
         try:
@@ -1742,9 +1739,6 @@ class AnalizadorColoresView:
             ],
         )
         mostrar_dialogo(self.page, dialog)
-
-    def copiar_resultado(self):
-        self.abrir_opciones_copiado()
 
     def _snack(self, mensaje):
         self.page.snack_bar = ft.SnackBar(

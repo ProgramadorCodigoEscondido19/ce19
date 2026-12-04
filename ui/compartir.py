@@ -3,7 +3,6 @@ import os
 import shutil
 import time
 from pathlib import Path
-from urllib.parse import quote
 
 import flet as ft
 from flet.controls.services.url_launcher import LaunchMode
@@ -11,7 +10,6 @@ from flet.controls.services.url_launcher import LaunchMode
 from ui.dialogos import cerrar_dialogo, mostrar_dialogo
 from ui.mensajes import (
     COPIADO_CORRECTAMENTE,
-    NO_SE_ENCONTRO_ARCHIVO_COMPARTIR,
     NO_SE_ENCONTRO_ARCHIVO_DESCARGAR,
     NO_SE_PUDO_ABRIR_COMPARTIR,
     NO_SE_PUDO_ABRIR_ENLACE,
@@ -167,72 +165,13 @@ async def _servicio_compartir_texto_async(page, texto, titulo):
         return False
 
 
-def _servicio_compartir_texto(page, texto, titulo):
-    return _programar(page, _servicio_compartir_texto_async, page, texto, titulo)
 
 
-def _mostrar_dialogo_compartir_texto(page, texto, titulo, urls):
-    def cerrar(e=None):
-        cerrar_dialogo(page, dialog)
-
-    def abrir(url, modo):
-        cerrar()
-        _abrir_url(page, url, modo=modo)
-
-    def compartir_sistema(e=None):
-        cerrar()
-        _servicio_compartir_texto(page, texto, titulo)
-
-    def copiar_enlace(e=None):
-        _copiar_texto(page, urls[-1], COPIADO_CORRECTAMENTE)
-
-    def copiar_texto(e=None):
-        _copiar_texto(page, texto)
-
-    dialog = ft.AlertDialog(
-        title=ft.Text("Compartir"),
-        content=ft.Text("Elige cómo quieres compartir este contenido."),
-        actions=[
-            ft.ElevatedButton(
-                "WhatsApp",
-                icon=ft.Icons.CHAT,
-                on_click=lambda e: abrir(
-                    urls[0],
-                    LaunchMode.EXTERNAL_NON_BROWSER_APPLICATION,
-                ),
-            ),
-            ft.OutlinedButton(
-                "WhatsApp Web",
-                on_click=lambda e: abrir(
-                    urls[1],
-                    LaunchMode.EXTERNAL_APPLICATION,
-                ),
-            ),
-            ft.OutlinedButton(
-                "Compartir",
-                icon=ft.Icons.SHARE,
-                on_click=compartir_sistema,
-            ),
-            ft.OutlinedButton("Copiar enlace", on_click=copiar_enlace),
-            ft.TextButton("Copiar texto", on_click=copiar_texto),
-            ft.TextButton("Cerrar", on_click=cerrar),
-        ],
-    )
-
-    mostrar_dialogo(page, dialog)
-    return True
 
 
 def compartir_texto(page, texto, titulo="Compartir"):
     texto = str(texto)
-    texto_url = quote(texto, safe="")
-    urls_whatsapp = [
-        f"whatsapp://send?text={texto_url}",
-        f"https://api.whatsapp.com/send?text={texto_url}",
-        f"https://wa.me/?text={texto_url}",
-    ]
-
-    return _mostrar_dialogo_compartir_texto(page, texto, titulo, urls_whatsapp)
+    return _programar(page, _servicio_compartir_texto_async, page, texto, titulo)
 
 
 def _mostrar_exportado(page, ruta, titulo="Archivo listo"):
@@ -402,134 +341,3 @@ def descargar_archivo(page, archivo, titulo="Guardar archivo", directo=False):
         return _mostrar_exportado(page, Path(archivo), "Archivo listo para guardar")
 
     return True
-
-
-def _mostrar_dialogo_compartir_archivo(
-    page,
-    archivo,
-    titulo="Exportar archivo",
-    mime_type="application/octet-stream",
-):
-    ruta = Path(archivo)
-
-    def cerrar(e=None):
-        cerrar_dialogo(page, dialog)
-
-    def compartir_sistema(e=None):
-        cerrar()
-        _snack(page, "Abriendo WhatsApp o apps...")
-        iniciado = _programar(
-            page,
-            _compartir_archivo_async,
-            page,
-            ruta,
-            titulo,
-            mime_type,
-        )
-
-        if not iniciado:
-            _mostrar_exportado(page, ruta, "Archivo listo")
-
-    def whatsapp_web(e=None):
-        cerrar()
-        _abrir_url(page, "https://web.whatsapp.com/", LaunchMode.EXTERNAL_APPLICATION)
-        _mostrar_exportado(page, ruta, "Archivo listo para WhatsApp Web")
-
-    def descargar_local(e=None):
-        cerrar()
-        descargar_archivo(page, ruta, "Descargar archivo")
-
-    def abrir_archivo(e=None):
-        cerrar()
-        _abrir_url(page, ruta.as_uri(), LaunchMode.EXTERNAL_APPLICATION)
-
-    def copiar_ruta(e=None):
-        _copiar_texto(page, ruta, RUTA_COPIADA)
-
-    dialog = ft.AlertDialog(
-        title=ft.Text("Compartir archivo"),
-        content=ft.Text(
-            "El archivo está listo. Abre WhatsApp desde el panel de apps "
-            "o usa Abrir archivo si tu equipo no muestra el panel."
-        ),
-        actions=[
-            ft.ElevatedButton(
-                "Compartir con apps",
-                icon=ft.Icons.SHARE,
-                on_click=compartir_sistema,
-            ),
-            ft.OutlinedButton(
-                "WhatsApp Web",
-                icon=ft.Icons.OPEN_IN_BROWSER,
-                on_click=whatsapp_web,
-            ),
-            ft.OutlinedButton(
-                "Descargar en carpeta",
-                icon=ft.Icons.DOWNLOAD,
-                on_click=descargar_local,
-            ),
-            ft.OutlinedButton(
-                "Abrir archivo",
-                icon=ft.Icons.OPEN_IN_NEW,
-                on_click=abrir_archivo,
-            ),
-            ft.OutlinedButton(
-                "Copiar ruta",
-                icon=ft.Icons.CONTENT_COPY,
-                on_click=copiar_ruta,
-            ),
-            ft.TextButton("Cerrar", on_click=cerrar),
-        ],
-    )
-
-    mostrar_dialogo(page, dialog)
-    return True
-
-
-async def _compartir_archivo_async(page, archivo, titulo, mime_type):
-    try:
-        ruta = Path(archivo)
-        servicio = ft.Share()
-        page.services.append(servicio)
-        page.update()
-        await servicio.share_files(
-            [
-                ft.ShareFile(
-                    path=str(ruta),
-                    name=ruta.name,
-                    mime_type=mime_type,
-                )
-            ],
-            title=titulo,
-            text=titulo,
-            subject=titulo,
-            download_fallback_enabled=True,
-            mail_to_fallback_enabled=True,
-        )
-        return True
-    except Exception:
-        try:
-            _mostrar_exportado(page, Path(archivo), "Archivo listo")
-        except Exception:
-            _snack(page, "No se pudo abrir el panel para exportar el archivo.")
-        return False
-
-
-def compartir_archivo(
-    page,
-    archivo,
-    titulo="Exportar archivo",
-    mime_type="application/octet-stream",
-):
-    ruta = Path(archivo)
-
-    if not ruta.exists():
-        _snack(page, NO_SE_ENCONTRO_ARCHIVO_COMPARTIR)
-        return False
-
-    return _mostrar_dialogo_compartir_archivo(
-        page,
-        ruta,
-        titulo,
-        mime_type,
-    )

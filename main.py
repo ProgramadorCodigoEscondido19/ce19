@@ -6,7 +6,7 @@ from services.app_paths import AppPaths
 from services.app_startup_service import AppStartupService
 from services.permisos_service import PermisosService
 from ui.intro import construir_intro
-from ui.tema import APP_NAME, DORADO, PERLA_PANEL, PURPURA_INICIAL, PURPURA_IOS, icono_estrella
+from ui.tema import APP_NAME, DORADO, PERLA_PANEL, PURPURA_INICIAL, PURPURA_IOS, sol_icono
 
 
 FONDO_REGION_MARRON = "#5F3A2C"
@@ -110,9 +110,11 @@ IDIOMAS_CONTINENTE = {
 # Cada vista usa un recorte propio del mapa mundial. Asi el continente ocupa
 # el espacio de lectura y los marcadores no compiten con el resto del mundo.
 VISTAS_MAPA_CONTINENTE = {
-    "Am\u00e9rica": {"src": "mapa_america.png", "marco": (0.028, 0.431, 0.069, 1.000), "proporcion": 1.2},
-    "Europa": {"src": "mapa_europa.png", "marco": (0.431, 0.625, 0.069, 0.379), "proporcion": 1.54},
-    "\u00c1frica": {"src": "mapa_africa.png", "marco": (0.417, 0.681, 0.324, 0.848), "proporcion": 1.25},
+    "Am\u00e9rica": {"src": "mapa_america.svg", "marco": (0.028, 0.431, 0.069, 1.000), "proporcion": 1.8},
+    "Europa": {"src": "mapa_europa.svg", "marco": (0.431, 0.625, 0.069, 0.379), "proporcion": 1.8},
+    "\u00c1frica": {"src": "mapa_africa.svg", "marco": (0.417, 0.681, 0.324, 0.848), "proporcion": 1.8},
+    "Asia": {"src": "mapa_asia.svg", "marco": (0.0, 1.0, 0.0, 1.0), "proporcion": 1.8},
+    "Ocean\u00eda": {"src": "mapa_oceania.svg", "marco": (0.0, 1.0, 0.0, 1.0), "proporcion": 1.8},
 }
 
 BANDERAS_IMAGEN = {
@@ -162,7 +164,6 @@ def main(page: ft.Page):
 
         try:
             AppStartupService.preparar_estructura_base()
-            AppStartupService.inicializar_estado(page)
 
             router = Router(page, nivel=nivel)
             router.root = root
@@ -172,7 +173,14 @@ def main(page: ft.Page):
 
             AppStartupService.registrar_vistas(router, page)
             AppStartupService.crear_navigation_bar(page, router)
-            router.iniciar("inicio")
+
+            # Restaurar última ruta visitada si existe en client_storage
+            try:
+                ultima_ruta = page.client_storage.get("ce19_ultima_ruta")
+            except Exception:
+                ultima_ruta = None
+            ruta_inicio = ultima_ruta if (ultima_ruta and router.puede_acceder(ultima_ruta)) else "inicio"
+            router.iniciar(ruta_inicio)
             AppStartupService.precalentar_biblia(page)
 
             ultimo_modo = {"movil": router._es_movil()}
@@ -381,7 +389,7 @@ def main(page: ft.Page):
             idioma = idioma_seleccionado["valor"]
             continente = continente_seleccionado["valor"]
             vista_mapa = VISTAS_MAPA_CONTINENTE.get(continente)
-            src_mapa = vista_mapa["src"] if vista_mapa else "mapa_mundo_hispano.png"
+            src_mapa = vista_mapa["src"] if vista_mapa else "mapa_mundo_hispano.svg"
             mapa_base = ft.Image(
                 src=src_mapa,
                 width=ancho_mapa,
@@ -752,7 +760,7 @@ def main(page: ft.Page):
                                         spacing=10 if ventana_baja else 14,
                                         horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                                         controls=[
-                                            icono_estrella(46 if ventana_baja else 56),
+                                            sol_icono(46 if ventana_baja else 56),
                                             ft.Text(f"Nivel {nivel}", size=22 if ventana_baja else 24, weight=ft.FontWeight.BOLD),
                                             ft.Text("Ingrese la clave para habilitar este nivel.", size=12, text_align=ft.TextAlign.CENTER),
                                             clave,
@@ -777,6 +785,10 @@ def main(page: ft.Page):
 
         def elegir_nivel(nivel):
             if PermisosService.esta_autorizado(nivel):
+                try:
+                    page.client_storage.set("ce19_nivel_sesion", str(nivel))
+                except Exception:
+                    pass
                 iniciar_app(nivel)
             else:
                 pedir_clave(nivel)
@@ -810,7 +822,7 @@ def main(page: ft.Page):
                                                 on_click=volver_a_region,
                                             ),
                                         ),
-                                        icono_estrella(44 if ventana_baja else (52 if es_movil else 64)),
+                                        sol_icono(44 if ventana_baja else (52 if es_movil else 64)),
                                         ft.Text("Selecciona un nivel", size=21 if ventana_baja else (23 if es_movil else 27), weight=ft.FontWeight.BOLD),
                                         ft.Text("Elige el nivel con el que quieres ingresar.", size=12 if es_movil else 13, color="#6E6374"),
                                         ft.Row(
@@ -833,13 +845,23 @@ def main(page: ft.Page):
         )
         page.update()
 
+    # Si hay sesión guardada en el navegador, restaurar directamente sin intro
     try:
-        intro, iniciar_animacion = construir_intro(page, mostrar_selector_pais)
-        root.content = intro
-        page.update()
-        iniciar_animacion()
+        nivel_guardado = page.client_storage.get("ce19_nivel_sesion")
+        nivel_guardado = int(nivel_guardado) if nivel_guardado and str(nivel_guardado).isdigit() else None
     except Exception:
-        mostrar_selector_pais()
+        nivel_guardado = None
+
+    if nivel_guardado and PermisosService.esta_autorizado(nivel_guardado):
+        iniciar_app(nivel_guardado)
+    else:
+        try:
+            intro, iniciar_animacion = construir_intro(page, mostrar_selector_pais)
+            root.content = intro
+            page.update()
+            iniciar_animacion()
+        except Exception:
+            mostrar_selector_pais()
 
 
 if __name__ == "__main__":

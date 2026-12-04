@@ -36,20 +36,11 @@ class CodificadorService:
         datos["alfabeto"] = self.nombre_alfabeto
         return datos
 
-    def codificar_29(self, texto):
-        return self.codificar(texto, usar_ch=True, usar_ll=True, usar_enie=True)
-
-    def decodificar_numeros_29(self, codigo):
-        return self.decodificar_numeros(codigo)
-
     def decodificar_numeros(self, codigo):
         self.motor.crear_diccionario(usar_ch=True, usar_ll=True, usar_enie=True)
         datos = self.motor.decodificar_numeros(codigo or "")
         datos["alfabeto"] = self.nombre_alfabeto
         return datos
-
-    def comparar_alfabetos(self, texto):
-        return self.comparar_diccionarios(texto)
 
     def comparar_diccionarios(self, texto, identificadores=None):
         """Codifica con varios alfabetos sin cambiar la eleccion activa."""

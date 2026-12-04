@@ -3,7 +3,6 @@ from datetime import datetime
 
 import flet as ft
 
-from services.archivo_local_service import ArchivoLocalService
 from logica.calendario_360 import (
     BASE_ANIO,
     MESES_360,
@@ -14,11 +13,9 @@ from logica.calendario_360 import (
     fecha_gregoriana_desde_biblica,
     formatear_fecha_real,
     parsear_fecha_consulta,
-    texto_calendario_360,
 )
 from logica.calendarios_historicos import convertir_fecha as convertir_calendario_historico
 from logica.exportar_calendario import (
-    exportar_convertidor_calendario_xlsx,
     exportar_almanaque_pdf,
     exportar_almanaque_xlsx,
 )
@@ -27,7 +24,6 @@ from ui.responsive import Responsive
 from ui.tema import (
     BLANCO,
     DORADO,
-    MARRON,
     PERLA_BORDE,
     SUPERFICIE_PERLADA,
     TEXTO_PRINCIPAL,
@@ -549,75 +545,8 @@ class TiempoView:
             return max(360, min(520, alto - 190))
         return max(460, min(590, alto - 170))
 
-    def _seccion_almanaque(self, es_movil, anio):
-        """Devuelve un año completo con su referencia gregoriana directa."""
-        meses = ft.Column(spacing=8)
-        self._crear_almanaque(es_movil, anio, meses)
-        inicio = formatear_fecha_real(fecha_gregoriana_desde_biblica(anio, 1, 1))
-        fin = formatear_fecha_real(fecha_gregoriana_desde_biblica(anio, 12, 30))
 
-        return ft.Container(
-            padding=10 if es_movil else 14,
-            border_radius=14,
-            bgcolor=ft.Colors.with_opacity(0.10, BLANCO),
-            border=ft.Border.all(1, ft.Colors.with_opacity(0.28, DORADO)),
-            content=ft.Column(
-                spacing=8,
-                controls=[
-                    ft.Row(
-                        wrap=True,
-                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                        controls=[
-                            ft.Text(
-                                f"Año bíblico {anio}",
-                                color=DORADO,
-                                size=16 if es_movil else 18,
-                                weight=ft.FontWeight.BOLD,
-                            ),
-                            ft.Text(
-                                f"Gregoriano: {inicio} a {fin}",
-                                color=ft.Colors.WHITE70,
-                                size=10 if es_movil else 11,
-                            ),
-                        ],
-                    ),
-                    ft.Divider(height=1, color=ft.Colors.with_opacity(0.28, DORADO)),
-                    meses,
-                ],
-            ),
-        )
 
-    def _digito(self, valor, tamano, destacado=True):
-        color = COLORES_DIGITOS.get(str(valor), BLANCO)
-        borde = ft.Border.all(1, MARRON) if str(valor) == "9" else None
-        return ft.Container(
-            padding=ft.Padding(left=2, top=0, right=2, bottom=0),
-            border=borde,
-            border_radius=4,
-            content=ft.Text(
-                str(valor),
-                size=tamano,
-                color=color,
-                weight=ft.FontWeight.BOLD if destacado else ft.FontWeight.W_500,
-            ),
-        )
-
-    def _texto_numerico(self, texto, tamano, color_texto=ft.Colors.WHITE, destacado=True):
-        controles = []
-        for caracter in str(texto):
-            if caracter.isdigit():
-                controles.append(self._digito(caracter, tamano, destacado))
-            else:
-                controles.append(
-                    ft.Text(
-                        caracter,
-                        size=tamano,
-                        color=color_texto,
-                        weight=ft.FontWeight.BOLD if destacado else ft.FontWeight.W_500,
-                    )
-                )
-        return controles
 
     def _puede(self, capacidad):
         comprobar = getattr(self.router, "tiene_capacidad", None)
@@ -956,7 +885,6 @@ class TiempoView:
             ),
         )
         mostrar_dialogo(self.page, dialog)
-
     def _panel_consulta(self, es_movil):
         self._actualizar_resultado_consulta_visible()
         contenido = ft.Column(
@@ -1023,145 +951,7 @@ class TiempoView:
         margen = 28 if es_movil else 120
         return min(620, max(220, self._ancho_pantalla_actual() - margen))
 
-    def abrir_consulta_fecha_real(self, e=None):
-        self._consulta_historica_activa = False
-        es_movil = self._ancho_pantalla_actual() < 700
-        ancho = self._ancho_dialogo_fecha(es_movil)
-        self._actualizar_resultado_consulta_visible()
 
-        def cerrar(ev=None):
-            cerrar_dialogo(self.page, dialog)
-
-        dialog = ft.AlertDialog(
-            modal=False,
-            title=ft.Text(
-                "Consultar fecha real",
-                color=TEXTO_PRINCIPAL,
-                weight=ft.FontWeight.BOLD,
-            ),
-            content=ft.Container(
-                width=ancho,
-                padding=12 if es_movil else 16,
-                border_radius=8,
-                bgcolor=SUPERFICIE_PERLADA,
-                border=ft.Border.all(1, PERLA_BORDE),
-                content=ft.Column(
-                    tight=True,
-                    scroll=ft.ScrollMode.AUTO,
-                    spacing=10,
-                    controls=[
-                        self.consulta_input,
-                        self.consulta_era,
-                        ft.Row(
-                            wrap=True,
-                            spacing=8,
-                            controls=[
-                                ft.ElevatedButton(
-                                    "Calcular",
-                                    icon=ft.Icons.SCHEDULE,
-                                    bgcolor=MARRON_RELOJ_MEDIO,
-                                    color=BLANCO,
-                                    on_click=self.calcular_consulta,
-                                ),
-                                ft.IconButton(
-                                    icon=ft.Icons.TODAY,
-                                    tooltip="Usar fecha actual",
-                                    on_click=lambda ev: self.usar_ahora(),
-                                ),
-                                ft.OutlinedButton(
-                                    "Guardar",
-                                    icon=ft.Icons.SAVE_ALT,
-                                    on_click=lambda ev: self.guardar_tiempo(
-                                        self.datos_consulta or self.datos_actuales
-                                    ),
-                                ),
-                            ],
-                        ),
-                        self.consulta_resultado_panel,
-                        self.acciones_consulta,
-                    ],
-                ),
-            ),
-            actions=[ft.TextButton("Cerrar", on_click=cerrar)],
-            actions_alignment=ft.MainAxisAlignment.END,
-            inset_padding=ft.Padding(
-                8 if es_movil else 24,
-                8 if es_movil else 24,
-                8 if es_movil else 24,
-                8 if es_movil else 24,
-            ),
-        )
-        mostrar_dialogo(self.page, dialog)
-
-    def abrir_consulta_fecha_biblica(self, e=None):
-        es_movil = self._ancho_pantalla_actual() < 700
-        ancho = self._ancho_dialogo_fecha(es_movil)
-        self._actualizar_resultado_biblico_visible()
-
-        def cerrar(ev=None):
-            cerrar_dialogo(self.page, dialog)
-
-        dialog = ft.AlertDialog(
-            modal=False,
-            title=ft.Text(
-                "Consultar fecha bíblica",
-                color=TEXTO_PRINCIPAL,
-                weight=ft.FontWeight.BOLD,
-            ),
-            content=ft.Container(
-                width=ancho,
-                padding=12 if es_movil else 16,
-                border_radius=8,
-                bgcolor=SUPERFICIE_PERLADA,
-                border=ft.Border.all(1, PERLA_BORDE),
-                content=ft.Column(
-                    tight=True,
-                    scroll=ft.ScrollMode.AUTO,
-                    spacing=10,
-                    controls=[
-                        ft.Row(
-                            wrap=True,
-                            spacing=8,
-                            run_spacing=8,
-                            controls=[
-                                self.biblica_anio_input,
-                                self.biblica_mes_input,
-                                self.biblica_dia_input,
-                            ],
-                        ),
-                        ft.Row(
-                            wrap=True,
-                            spacing=8,
-                            controls=[
-                                ft.ElevatedButton(
-                                    "Convertir",
-                                    icon=ft.Icons.CALENDAR_TODAY,
-                                    bgcolor=MARRON_RELOJ_MEDIO,
-                                    color=BLANCO,
-                                    on_click=self.calcular_fecha_gregoriana,
-                                ),
-                                ft.OutlinedButton(
-                                    "Excel",
-                                    icon=ft.Icons.TABLE_CHART,
-                                    on_click=self.descargar_convertidor_excel,
-                                ),
-                            ],
-                        ),
-                        self.biblica_resultado_panel,
-                        self.acciones_biblica,
-                    ],
-                ),
-            ),
-            actions=[ft.TextButton("Cerrar", on_click=cerrar)],
-            actions_alignment=ft.MainAxisAlignment.END,
-            inset_padding=ft.Padding(
-                8 if es_movil else 24,
-                8 if es_movil else 24,
-                8 if es_movil else 24,
-                8 if es_movil else 24,
-            ),
-        )
-        mostrar_dialogo(self.page, dialog)
 
     def _actualizar_resultado_consulta_visible(self):
         visible = bool((self.consulta_resultado.value or "").strip())
@@ -1223,10 +1013,6 @@ class TiempoView:
             raise ValueError("El año debe ser mayor a 0.")
         return dia, mes, anio
 
-    def _fecha_sin_hora(self, fecha):
-        if isinstance(fecha, datetime):
-            return fecha.strftime("%d-%m-%Y DC")
-        return f"{fecha.dia:02d}-{fecha.mes:02d}-{fecha.anio:04d} {fecha.era}"
 
     def _texto_fecha_biblica(self, anio, mes, dia):
         return f"{dia:02d}-{mes:02d}-{anio:04d} ({MESES_360[mes - 1]})"
@@ -1490,15 +1276,6 @@ class TiempoView:
         self._avisar_conversion()
         self.page.update()
 
-    def descargar_convertidor_excel(self, e=None):
-        try:
-            archivo = exportar_convertidor_calendario_xlsx()
-        except OSError:
-            self.page.snack_bar = ft.SnackBar(content=ft.Text("No se pudo crear el convertidor Excel."))
-            self.page.snack_bar.open = True
-            self.page.update()
-            return
-        descargar_archivo(self.page, archivo, "Guardar convertidor de calendario Excel")
 
     def _posicion_linea_tiempo(self, valor, minimo, maximo, ancho, margen=36):
         if maximo <= minimo:
@@ -1510,37 +1287,8 @@ class TiempoView:
     def _anio_biblico_decimal(self, datos):
         return datos["anio"] + ((datos["dia_anio"] - 1) / 360)
 
-    def _anio_gregoriano_decimal(self, fecha):
-        fecha = self._fecha_como_datetime(fecha) or datetime.now()
-        inicio = datetime(fecha.year, 1, 1)
-        fin = datetime(fecha.year + 1, 1, 1)
-        avance = (fecha - inicio).total_seconds()
-        total = max(1, (fin - inicio).total_seconds())
-        return fecha.year + (avance / total)
 
-    def _fecha_como_datetime(self, fecha):
-        if isinstance(fecha, datetime):
-            return fecha
-        try:
-            if getattr(fecha, "era", "DC") != "DC":
-                return None
-            return datetime(
-                fecha.anio,
-                fecha.mes,
-                fecha.dia,
-                getattr(fecha, "hora", 0),
-                getattr(fecha, "minuto", 0),
-                getattr(fecha, "segundo", 0),
-            )
-        except (TypeError, ValueError, AttributeError):
-            return None
 
-    def _dias_entre_fechas_visibles(self, origen, destino):
-        origen_dt = self._fecha_como_datetime(origen)
-        destino_dt = self._fecha_como_datetime(destino)
-        if origen_dt is None or destino_dt is None:
-            return 0
-        return (destino_dt.date() - origen_dt.date()).days
 
     def _control_linea_tiempo(self, izquierda, arriba, ancho, color, alto=6):
         return ft.Container(
@@ -1626,177 +1374,7 @@ class TiempoView:
             return f"Faltan {dias} días {texto}"
         return f"Pasaron {abs(dias)} días {texto}"
 
-    def _panel_dato_linea_tiempo(self, titulo, valor, color, ancho=None):
-        return ft.Container(
-            width=ancho,
-            padding=10,
-            border_radius=8,
-            bgcolor=ft.Colors.with_opacity(0.08, color),
-            border=ft.Border.all(1, ft.Colors.with_opacity(0.55, color)),
-            content=ft.Column(
-                spacing=2,
-                controls=[
-                    ft.Text(titulo, color=color, size=12, weight=ft.FontWeight.BOLD),
-                    ft.Text(valor, color=TEXTO_PRINCIPAL, size=12, selectable=True),
-                ],
-            ),
-        )
 
-    def _crear_grafico_linea_tiempo_anterior(self, modo, fecha_real, datos, ancho, es_movil):
-        alto = 440 if not es_movil else 390
-        margen = 28 if es_movil else 42
-        izquierda = margen
-        derecha = ancho - margen
-        ancho_linea = derecha - izquierda
-        fecha_base_6000 = fecha_gregoriana_desde_biblica(BASE_ANIO, 1, 1)
-        fecha_6000_texto = f"{fecha_base_6000.dia:02d}/{fecha_base_6000.mes:02d}/{fecha_base_6000.anio:04d}"
-        controles = [
-            ft.Container(
-                left=0,
-                top=0,
-                width=ancho,
-                height=alto,
-                bgcolor="#FFFFFF",
-                border_radius=8,
-                border=ft.Border.all(2, LINEA_TIEMPO_MARRON),
-            )
-        ]
-
-        if modo == "actual":
-            y_biblico = 126 if es_movil else 145
-            y_violeta = 235 if es_movil else 275
-            y_gregoriano = 300 if es_movil else 345
-            controles.extend(
-                [
-                    self._texto_linea_tiempo("EDAD DEL CAOS", izquierda - 6, 26, LINEA_TIEMPO_MARRON, 11 if es_movil else 14, 120),
-                    self._texto_linea_tiempo("EDAD DE LAS ARENAS", ancho * 0.30, 26, LINEA_TIEMPO_ROJO, 11 if es_movil else 14, 165),
-                    self._texto_linea_tiempo("EDAD DE LAS ESTRELLAS", ancho * 0.63, 26, LINEA_TIEMPO_AMARILLO, 11 if es_movil else 14, 185),
-                    self._control_linea_tiempo(izquierda, y_biblico, ancho_linea, LINEA_TIEMPO_MARRON),
-                    self._control_linea_tiempo(izquierda, y_violeta, ancho_linea, LINEA_TIEMPO_VIOLETA),
-                    self._control_linea_tiempo(izquierda, y_gregoriano, ancho_linea, LINEA_TIEMPO_VERDE),
-                ]
-            )
-            if modo == "estrellas":
-                fecha_fin_estrellas = fecha_gregoriana_desde_biblica(6000, 12, 30)
-                controles.append(
-                    ft.Container(
-                        left=max(0, (ancho - min(ancho_linea, 360)) / 2),
-                        top=y_gregoriano + 58,
-                        content=self._panel_dato_linea_tiempo(
-                        "Cuenta regresiva · Edad de las Estrellas",
-                        self._dias_hasta_texto(fecha_fin_estrellas, "para completar el año bíblico 6000"),
-                        LINEA_TIEMPO_AMARILLO,
-                        min(ancho_linea, 360),
-                        ),
-                    )
-                )
-            elif modo == "apophis":
-                controles.append(
-                    ft.Container(
-                        left=max(0, (ancho - min(ancho_linea, 360)) / 2),
-                        top=y_gregoriano + 58,
-                        content=self._panel_dato_linea_tiempo(
-                        "Cuenta regresiva · Apophis",
-                        self._dias_hasta_texto(FECHA_APOPHIS, "para el encuentro previsto"),
-                        LINEA_TIEMPO_VIOLETA,
-                        min(ancho_linea, 360),
-                        ),
-                    )
-                )
-            for valor, etiqueta in ((1, "1"), (2000, "2000"), (4000, "4000"), (6000, "6000")):
-                x = self._posicion_linea_tiempo(valor, 1, BASE_ANIO, ancho, margen)
-                controles.extend(self._marca_linea_tiempo(x, y_biblico, LINEA_TIEMPO_MARRON, etiqueta))
-
-            x_biblico = self._posicion_linea_tiempo(self._anio_biblico_decimal(datos), 1, BASE_ANIO, ancho, margen)
-            x_gregoriano = self._posicion_linea_tiempo(self._anio_gregoriano_decimal(fecha_real), 1, FECHA_APOPHIS.year, ancho, margen)
-            inicio_violeta = datetime(2024, 1, 1)
-            total_violeta = max(1, (FECHA_APOPHIS - inicio_violeta).total_seconds())
-            avance_violeta = (fecha_real - inicio_violeta).total_seconds() / total_violeta
-            x_violeta = izquierda + max(0, min(1, avance_violeta)) * ancho_linea
-            x_llegada = self._posicion_linea_tiempo(BASE_ANIO, 1, BASE_ANIO, ancho, margen)
-
-            controles.extend(
-                [
-                    self._texto_linea_tiempo("usted se encuentra aquí", max(0, x_biblico - 82), y_biblico - 76, LINEA_TIEMPO_ROJO, 11, 164),
-                    ft.Icon(ft.Icons.ARROW_DROP_DOWN, color=LINEA_TIEMPO_ROJO, size=44, left=x_biblico - 22, top=y_biblico - 66),
-                    self._texto_linea_tiempo(f"{datos['anio']}", max(0, x_biblico - 38), y_biblico + 22, LINEA_TIEMPO_ROJO, 18, 76),
-                    self._texto_linea_tiempo(formatear_fecha_real(fecha_real), max(0, x_biblico - 94), y_biblico - 44, LINEA_TIEMPO_ROJO, 12, 188),
-                    *self._marca_linea_tiempo(x_violeta, y_violeta, LINEA_TIEMPO_VIOLETA, "hoy", False),
-                    *self._marca_linea_tiempo(x_llegada, y_violeta, ft.Colors.BLACK, "13/04/2029", True),
-                    self._texto_linea_tiempo("6000 + 2 días", max(0, x_llegada - 54), y_violeta - 48, ft.Colors.BLACK, 12, 108),
-                    ft.Container(
-                        left=max(0, (ancho - min(ancho_linea, 300)) / 2),
-                        top=y_violeta + 42,
-                        content=self._panel_dato_linea_tiempo(
-                            "Cuenta regresiva · Apophis",
-                            self._dias_hasta_texto(FECHA_APOPHIS, "para el encuentro previsto"),
-                            LINEA_TIEMPO_VIOLETA,
-                            min(ancho_linea, 300),
-                        ),
-                    ),
-                    ft.Icon(ft.Icons.ARROW_DROP_UP, color=LINEA_TIEMPO_VERDE, size=54, left=x_gregoriano - 27, top=y_gregoriano + 6),
-                    self._texto_linea_tiempo(formatear_fecha_real(fecha_real), max(0, x_gregoriano - 88), y_gregoriano + 60, LINEA_TIEMPO_VERDE, 12, 176),
-                    self._texto_linea_tiempo("ANTES DE CRISTO", izquierda, y_gregoriano - 28, LINEA_TIEMPO_VERDE, 12, ancho_linea / 2),
-                    self._texto_linea_tiempo("DESPUÉS DE CRISTO", izquierda + (ancho_linea / 2), y_gregoriano - 28, LINEA_TIEMPO_VERDE, 12, ancho_linea / 2),
-                ]
-            )
-            x_ano_6000 = self._posicion_linea_tiempo(BASE_ANIO, 1, BASE_ANIO, ancho, margen)
-            controles.extend(self._marca_linea_tiempo(x_ano_6000, y_biblico, LINEA_TIEMPO_MARRON, fecha_6000_texto, False))
-        else:
-            eras = {
-                "caos": ("EDAD DEL CAOS", 1, 2000, LINEA_TIEMPO_MARRON),
-                "arenas": ("EDAD DE LAS ARENAS", 2000, 4000, LINEA_TIEMPO_ROJO),
-                "estrellas": ("EDAD DE LAS ESTRELLAS", 4000, 6000, LINEA_TIEMPO_AMARILLO),
-            }
-            titulo, inicio, fin, color = eras.get(modo, eras["arenas"])
-            y_biblico = 160 if es_movil else 175
-            y_gregoriano = 260 if es_movil else 300
-            inicio_real = fecha_gregoriana_desde_biblica(inicio, 1, 1)
-            fin_real = fecha_gregoriana_desde_biblica(fin, 12, 30)
-            x_inicio = self._posicion_linea_tiempo(inicio, inicio, fin, ancho, margen)
-            x_fin = self._posicion_linea_tiempo(fin, inicio, fin, ancho, margen)
-            x_biblico = self._posicion_linea_tiempo(self._anio_biblico_decimal(datos), inicio, fin, ancho, margen)
-            controles.extend(
-                [
-                    self._texto_linea_tiempo(titulo, ancho * 0.26, 42, color, 14 if es_movil else 17, ancho * 0.48),
-                    self._control_linea_tiempo(izquierda, y_biblico, ancho_linea, LINEA_TIEMPO_MARRON),
-                    self._control_linea_tiempo(izquierda, y_gregoriano, ancho_linea, LINEA_TIEMPO_VERDE),
-                    *self._marca_linea_tiempo(x_inicio, y_biblico, color, str(inicio)),
-                    *self._marca_linea_tiempo(x_fin, y_biblico, color, str(fin)),
-                    self._texto_linea_tiempo(
-                        f"{formatear_fecha_real(inicio_real)}  a  {formatear_fecha_real(fin_real)}",
-                        izquierda,
-                        y_gregoriano + 34,
-                        LINEA_TIEMPO_VERDE,
-                        11 if es_movil else 12,
-                        ancho_linea,
-                    ),
-                ]
-            )
-            if inicio <= datos["anio"] <= fin:
-                controles.extend(
-                    [
-                        ft.Icon(ft.Icons.ARROW_DROP_DOWN, color=color, size=42, left=x_biblico - 21, top=y_biblico - 64),
-                        self._texto_linea_tiempo(f"{datos['anio']}", max(0, x_biblico - 38), y_biblico + 24, color, 15, 76),
-                    ]
-                )
-            else:
-                controles.append(
-                    self._texto_linea_tiempo(
-                        "La fecha seleccionada queda fuera de esta era",
-                        izquierda,
-                        y_biblico + 32,
-                        TEXTO_SECUNDARIO,
-                        11,
-                        ancho_linea,
-                    )
-                )
-
-        return ft.Container(
-            width=ancho,
-            height=alto,
-            content=ft.Stack(width=ancho, height=alto, controls=controles),
-        )
 
     def _tarjeta_fecha_linea_tiempo(self, x, y, ancho, fecha_real, datos, color):
         ancho_tarjeta = min(176, max(132, ancho * 0.24))
@@ -2272,131 +1850,6 @@ class TiempoView:
         )
         return detector
 
-    def abrir_lineas_tiempo_anterior(self, e=None):
-        es_movil = self._ancho_pantalla_actual() < 700
-        ancho = max(300, min(980, self._ancho_pantalla_actual() - (24 if es_movil else 120)))
-        alto = 650 if es_movil else 690
-        fecha_estado = {"valor": datetime.now().replace(microsecond=0)}
-        modo_estado = {"valor": "actual"}
-
-        grafico = ft.Container()
-        resumen = ft.Row(wrap=True, spacing=8, run_spacing=8)
-        fecha_texto = ft.Text("", color=DORADO, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER)
-        modo_selector = ft.Dropdown(
-            label="Vista",
-            value="actual",
-            width=220 if es_movil else 260,
-            dense=True,
-            options=[
-                ft.dropdown.Option("actual", "Actual"),
-                ft.dropdown.Option("caos", "Edad del Caos"),
-                ft.dropdown.Option("arenas", "Edad de las Arenas"),
-                ft.dropdown.Option("estrellas", "Edad de las Estrellas"),
-            ],
-        )
-
-        def renderizar(actualizar=True):
-            datos = calcular_calendario_360(fecha_estado["valor"], base_real=self.base_real)
-            grafico.content = self._crear_grafico_linea_tiempo(
-                modo_estado["valor"],
-                fecha_estado["valor"],
-                datos,
-                ancho,
-                es_movil,
-            )
-            fecha_texto.value = (
-                f"{formatear_fecha_real(fecha_estado['valor'])}  |  "
-                f"Año bíblico {datos['anio']}, {datos['mes']} {datos['dia_mes']}/30"
-            )
-            ancho_panel = ancho if es_movil else (ancho - 24) / 3
-            resumen.controls = [
-                self._panel_dato_linea_tiempo(
-                    "Calendario gregoriano",
-                    formatear_fecha_real(fecha_estado["valor"]),
-                    LINEA_TIEMPO_VERDE,
-                    ancho_panel,
-                ),
-                self._panel_dato_linea_tiempo(
-                    "Calendario bíblico",
-                    f"Año {datos['anio']} · mes {datos['mes_numero']} · día {datos['dia_mes']} · día del año {datos['dia_anio']}/360",
-                    LINEA_TIEMPO_MARRON,
-                    ancho_panel,
-                ),
-                self._panel_dato_linea_tiempo(
-                    "Llegadas",
-                    (
-                        f"{self._dias_hasta_texto(datetime(2029, 4, 11), 'para el año 6000')} · "
-                        f"{self._dias_hasta_texto(FECHA_APOPHIS, 'para Apophis')}"
-                    ),
-                    LINEA_TIEMPO_VIOLETA,
-                    ancho_panel,
-                ),
-            ]
-            if actualizar:
-                self.page.update()
-
-        def volver_hoy(ev=None):
-            fecha_estado["valor"] = datetime.now().replace(microsecond=0)
-            renderizar()
-
-        def cambiar_modo(ev=None):
-            modo_estado["valor"] = modo_selector.value or "actual"
-            renderizar()
-
-        modo_selector.on_select = cambiar_modo
-        renderizar(False)
-
-        def cerrar(ev=None):
-            cerrar_dialogo(self.page, dialog)
-
-        dialog = ft.AlertDialog(
-            modal=False,
-            title=ft.Row(
-                wrap=True,
-                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                controls=[
-                    ft.Text("Líneas de tiempo", color=DORADO, weight=ft.FontWeight.BOLD),
-                    modo_selector,
-                ],
-            ),
-            content=ft.Container(
-                width=ancho,
-                height=alto,
-                padding=10 if es_movil else 14,
-                bgcolor=SUPERFICIE_PERLADA,
-                border_radius=8,
-                border=ft.Border.all(1, PERLA_BORDE),
-                content=ft.Column(
-                    spacing=10,
-                    scroll=ft.ScrollMode.AUTO,
-                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                    controls=[
-                        ft.Row(
-                            wrap=True,
-                            alignment=ft.MainAxisAlignment.CENTER,
-                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                            spacing=4,
-                            controls=[
-                                ft.Container(width=min(ancho - 96, 560), content=fecha_texto),
-                                ft.IconButton(
-                                    icon=ft.Icons.TODAY,
-                                    tooltip="Volver a hoy",
-                                    icon_color=LINEA_TIEMPO_VERDE,
-                                    on_click=volver_hoy,
-                                ),
-                            ],
-                        ),
-                        grafico,
-                        resumen,
-                    ],
-                ),
-            ),
-            actions=[ft.TextButton("Cerrar", on_click=cerrar)],
-            actions_alignment=ft.MainAxisAlignment.END,
-            inset_padding=ft.Padding(8 if es_movil else 24, 8 if es_movil else 24, 8 if es_movil else 24, 8 if es_movil else 24),
-        )
-        mostrar_dialogo(self.page, dialog)
 
     def _crear_grafico_apofis(
         self,
@@ -2941,7 +2394,6 @@ class TiempoView:
 
         self._ajustar_dialogo_activo = ajustar_dialogo
         mostrar_dialogo(self.page, dialog)
-
     def abrir_linea_apofis(self, e=None):
         def calcular_dimensiones(ancho_pantalla, alto_pantalla=None):
             movil = ancho_pantalla < 700
@@ -3103,7 +2555,6 @@ class TiempoView:
 
         self._ajustar_dialogo_activo = ajustar_dialogo
         mostrar_dialogo(self.page, dialog)
-
     def abrir_almanaque(self, e=None):
         """Muestra un solo año por vez para conservar legible la equivalencia."""
         es_movil = self._ancho_pantalla_actual() < 700
@@ -3361,28 +2812,3 @@ class TiempoView:
             ],
         )
         mostrar_dialogo(self.page, dialog)
-
-    def guardar_tiempo(self, datos):
-        if not self._puede("tiempo_guardar"):
-            return
-        if not datos:
-            datos = calcular_calendario_360(base_real=self.base_real)
-
-        nombre_sugerido = (
-            f"Tiempo {datos['anio']} {datos['mes']} "
-            f"{datos['dia_mes']:02d} {datos['hora_texto']}"
-        )
-        contenido = {
-            clave: valor
-            for clave, valor in datos.items()
-            if clave not in {"fecha_real", "base_real"}
-        }
-        contenido["fecha_real_iso"] = datos["fecha_real"].isoformat()
-        contenido["base_real_iso"] = datos["base_real"].isoformat()
-        contenido["resumen"] = texto_calendario_360(datos)
-        ArchivoLocalService.guardar_json(
-            self.page,
-            contenido,
-            nombre_sugerido,
-            "Guardar tiempo en el dispositivo",
-        )

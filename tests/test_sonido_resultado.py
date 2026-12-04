@@ -42,7 +42,7 @@ class SonidoResultadoTest(unittest.TestCase):
             vista.modo_codificacion = SimpleNamespace(value="texto_a_numeros")
             vista.mensaje_error = SimpleNamespace(visible=False)
             vista.mostrar_resultado = MagicMock()
-            with patch("vistas.inicio.reproducir_resultado_8") as sonido, patch("vistas.inicio.ejecutar_demorado"):
+            with patch("vistas.inicio.reproducir_resultado_8") as sonido:
                 vista.codificar(None)
                 sonido.assert_called_once_with(vista.page)
                 vista.palabra_input.value = "a"
