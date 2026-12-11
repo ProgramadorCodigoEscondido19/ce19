@@ -4,7 +4,6 @@ from router import Router
 from services.app_config_service import AppConfigService
 from services.app_paths import AppPaths
 from services.app_startup_service import AppStartupService
-from services.permisos_service import PermisosService
 from ui.intro import construir_intro
 from ui.tema import APP_NAME, DORADO, PERLA_PANEL, PURPURA_INICIAL, PURPURA_IOS, sol_icono
 
@@ -12,7 +11,6 @@ from ui.tema import APP_NAME, DORADO, PERLA_PANEL, PURPURA_INICIAL, PURPURA_IOS,
 FONDO_REGION_MARRON = "#5F3A2C"
 MARRON_ACENTO = "#87543D"
 CHOCOLATE_NIVEL = "#321B11"
-CHOCOLATE_NIVEL_PANEL = "#3B2116"
 NIVEL_TARJETAS = {
     1: {
         "imagen": "nivel_1.png",
@@ -146,10 +144,6 @@ def main(page: ft.Page):
     idioma_seleccionado = {"valor": region_guardada.get("idioma", "")}
     continente_seleccionado = {"valor": None}
 
-    # Un equipo nuevo comienza sin accesos. Los niveles que el usuario decide
-    # recordar se recuperan desde la carpeta local de datos del dispositivo.
-    PermisosService.establecer_niveles_sesion(PermisosService.niveles_autorizados())
-
     def iniciar_app(nivel=4):
         if app_iniciada["valor"]:
             router = router_actual["valor"]
@@ -191,6 +185,7 @@ def main(page: ft.Page):
                 modo_movil = router._es_movil()
                 if modo_movil != ultimo_modo["movil"]:
                     ultimo_modo["movil"] = modo_movil
+                    router.menu_lateral_abierto = not modo_movil
                     router.refrescar()
                 else:
                     router._actualizar_barra_inferior()
@@ -322,21 +317,22 @@ def main(page: ft.Page):
         def ficha_continente(nombre, disponible=True):
             datos = CONTINENTES_DISPONIBLES.get(nombre, {})
             seleccionado = continente_seleccionado["valor"] == nombre
-            return ft.Container(
-                width=150 if not es_movil else 128,
-                height=82 if es_movil else 92,
-                padding=10,
-                border_radius=14,
-                border=ft.Border.all(1.5, DORADO if seleccionado else "#E6D8EA"),
-                bgcolor="#FFF7DE" if seleccionado else "#FFFFFFB8",
-                ink=disponible,
-                on_click=(lambda ev, n=nombre: seleccionar_continente(n)) if disponible else None,
-                alignment=ft.Alignment(0, 0),
-                content=ft.Column(
-                    tight=True,
-                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                    spacing=5,
-                    controls=[
+            return ft.GestureDetector(
+                mouse_cursor=ft.MouseCursor.CLICK if disponible else ft.MouseCursor.BASIC,
+                on_tap=(lambda ev, n=nombre: seleccionar_continente(n)) if disponible else None,
+                content=ft.Container(
+                    width=150 if not es_movil else 128,
+                    height=82 if es_movil else 92,
+                    padding=10,
+                    border_radius=14,
+                    border=ft.Border.all(1.5, DORADO if seleccionado else "#E6D8EA"),
+                    bgcolor="#FFF7DE" if seleccionado else "#FFFFFFB8",
+                    alignment=ft.Alignment(0, 0),
+                    content=ft.Column(
+                        tight=True,
+                        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                        spacing=5,
+                        controls=[
                         ft.Icon(datos.get("icono", ft.Icons.LOCK), size=22, color=PURPURA_IOS if disponible else "#9A8F9E"),
                         ft.Text(nombre, size=12 if es_movil else 13, weight=ft.FontWeight.BOLD),
                         ft.Text(
@@ -345,7 +341,8 @@ def main(page: ft.Page):
                             color="#746879",
                             text_align=ft.TextAlign.CENTER,
                         ),
-                    ],
+                        ],
+                    ),
                 ),
             )
 
@@ -354,18 +351,19 @@ def main(page: ft.Page):
             disponible = datos.get("disponible", False)
             seleccionado = idioma_seleccionado["valor"] == codigo
             color_borde = DORADO if seleccionado else (PURPURA_IOS if disponible else "#D8CDD9")
-            return ft.Container(
-                width=None if es_movil else 340,
-                padding=12,
-                border_radius=14,
-                bgcolor="#FFF9E9" if seleccionado else "#FFFFFF",
-                border=ft.Border.all(1.5, color_borde),
-                ink=disponible,
-                on_click=(lambda ev, c=codigo: seleccionar_idioma(c)) if disponible else None,
-                content=ft.Column(
-                    tight=True,
-                    spacing=8,
-                    controls=[
+            return ft.GestureDetector(
+                mouse_cursor=ft.MouseCursor.CLICK if disponible else ft.MouseCursor.BASIC,
+                on_tap=(lambda ev, c=codigo: seleccionar_idioma(c)) if disponible else None,
+                content=ft.Container(
+                    width=None if es_movil else 340,
+                    padding=12,
+                    border_radius=14,
+                    bgcolor="#FFF9E9" if seleccionado else "#FFFFFF",
+                    border=ft.Border.all(1.5, color_borde),
+                    content=ft.Column(
+                        tight=True,
+                        spacing=8,
+                        controls=[
                         ft.Row(
                             tight=True,
                             spacing=8,
@@ -381,7 +379,8 @@ def main(page: ft.Page):
                             run_spacing=5,
                             controls=[bandera_pais(nombre, ancho=22, alto=14) for nombre in datos.get("paises", ())],
                         ),
-                    ],
+                        ],
+                    ),
                 ),
             )
 
@@ -599,34 +598,9 @@ def main(page: ft.Page):
         page.on_resize = adaptar_selector_niveles
 
         def tarjeta_nivel(nivel):
-            autorizado = PermisosService.esta_autorizado(nivel)
             estilo = NIVEL_TARJETAS[nivel]
-            altura_tarjeta = 154 if ventana_baja else (176 if es_movil else 198)
+            altura_tarjeta = 132 if ventana_baja else (154 if es_movil else 178)
             alto_imagen = 72 if ventana_baja else (86 if es_movil else 108)
-
-            estado_acceso = ft.Text(
-                "Ingreso habilitado" if autorizado else "Solicita clave para ingresar",
-                size=9 if es_movil else 10,
-                color="#E7D3A0" if autorizado else "#BDAE91",
-                text_align=ft.TextAlign.CENTER,
-            )
-
-            casilla = ft.Container(
-                width=16,
-                height=16,
-                border_radius=4,
-                border=ft.Border.all(1.4, estilo["borde"] if autorizado else "#6E6251"),
-                bgcolor=estilo["borde"] if autorizado else ft.Colors.TRANSPARENT,
-                alignment=ft.Alignment(0, 0),
-                content=ft.Icon(ft.Icons.CHECK, size=12, color="#15110A") if autorizado else None,
-            )
-
-            def alternar_acceso_recordado(ev=None):
-                if autorizado:
-                    PermisosService.revocar(nivel)
-                    mostrar_selector_niveles()
-                    return
-                pedir_clave(nivel)
 
             return ft.Container(
                 expand=True,
@@ -646,17 +620,19 @@ def main(page: ft.Page):
                     horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
                     spacing=6,
                     controls=[
-                        ft.Container(
+                        ft.GestureDetector(
                             expand=True,
-                            ink=True,
-                            border_radius=10,
-                            on_click=lambda ev, n=nivel: elegir_nivel(n),
-                            alignment=ft.Alignment(0, 0),
-                            content=ft.Column(
-                                tight=True,
-                                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                                spacing=6,
-                                controls=[
+                            mouse_cursor=ft.MouseCursor.CLICK,
+                            on_tap=lambda ev, n=nivel: elegir_nivel(n),
+                            content=ft.Container(
+                                expand=True,
+                                border_radius=10,
+                                alignment=ft.Alignment(0, 0),
+                                content=ft.Column(
+                                    tight=True,
+                                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                                    spacing=6,
+                                    controls=[
                                     ft.Container(
                                         height=alto_imagen,
                                         padding=4,
@@ -679,27 +655,8 @@ def main(page: ft.Page):
                                         weight=ft.FontWeight.BOLD,
                                         color=estilo["texto"],
                                     ),
-                                    estado_acceso,
-                                ],
-                            ),
-                        ),
-                        ft.Container(
-                            height=22,
-                            ink=True,
-                            border_radius=6,
-                            bgcolor=CHOCOLATE_NIVEL_PANEL,
-                            border=ft.Border.all(1, ft.Colors.with_opacity(0.32, estilo["borde"])),
-                            on_click=alternar_acceso_recordado,
-                            alignment=ft.Alignment(0, 0),
-                            content=ft.Row(
-                                tight=True,
-                                spacing=6,
-                                alignment=ft.MainAxisAlignment.CENTER,
-                                vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                                controls=[
-                                    casilla,
-                                    ft.Text("Recordar acceso", size=10, color="#EAD7A7"),
-                                ],
+                                    ],
+                                ),
                             ),
                         ),
                     ],
@@ -714,84 +671,8 @@ def main(page: ft.Page):
             # volver un paso y cambiar continente o idioma cuando lo necesite.
             mostrar_selector_pais()
 
-        def pedir_clave(nivel):
-            clave = ft.TextField(
-                label=f"Clave del Nivel {nivel}",
-                password=True,
-                can_reveal_password=True,
-                autofocus=True,
-                on_submit=lambda ev: confirmar_clave(),
-            )
-            guardar_clave = ft.Checkbox(
-                label="Recordar acceso en este dispositivo",
-                value=False,
-            )
-            error = ft.Text("", color=ft.Colors.RED, size=12, visible=False)
-
-            def confirmar_clave(ev=None):
-                try:
-                    PermisosService.autorizar(nivel, clave.value or "", guardar=bool(guardar_clave.value))
-                    iniciar_app(nivel)
-                    return
-                except ValueError:
-                    pass
-                error.value = "La clave no es correcta."
-                error.visible = True
-                page.update()
-
-            root.content = ft.Container(
-                expand=True,
-                bgcolor=FONDO_REGION_MARRON,
-                content=ft.ListView(
-                    expand=True,
-                    padding=12 if es_movil or ventana_baja else 20,
-                    spacing=0,
-                    controls=[
-                        ft.Row(
-                            alignment=ft.MainAxisAlignment.CENTER,
-                            controls=[
-                                ft.Container(
-                                    width=min(390, max(280, int(ancho) - 24)),
-                                    padding=18 if es_movil or ventana_baja else 26,
-                                    bgcolor=PERLA_PANEL,
-                                    border_radius=22,
-                                    content=ft.Column(
-                                        tight=True,
-                                        spacing=10 if ventana_baja else 14,
-                                        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                                        controls=[
-                                            sol_icono(46 if ventana_baja else 56),
-                                            ft.Text(f"Nivel {nivel}", size=22 if ventana_baja else 24, weight=ft.FontWeight.BOLD),
-                                            ft.Text("Ingrese la clave para habilitar este nivel.", size=12, text_align=ft.TextAlign.CENTER),
-                                            clave,
-                                            guardar_clave,
-                                            error,
-                                            ft.Row(
-                                                alignment=ft.MainAxisAlignment.END,
-                                                controls=[
-                                                    ft.TextButton("Volver", on_click=volver_niveles),
-                                                    ft.ElevatedButton("Ingresar", icon=ft.Icons.LOCK_OPEN, bgcolor=MARRON_ACENTO, color=ft.Colors.WHITE, on_click=confirmar_clave),
-                                                ],
-                                            ),
-                                        ],
-                                    ),
-                                )
-                            ],
-                        )
-                    ],
-                ),
-            )
-            page.update()
-
         def elegir_nivel(nivel):
-            if PermisosService.esta_autorizado(nivel):
-                try:
-                    page.client_storage.set("ce19_nivel_sesion", str(nivel))
-                except Exception:
-                    pass
-                iniciar_app(nivel)
-            else:
-                pedir_clave(nivel)
+            iniciar_app(nivel)
 
         root.content = ft.Container(
             expand=True,
@@ -845,23 +726,13 @@ def main(page: ft.Page):
         )
         page.update()
 
-    # Si hay sesión guardada en el navegador, restaurar directamente sin intro
     try:
-        nivel_guardado = page.client_storage.get("ce19_nivel_sesion")
-        nivel_guardado = int(nivel_guardado) if nivel_guardado and str(nivel_guardado).isdigit() else None
+        intro, iniciar_animacion = construir_intro(page, mostrar_selector_pais)
+        root.content = intro
+        page.update()
+        iniciar_animacion()
     except Exception:
-        nivel_guardado = None
-
-    if nivel_guardado and PermisosService.esta_autorizado(nivel_guardado):
-        iniciar_app(nivel_guardado)
-    else:
-        try:
-            intro, iniciar_animacion = construir_intro(page, mostrar_selector_pais)
-            root.content = intro
-            page.update()
-            iniciar_animacion()
-        except Exception:
-            mostrar_selector_pais()
+        mostrar_selector_pais()
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 import asyncio
+import calendar
 from datetime import datetime
 
 import flet as ft
@@ -8,13 +9,18 @@ from logica.calendario_360 import (
     MESES_360,
     calcular_calendario_360,
     cargar_base_calendario,
+    fecha_extendida_desde_datetime,
     _civil_desde_dias,
     _dias_desde_civil,
     fecha_gregoriana_desde_biblica,
     formatear_fecha_real,
     parsear_fecha_consulta,
 )
-from logica.calendarios_historicos import convertir_fecha as convertir_calendario_historico
+from logica.calendarios_historicos import (
+    convertir_fecha as convertir_calendario_historico,
+    convertir_fecha_israelita,
+    fiestas_judias_principales,
+)
 from logica.exportar_calendario import (
     exportar_almanaque_pdf,
     exportar_almanaque_xlsx,
@@ -43,6 +49,10 @@ LINEA_TIEMPO_ROJO = "#F01824"
 LINEA_TIEMPO_AMARILLO = "#F0E500"
 LINEA_TIEMPO_VERDE = "#1EAD4B"
 LINEA_TIEMPO_VIOLETA = "#A64CB0"
+MESES_GREGORIANOS = (
+    "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+    "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+)
 FECHA_INICIO_APOPHIS = datetime(2004, 6, 19, 0, 0, 0)
 FECHA_APOPHIS = datetime(2029, 4, 13, 0, 0, 0)
 COLORES_DIGITOS = {
@@ -225,6 +235,7 @@ class TiempoView:
         self.datos_actuales = calcular_calendario_360(base_real=self.base_real)
         self.datos_consulta = None
         self._anio_almanaque = BASE_ANIO
+        self._anio_almanaque_gregoriano = datetime.now().year
         self._ancho_ultimo_resize = None
         self._alto_ultimo_resize = None
         self._ajustar_dialogo_activo = None
@@ -427,97 +438,171 @@ class TiempoView:
             )
         self.router.refrescar()
 
-    def _crear_almanaque(self, es_movil, anio=None, contenedor=None):
-        """Construye los doce meses biblicos sin alterar la regla de 360 dias."""
-        anio = self._anio_almanaque if anio is None else anio
-        contenedor = contenedor or ft.Column(spacing=8)
+    def _crear_almanaque(
+        self,
+        es_movil,
+        anio=None,
+        contenedor=None,
+        modo="biblico",
+        mes_seleccionado=None,
+        al_seleccionar_mes=None,
+    ):
+        """Crea las tarjetas de meses o los días del mes seleccionado."""
+        es_gregoriano = modo == "gregoriano"
+        anio = (
+            self._anio_almanaque_gregoriano if es_gregoriano else self._anio_almanaque
+        ) if anio is None else anio
+        contenedor = contenedor or ft.Column(spacing=10)
         contenedor.controls.clear()
-
-        ancho_dialogo = self._ancho_dialogo_almanaque(es_movil)
-        ancho_util = max(236, ancho_dialogo - (30 if es_movil else 44))
-        espacio_tarjetas = 6 if es_movil else 8
-        if es_movil:
-            columnas = 1
-            ancho_tarjeta = min(190, max(154, ancho_util - 8))
-            tamano_dia = max(17, min(20, int((ancho_tarjeta - 31) / 6)))
-            tamano_texto_dia = 8 if tamano_dia < 19 else 9
-        else:
-            columnas = 3 if ancho_util >= 610 else 2
-            ancho_tarjeta = min(
-                190,
-                int((ancho_util - (espacio_tarjetas * (columnas - 1))) / columnas),
-            )
-            tamano_dia = 24
-            tamano_texto_dia = 10
-
-        meses = (
-            "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre",
-            "Octubre", "Noviembre", "Diciembre", "Enero", "Febrero", "Marzo",
+        nombres = (
+            MESES_GREGORIANOS
+            if es_gregoriano
+            else tuple(MESES_360)
         )
-        tarjetas = []
-        for indice, mes in enumerate(meses, start=1):
-            dias = []
-            for dia in range(1, 31):
-                fecha_gregoriana = fecha_gregoriana_desde_biblica(anio, indice, dia)
-                es_hoy = (
-                    anio == self.datos_actuales["anio"]
-                    and indice == self.datos_actuales["mes_numero"]
-                    and dia == self.datos_actuales["dia_mes"]
-                )
-                dias.append(
-                    ft.Container(
-                        width=tamano_dia,
-                        height=tamano_dia,
-                        alignment=ft.Alignment(0, 0),
-                        border_radius=4,
-                        bgcolor=DORADO if es_hoy else "#8B5A44",
-                        border=ft.Border.all(
-                            1,
-                            DORADO if es_hoy else "#B98262",
-                        ),
-                        tooltip=(
-                            "Calendario gregoriano: "
-                            f"{formatear_fecha_real(fecha_gregoriana)}"
-                        ),
-                        content=ft.Text(
-                            str(dia),
-                            size=tamano_texto_dia,
-                            color=MARRON_RELOJ if es_hoy else COLORES_DIGITOS[str(dia)[-1]],
-                            weight=ft.FontWeight.BOLD if es_hoy else ft.FontWeight.W_500,
-                        ),
-                    )
-                )
-            tarjetas.append(
-                ft.Container(
-                    width=ancho_tarjeta,
-                    padding=7,
-                    border_radius=12,
-                    bgcolor="#6D402F",
-                    border=ft.Border.all(1, "#B98262"),
+        colores = (
+            ("#EAF7EE", "#B9E4C7", "#176B3A", "#2E9D5B")
+            if es_gregoriano
+            else ("#FFF2D5", "#E8B86B", "#7A3E22", "#D46B28")
+        )
+
+        if mes_seleccionado is None:
+            columnas = 2 if es_movil else 4
+            ancho = 136 if es_movil else 146
+            tarjetas = []
+            for indice, nombre in enumerate(nombres, start=1):
+                tarjeta = ft.Container(
+                    width=ancho,
+                    height=82 if es_movil else 92,
+                    padding=10,
+                    alignment=ft.Alignment(0, 0),
+                    border_radius=15,
+                    bgcolor=colores[0],
+                    border=ft.Border.all(1.5, colores[1]),
                     content=ft.Column(
+                        tight=True,
                         spacing=5,
                         horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                        alignment=ft.MainAxisAlignment.CENTER,
                         controls=[
-                            ft.Text(mes, color=ALMANAQUE_TEXTO_CLARO, size=11 if es_movil else 13, weight=ft.FontWeight.BOLD),
-                            ft.Row(
-                                wrap=True,
-                                spacing=3,
-                                run_spacing=3,
-                                alignment=ft.MainAxisAlignment.CENTER,
-                                controls=dias,
+                            ft.Icon(
+                                ft.Icons.CALENDAR_MONTH_OUTLINED,
+                                color=colores[3],
+                                size=22,
+                            ),
+                            ft.Text(
+                                nombre,
+                                color=colores[2],
+                                weight=ft.FontWeight.BOLD,
+                                text_align=ft.TextAlign.CENTER,
                             ),
                         ],
                     ),
                 )
-            )
-        for inicio in range(0, len(tarjetas), columnas):
-            contenedor.controls.append(
-                ft.Row(
-                    spacing=espacio_tarjetas,
-                    alignment=ft.MainAxisAlignment.CENTER,
-                    controls=tarjetas[inicio:inicio + columnas],
+                tarjetas.append(
+                    ft.GestureDetector(
+                        mouse_cursor=ft.MouseCursor.CLICK,
+                        tooltip=f"Abrir {nombre}",
+                        on_tap=(
+                            lambda ev, numero=indice: al_seleccionar_mes(numero)
+                            if callable(al_seleccionar_mes)
+                            else None
+                        ),
+                        content=tarjeta,
+                    )
+                )
+            for inicio in range(0, len(tarjetas), columnas):
+                contenedor.controls.append(
+                    ft.Row(
+                        wrap=False,
+                        spacing=8,
+                        alignment=ft.MainAxisAlignment.CENTER,
+                        controls=tarjetas[inicio:inicio + columnas],
+                    )
+                )
+            return contenedor
+
+        nombre_mes = nombres[mes_seleccionado - 1]
+        cantidad_dias = (
+            calendar.monthrange(anio, mes_seleccionado)[1]
+            if es_gregoriano
+            else 30
+        )
+        dias = []
+        for dia in range(1, cantidad_dias + 1):
+            if es_gregoriano:
+                fecha_civil = datetime(anio, mes_seleccionado, dia)
+                fecha_extendida = fecha_extendida_desde_datetime(fecha_civil)
+                fecha_hebraica = convertir_fecha_israelita(fecha_extendida)
+                fiestas = fiestas_judias_principales(fecha_extendida)
+                fecha_biblica = calcular_calendario_360(
+                    fecha_civil, base_real=self.base_real
+                )
+                equivalencia = (
+                    f"Día bíblico: {fecha_biblica['dia_mes']} de "
+                    f"{MESES_360[fecha_biblica['mes_numero'] - 1]} de "
+                    f"{fecha_biblica['anio']}\n"
+                    f"Calendario hebreo: {fecha_hebraica['dia']} de "
+                    f"{fecha_hebraica['nombre_mes']} de {fecha_hebraica['anio']} AM"
+                )
+                if fiestas:
+                    equivalencia = f"{', '.join(fiestas)}\n{equivalencia}"
+                fondo = "#218B50" if fiestas else colores[0]
+                texto = ft.Colors.WHITE if fiestas else colores[2]
+                borde = "#126A39" if fiestas else colores[1]
+            else:
+                fecha_gregoriana = fecha_gregoriana_desde_biblica(
+                    anio, mes_seleccionado, dia
+                )
+                equivalencia = (
+                    "Calendario gregoriano: "
+                    f"{formatear_fecha_real(fecha_gregoriana)}"
+                )
+                es_hoy = (
+                    anio == self.datos_actuales["anio"]
+                    and mes_seleccionado == self.datos_actuales["mes_numero"]
+                    and dia == self.datos_actuales["dia_mes"]
+                )
+                fondo = DORADO if es_hoy else colores[0]
+                texto = MARRON_RELOJ if es_hoy else colores[2]
+                borde = DORADO if es_hoy else colores[1]
+
+            dias.append(
+                ft.GestureDetector(
+                    mouse_cursor=ft.MouseCursor.CLICK,
+                    tooltip=equivalencia,
+                    content=ft.Container(
+                        width=48 if es_movil else 58,
+                        height=48 if es_movil else 58,
+                        alignment=ft.Alignment(0, 0),
+                        border_radius=11,
+                        bgcolor=fondo,
+                        border=ft.Border.all(1.3, borde),
+                        content=ft.Text(
+                            str(dia),
+                            color=texto,
+                            size=14 if es_movil else 16,
+                            weight=ft.FontWeight.BOLD,
+                        ),
+                    ),
                 )
             )
+        contenedor.controls.extend(
+            [
+                ft.Text(
+                    nombre_mes,
+                    size=20,
+                    color=colores[2],
+                    weight=ft.FontWeight.BOLD,
+                ),
+                ft.Row(
+                    wrap=True,
+                    spacing=7,
+                    run_spacing=7,
+                    alignment=ft.MainAxisAlignment.CENTER,
+                    controls=dias,
+                ),
+            ]
+        )
         return contenedor
 
     def _ancho_pantalla_actual(self):
@@ -1347,17 +1432,17 @@ class TiempoView:
             )
         return controles
 
-    def _dibujito_apophis_linea_tiempo(self, x, y):
+    def _dibujito_apophis_linea_tiempo(self, x, y, ancho=58, alto=54):
         return ft.Container(
-            left=x - 28,
+            left=x - (ancho / 2),
             top=y,
-            width=58,
-            height=54,
+            width=ancho,
+            height=alto,
             tooltip="Apophis · 13/04/2029",
             content=ft.Image(
                 src="apophis.png",
-                width=58,
-                height=54,
+                width=ancho,
+                height=alto,
                 fit=ft.BoxFit.CONTAIN,
             ),
         )
@@ -1859,12 +1944,12 @@ class TiempoView:
         es_movil,
         al_mover_fecha=None,
     ):
-        alto = 260 if es_movil else 280
-        margen = 18 if es_movil else 30
+        alto = 300 if es_movil else 280
+        margen = 30 if es_movil else 30
         izquierda = margen
         derecha = ancho - margen
         ancho_linea = max(1, derecha - izquierda)
-        y_linea = 154 if es_movil else 164
+        y_linea = 176 if es_movil else 164
         total_segundos = max(
             1,
             (FECHA_APOPHIS - FECHA_INICIO_APOPHIS).total_seconds(),
@@ -1878,9 +1963,20 @@ class TiempoView:
             return izquierda + (progreso * ancho_linea)
 
         x_actual = posicion_fecha(fecha_real)
-        ancho_tarjeta = min(210, max(146, ancho * 0.48))
+        ancho_tarjeta = (
+            min(184, max(132, ancho * 0.46))
+            if es_movil
+            else min(210, max(146, ancho * 0.48))
+        )
+        margen_tarjeta = 24 if es_movil else 8
+
+        def texto_fecha_tarjeta(fecha):
+            if es_movil:
+                return fecha.strftime("%d/%m/%Y %H:%M")
+            return formatear_fecha_real(fecha)
+
         tarjeta_fecha_real = ft.Text(
-            formatear_fecha_real(fecha_real),
+            texto_fecha_tarjeta(fecha_real),
             size=10 if es_movil else 11,
             color=TEXTO_PRINCIPAL,
             weight=ft.FontWeight.BOLD,
@@ -1894,10 +1990,13 @@ class TiempoView:
         )
         tarjeta = ft.Container(
             left=max(
-                8,
-                min(ancho - ancho_tarjeta - 8, x_actual - (ancho_tarjeta / 2)),
+                margen_tarjeta,
+                min(
+                    ancho - ancho_tarjeta - margen_tarjeta,
+                    x_actual - (ancho_tarjeta / 2),
+                ),
             ),
-            top=48,
+            top=52 if es_movil else 48,
             width=ancho_tarjeta,
             padding=ft.Padding(8, 6, 8, 6),
             bgcolor=SUPERFICIE_PERLADA,
@@ -1919,9 +2018,18 @@ class TiempoView:
             LINEA_TIEMPO_VIOLETA,
             3,
         )
+        ancho_icono = 44 if es_movil else 58
+        alto_icono = 42 if es_movil else 54
+        margen_icono = 12 if es_movil else 8
+        centro_icono = max(
+            margen_icono + (ancho_icono / 2),
+            min(ancho - margen_icono - (ancho_icono / 2), x_actual),
+        )
         icono_apofis = self._dibujito_apophis_linea_tiempo(
-            max(28, min(ancho - 30, x_actual)),
-            y_linea - 57,
+            centro_icono,
+            y_linea - (50 if es_movil else 57),
+            ancho_icono,
+            alto_icono,
         )
         marca_actual = ft.Container(
             left=x_actual - 1.5,
@@ -2008,7 +2116,7 @@ class TiempoView:
             self._texto_linea_tiempo(
                 "Dos días después del inicio del año bíblico 6000",
                 izquierda,
-                y_linea + 68,
+                y_linea + (82 if es_movil else 68),
                 TEXTO_SECUNDARIO,
                 8 if es_movil else 9,
                 ancho_linea,
@@ -2020,15 +2128,21 @@ class TiempoView:
             x_nuevo = posicion_fecha(fecha_nueva)
             progreso_linea.width = max(2, x_nuevo - izquierda)
             marca_actual.left = x_nuevo - 1.5
-            icono_apofis.left = max(0, min(ancho - icono_apofis.width, x_nuevo - 28))
-            tarjeta.left = max(
-                8,
+            icono_apofis.left = max(
+                margen_icono,
                 min(
-                    ancho - ancho_tarjeta - 8,
+                    ancho - icono_apofis.width - margen_icono,
+                    x_nuevo - (icono_apofis.width / 2),
+                ),
+            )
+            tarjeta.left = max(
+                margen_tarjeta,
+                min(
+                    ancho - ancho_tarjeta - margen_tarjeta,
                     x_nuevo - (ancho_tarjeta / 2),
                 ),
             )
-            tarjeta_fecha_real.value = formatear_fecha_real(fecha_nueva)
+            tarjeta_fecha_real.value = texto_fecha_tarjeta(fecha_nueva)
             tarjeta_fecha_biblica.value = (
                 f"Año bíblico {datos_nuevos['anio']} · "
                 f"{datos_nuevos['mes_numero']}/{datos_nuevos['dia_mes']}"
@@ -2397,7 +2511,7 @@ class TiempoView:
     def abrir_linea_apofis(self, e=None):
         def calcular_dimensiones(ancho_pantalla, alto_pantalla=None):
             movil = ancho_pantalla < 700
-            disponible = ancho_pantalla - (24 if movil else 60)
+            disponible = ancho_pantalla - (48 if movil else 60)
             ancho_dialogo_local = max(
                 230 if movil else 560,
                 min(860, disponible),
@@ -2406,9 +2520,9 @@ class TiempoView:
                 210,
                 ancho_dialogo_local - (20 if movil else 28),
             )
-            alto_base = 370 if movil else 400
+            alto_base = 440 if movil else 400
             alto_dialogo_local = (
-                max(300, min(alto_base, alto_pantalla - 150))
+                max(330 if movil else 300, min(alto_base, alto_pantalla - (110 if movil else 150)))
                 if alto_pantalla
                 else alto_base
             )
@@ -2477,33 +2591,88 @@ class TiempoView:
                 self._ajustar_dialogo_activo = None
             cerrar_dialogo(self.page, dialog)
 
+        def abrir_orbita_apophis(ev=None):
+            if self._ajustar_dialogo_activo is ajustar_dialogo:
+                self._ajustar_dialogo_activo = None
+            cerrar_dialogo(self.page, dialog)
+            from vistas.orbita_apophis import OrbitaApophisView
+
+            def finalizar_orbita():
+                if self._ajustar_dialogo_activo is vista.ajustar_dialogo:
+                    self._ajustar_dialogo_activo = None
+
+            vista = OrbitaApophisView(self.page, al_cerrar=finalizar_orbita)
+            vista.abrir()
+            self._ajustar_dialogo_activo = vista.ajustar_dialogo
+
+        boton_inicio_escritorio = ft.OutlinedButton(
+            "Inicio",
+            icon=ft.Icons.FIRST_PAGE,
+            visible=not es_movil,
+            on_click=lambda ev: elegir_fecha(FECHA_INICIO_APOPHIS),
+        )
+        boton_inicio_movil = ft.IconButton(
+            icon=ft.Icons.FIRST_PAGE,
+            tooltip="Ir al descubrimiento",
+            visible=es_movil,
+            on_click=lambda ev: elegir_fecha(FECHA_INICIO_APOPHIS),
+        )
+        boton_hoy = ft.OutlinedButton(
+            "Hoy",
+            icon=ft.Icons.TODAY,
+            icon_color=LINEA_TIEMPO_VERDE,
+            on_click=lambda ev: elegir_fecha(datetime.now().replace(microsecond=0)),
+        )
+        boton_llegada_movil = ft.IconButton(
+            icon=ft.Icons.LAST_PAGE,
+            icon_color=LINEA_TIEMPO_VIOLETA,
+            tooltip="Ir a la llegada",
+            visible=es_movil,
+            on_click=lambda ev: elegir_fecha(FECHA_APOPHIS),
+        )
+        boton_llegada_escritorio = ft.OutlinedButton(
+            "Llegada",
+            icon=ft.Icons.LAST_PAGE,
+            icon_color=LINEA_TIEMPO_VIOLETA,
+            visible=not es_movil,
+            on_click=lambda ev: elegir_fecha(FECHA_APOPHIS),
+        )
+        fila_fechas = ft.Row(
+            tight=True,
+            spacing=6,
+            alignment=ft.MainAxisAlignment.CENTER,
+            controls=[
+                boton_inicio_escritorio,
+                boton_inicio_movil,
+                boton_hoy,
+                boton_llegada_movil,
+                boton_llegada_escritorio,
+            ],
+        )
+        boton_orbita = ft.FilledButton(
+            "Ver órbita 2D de Apophis",
+            icon=ft.Icons.PUBLIC,
+            bgcolor=LINEA_TIEMPO_VIOLETA,
+            color=ft.Colors.WHITE,
+            on_click=abrir_orbita_apophis,
+        )
         botones_fecha = ft.Row(
             wrap=True,
             spacing=6,
             run_spacing=6,
-            alignment=ft.MainAxisAlignment.END,
+            alignment=(
+                ft.MainAxisAlignment.CENTER
+                if es_movil
+                else ft.MainAxisAlignment.END
+            ),
             controls=[
-                ft.OutlinedButton(
-                    "Inicio",
-                    icon=ft.Icons.FIRST_PAGE,
-                    on_click=lambda ev: elegir_fecha(FECHA_INICIO_APOPHIS),
-                ),
-                ft.OutlinedButton(
-                    "Hoy",
-                    icon=ft.Icons.TODAY,
-                    icon_color=LINEA_TIEMPO_VERDE,
-                    on_click=lambda ev: elegir_fecha(datetime.now().replace(microsecond=0)),
-                ),
-                ft.OutlinedButton(
-                    "Llegada",
-                    icon=ft.Icons.LAST_PAGE,
-                    icon_color=LINEA_TIEMPO_VIOLETA,
-                    on_click=lambda ev: elegir_fecha(FECHA_APOPHIS),
-                ),
+                fila_fechas,
+                boton_orbita,
             ],
         )
         dialog = ft.AlertDialog(
             modal=False,
+            content_padding=0,
             content=ft.Container(
                 width=ancho_dialogo,
                 height=alto,
@@ -2539,6 +2708,15 @@ class TiempoView:
             dialog.content.width = ancho_dialogo
             dialog.content.height = alto
             dialog.content.padding = 10 if es_movil else 14
+            botones_fecha.alignment = (
+                ft.MainAxisAlignment.CENTER
+                if es_movil
+                else ft.MainAxisAlignment.END
+            )
+            boton_inicio_escritorio.visible = not es_movil
+            boton_inicio_movil.visible = es_movil
+            boton_llegada_movil.visible = es_movil
+            boton_llegada_escritorio.visible = not es_movil
             dialog.inset_padding = ft.Padding(
                 8 if es_movil else 24,
                 8 if es_movil else 24,
@@ -2556,124 +2734,139 @@ class TiempoView:
         self._ajustar_dialogo_activo = ajustar_dialogo
         mostrar_dialogo(self.page, dialog)
     def abrir_almanaque(self, e=None):
-        """Muestra un solo año por vez para conservar legible la equivalencia."""
+        """Abre las vistas bíblica y gregoriana del almanaque."""
         es_movil = self._ancho_pantalla_actual() < 700
         self._anio_almanaque = BASE_ANIO
+        self._anio_almanaque_gregoriano = datetime.now().year
         ancho_dialogo = self._ancho_dialogo_almanaque(es_movil)
         alto_dialogo = self._alto_dialogo_almanaque(es_movil)
         meses = ft.Column(spacing=8, horizontal_alignment=ft.CrossAxisAlignment.CENTER)
-        titulo = ft.Text(
-            f"Año bíblico {self._anio_almanaque}",
-            size=18 if es_movil else 20,
-            color=ALMANAQUE_TEXTO_CLARO,
-            weight=ft.FontWeight.BOLD,
-            text_align=ft.TextAlign.CENTER,
+        estado = {"modo": "gregoriano", "mes": None}
+        selector_vista = ft.SegmentedButton(
+            selected=["gregoriano"],
+            show_selected_icon=False,
+            segments=[
+                ft.Segment(
+                    value="gregoriano",
+                    icon=ft.Icons.CALENDAR_MONTH,
+                    label="Gregoriano",
+                ),
+                ft.Segment(
+                    value="biblico",
+                    icon=ft.Icons.AUTO_STORIES,
+                    label="Bíblico",
+                ),
+            ],
         )
-        aviso_busqueda = ft.Text(
+        anio_input = ft.TextField(
+            value=str(self._anio_almanaque_gregoriano),
+            keyboard_type=ft.KeyboardType.NUMBER,
+            width=112 if es_movil else 130,
+            dense=True,
+            text_align=ft.TextAlign.CENTER,
+            text_style=ft.TextStyle(size=15, weight=ft.FontWeight.BOLD),
+            on_tap_outside=lambda ev: ocultar_teclado(self.page, ev.control),
+        )
+        aviso = ft.Text(
             "",
             visible=False,
             size=11,
-            color="#FFD4D4",
+            color=ft.Colors.RED_700,
             text_align=ft.TextAlign.CENTER,
         )
-        buscar_anio_input = ft.TextField(
-            label="Buscar año",
-            value=str(self._anio_almanaque),
-            keyboard_type=ft.KeyboardType.NUMBER,
-            width=150 if es_movil else 170,
-            dense=True,
-            text_align=ft.TextAlign.CENTER,
-            color=ALMANAQUE_TEXTO_CLARO,
-            text_style=ft.TextStyle(color=ALMANAQUE_TEXTO_CLARO, size=14),
-            label_style=ft.TextStyle(color=ALMANAQUE_TEXTO_CLARO, weight=ft.FontWeight.BOLD),
-            cursor_color=ALMANAQUE_TEXTO_CLARO,
-            border_color=ALMANAQUE_TEXTO_CLARO,
-            focused_border_color=ALMANAQUE_TEXTO_CLARO,
-            bgcolor=ft.Colors.with_opacity(0.08, BLANCO),
-            on_tap_outside=lambda ev: ocultar_teclado(self.page, ev.control),
+        volver_mes = ft.IconButton(
+            icon=ft.Icons.ARROW_BACK,
+            tooltip="Volver a los meses",
+            visible=False,
         )
-        buscar_boton = ft.IconButton(
-            icon=ft.Icons.SEARCH,
-            icon_color=ALMANAQUE_TEXTO_CLARO,
-            tooltip="Buscar año bíblico",
-        )
+        anterior = ft.IconButton(icon=ft.Icons.CHEVRON_LEFT, tooltip="Año anterior")
+        siguiente = ft.IconButton(icon=ft.Icons.CHEVRON_RIGHT, tooltip="Año siguiente")
         panel_desplazable = ft.Column(
             scroll=ft.ScrollMode.AUTO,
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
             spacing=10,
             controls=[
-                ft.Row(
-                    wrap=True,
-                    spacing=6,
-                    run_spacing=6,
-                    alignment=ft.MainAxisAlignment.CENTER,
-                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                    controls=[
-                        buscar_anio_input,
-                        buscar_boton,
-                    ],
-                ),
-                aviso_busqueda,
                 meses,
             ],
         )
 
-        anterior = ft.IconButton(
-            icon=ft.Icons.KEYBOARD_ARROW_UP,
-            tooltip="Ver año anterior",
-        )
-        siguiente = ft.IconButton(
-            icon=ft.Icons.KEYBOARD_ARROW_DOWN,
-            tooltip="Ver año siguiente",
-        )
+        def anio_actual():
+            return (
+                self._anio_almanaque_gregoriano
+                if estado["modo"] == "gregoriano"
+                else self._anio_almanaque
+            )
 
-        def refrescar_anio(ev=None):
-            self._crear_almanaque(es_movil, self._anio_almanaque, meses)
-            titulo.value = f"Año bíblico {self._anio_almanaque}"
-            buscar_anio_input.value = str(self._anio_almanaque)
-            aviso_busqueda.visible = False
-            anterior.disabled = self._anio_almanaque <= 1
+        def seleccionar_mes(numero):
+            estado["mes"] = numero
+            refrescar()
+
+        def refrescar(ev=None):
+            anio = anio_actual()
+            anio_input.value = str(anio)
+            aviso.visible = False
+            volver_mes.visible = estado["mes"] is not None
+            anterior.disabled = anio <= 1
+            self._crear_almanaque(
+                es_movil,
+                anio,
+                meses,
+                modo=estado["modo"],
+                mes_seleccionado=estado["mes"],
+                al_seleccionar_mes=seleccionar_mes,
+            )
             self.page.update()
             if hasattr(self.page, "run_task"):
                 self.page.run_task(panel_desplazable.scroll_to, offset=0)
-            else:
-                try:
-                    asyncio.get_running_loop().create_task(
-                        panel_desplazable.scroll_to(offset=0)
-                    )
-                except RuntimeError:
-                    pass
 
         def ir_anterior(ev=None):
-            if self._anio_almanaque > 1:
+            if anio_actual() <= 1:
+                return
+            if estado["modo"] == "gregoriano":
+                self._anio_almanaque_gregoriano -= 1
+            else:
                 self._anio_almanaque -= 1
-                refrescar_anio()
+            refrescar()
 
         def ir_siguiente(ev=None):
-            self._anio_almanaque += 1
-            refrescar_anio()
+            if estado["modo"] == "gregoriano":
+                self._anio_almanaque_gregoriano += 1
+            else:
+                self._anio_almanaque += 1
+            refrescar()
 
-        def buscar_anio(ev=None):
+        def establecer_anio(ev=None):
             try:
-                nuevo_anio = int((buscar_anio_input.value or "").strip())
+                nuevo_anio = int((anio_input.value or "").strip())
                 if nuevo_anio <= 0:
                     raise ValueError
             except ValueError:
-                aviso_busqueda.value = "Ingresá un número de año válido."
-                aviso_busqueda.visible = True
+                aviso.value = "Ingresá un año válido."
+                aviso.visible = True
                 self.page.update()
                 return
-            self._anio_almanaque = nuevo_anio
-            refrescar_anio()
+            if estado["modo"] == "gregoriano":
+                self._anio_almanaque_gregoriano = nuevo_anio
+            else:
+                self._anio_almanaque = nuevo_anio
+            refrescar()
+
+        def cambiar_vista(ev=None):
+            seleccion = list(selector_vista.selected or ["gregoriano"])
+            estado["modo"] = seleccion[0] if seleccion else "gregoriano"
+            estado["mes"] = None
+            refrescar()
+
+        def volver_a_meses(ev=None):
+            estado["mes"] = None
+            refrescar()
 
         anterior.on_click = ir_anterior
         siguiente.on_click = ir_siguiente
-        buscar_anio_input.on_submit = buscar_anio
-        buscar_boton.on_click = buscar_anio
-        self._crear_almanaque(es_movil, self._anio_almanaque, meses)
-        anterior.disabled = self._anio_almanaque <= 1
-        anterior.icon_color = ALMANAQUE_TEXTO_CLARO
-        siguiente.icon_color = ALMANAQUE_TEXTO_CLARO
+        anio_input.on_submit = establecer_anio
+        selector_vista.on_change = cambiar_vista
+        volver_mes.on_click = volver_a_meses
+        refrescar()
 
         def cerrar(ev=None):
             cerrar_dialogo(self.page, dialog)
@@ -2682,21 +2875,17 @@ class TiempoView:
             modal=True,
             title=ft.Column(
                 tight=True,
-                spacing=4,
+                spacing=8,
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 controls=[
-                    ft.Text(
-                        "Almanaque bíblico",
-                        color=ALMANAQUE_TEXTO_CLARO,
-                        size=16 if es_movil else 18,
-                        weight=ft.FontWeight.BOLD,
-                    ),
+                    selector_vista,
                     ft.Row(
                         tight=True,
                         alignment=ft.MainAxisAlignment.CENTER,
                         vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                        controls=[anterior, titulo, siguiente],
+                        controls=[volver_mes, anterior, anio_input, siguiente],
                     ),
+                    aviso,
                 ],
             ),
             title_padding=ft.Padding(
@@ -2721,7 +2910,7 @@ class TiempoView:
             content=ft.Container(
                 width=ancho_dialogo,
                 height=alto_dialogo,
-                bgcolor=MARRON_RELOJ,
+                bgcolor="#F6FBF7",
                 border_radius=14,
                 padding=10 if es_movil else 16,
                 content=panel_desplazable,
@@ -2731,6 +2920,7 @@ class TiempoView:
                     "Exportar",
                     icon=ft.Icons.DOWNLOAD,
                     on_click=lambda ev: self.abrir_exportacion_almanaque(ev, dialog),
+                    visible=estado["modo"] == "biblico",
                 ),
                 ft.TextButton("Cerrar", on_click=cerrar),
             ],

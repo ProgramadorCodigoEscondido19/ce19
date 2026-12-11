@@ -6,6 +6,11 @@ from services.archivo_local_service import ArchivoLocalService
 from services.biblia_service import BibliaService
 from services.calculadora_biblia_service import CalculadoraBibliaService
 from ui.responsive import Responsive
+from ui.selector_biblia import (
+    SelectorBibliaCuadricula,
+    expandir_seleccion_biblica,
+    resumen_seleccion_biblica,
+)
 from ui.tema import (
     BLANCO,
     DORADO,
@@ -29,6 +34,14 @@ class CalculadoraView:
         self.sumador_biblia = CalculadoraBibliaService()
         self.libros_biblia = BibliaService.libros()
         self.ultimo_resultado_suma = None
+        self.seleccion_suma_biblia = {
+            "libros": [],
+            "capitulos": [],
+            "versiculos": [],
+        }
+        self.resumen_seleccion_suma = ft.Text(
+            "Nada seleccionado", size=12, color=TEXTO_SECUNDARIO
+        )
         self.display = ft.Text(
             "0",
             size=40,
@@ -205,32 +218,24 @@ class CalculadoraView:
                     size=12,
                     color=TEXTO_SECUNDARIO,
                 ),
-                ft.Column(
-                    tight=True,
-                    spacing=10,
-                    controls=[
-                        ft.Row(
-                            wrap=True,
-                            spacing=10,
-                            run_spacing=10,
-                            controls=[
-                                ft.Container(width=190, content=self.modo_suma_biblia),
-                                ft.Container(width=230, content=self.libro_suma_biblia),
-                                ft.Container(width=230, content=self.libro_fin_suma_biblia),
-                            ],
-                        ),
-                        ft.Row(
-                            wrap=True,
-                            spacing=10,
-                            run_spacing=10,
-                            controls=[
-                                ft.Container(width=140, content=self.capitulo_inicio_suma_biblia),
-                                ft.Container(width=160, content=self.capitulo_fin_suma_biblia),
-                                ft.Container(width=140, content=self.versiculo_inicio_suma_biblia),
-                                ft.Container(width=160, content=self.versiculo_fin_suma_biblia),
-                            ],
-                        ),
-                    ],
+                ft.Container(
+                    padding=12,
+                    bgcolor=BLANCO,
+                    border=ft.Border.all(1, PERLA_BORDE),
+                    border_radius=12,
+                    content=ft.Row(
+                        wrap=True,
+                        spacing=10,
+                        run_spacing=8,
+                        controls=[
+                            ft.ElevatedButton(
+                                "Seleccionar contenido",
+                                icon=ft.Icons.GRID_VIEW,
+                                on_click=self._abrir_selector_suma_biblia,
+                            ),
+                            self.resumen_seleccion_suma,
+                        ],
+                    ),
                 ),
                 ft.Row(
                     wrap=True,
@@ -357,29 +362,14 @@ class CalculadoraView:
     def _calcular_suma_biblica(self, e=None):
         if not self._puede_sumar_biblia():
             return
-        modo = self.modo_suma_biblia.value or "Versiculos"
-
+        claves = expandir_seleccion_biblica(
+            self.libros_biblia, self.seleccion_suma_biblia
+        )
+        if not claves:
+            self._snack("Seleccione al menos un libro, capítulo o versículo.")
+            return
         try:
-            if modo == "Biblia completa":
-                resultado = self.sumador_biblia.sumar_biblia_completa()
-            elif modo == "Capitulos":
-                resultado = self.sumador_biblia.sumar_capitulos(
-                    self.libro_suma_biblia.value,
-                    self.capitulo_inicio_suma_biblia.value,
-                    self.capitulo_fin_suma_biblia.value,
-                )
-            elif modo == "Libros":
-                resultado = self.sumador_biblia.sumar_libros(
-                    self.libro_suma_biblia.value,
-                    self.libro_fin_suma_biblia.value,
-                )
-            else:
-                resultado = self.sumador_biblia.sumar_versiculos(
-                    self.libro_suma_biblia.value,
-                    self.capitulo_inicio_suma_biblia.value,
-                    self.versiculo_inicio_suma_biblia.value,
-                    self.versiculo_fin_suma_biblia.value,
-                )
+            resultado = self.sumador_biblia.sumar_seleccion(claves)
         except (TypeError, ValueError, IndexError):
             self._snack("Selecciona una parte válida de la Biblia.")
             return
@@ -395,6 +385,23 @@ class CalculadoraView:
         self._actualizar_control(self.resultado_suma_biblia)
         self._actualizar_control(self.detalle_suma_biblia)
         self._actualizar_control(self.boton_guardar_suma)
+
+    def _abrir_selector_suma_biblia(self, e=None):
+        def aplicar(seleccion):
+            self.seleccion_suma_biblia = seleccion
+            self.resumen_seleccion_suma.value = resumen_seleccion_biblica(seleccion)
+            self.ultimo_resultado_suma = None
+            self.boton_guardar_suma.disabled = True
+            self._actualizar_control(self.resumen_seleccion_suma)
+            self._actualizar_control(self.boton_guardar_suma)
+
+        SelectorBibliaCuadricula(
+            self.page,
+            self.libros_biblia,
+            aplicar,
+            titulo="Contenido para sumar",
+            seleccion_inicial=self.seleccion_suma_biblia,
+        ).abrir()
 
     def _guardar_suma_biblica(self, e=None):
         if not self._puede_sumar_biblia():

@@ -5,19 +5,25 @@ import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 # Las rutas se resuelven durante los imports de la aplicacion.
 _storage = tempfile.TemporaryDirectory()
 os.environ["FLET_APP_STORAGE_DATA"] = _storage.name
 
 from logica.biblia import (
-    buscar_texto, cargar_comentarios, cargar_resaltados,
-    crear_indice_busqueda, guardar_comentarios, guardar_resaltados,
+    cargar_comentarios, cargar_resaltados,
+    guardar_comentarios, guardar_resaltados,
 )
 from services.app_config_service import AppConfigService
 from services.biblia_service import BibliaService
-from vistas.biblia import BibliaView
+from services.concordancia_service import ConcordanciaService
+from vistas.biblia import (
+    ABREVIATURAS_CONCORDANCIA,
+    ABREVIATURAS_LIBROS,
+    GRUPOS_BIBLIA,
+    BibliaView,
+)
 
 
 class IntegridadBibliaTest(unittest.TestCase):
@@ -82,26 +88,86 @@ class IntegridadBibliaTest(unittest.TestCase):
         self.assertFalse(hasattr(BibliaService, "parsear_referencia"))
         self.assertFalse(hasattr(BibliaService, "cargar_historial_referencias"))
 
-    def test_carga_concurrente_y_refresco_de_indices(self):
+    def test_notas_conservan_temas_multiples_sin_campos_obsoletos(self):
+        vista = BibliaView.__new__(BibliaView)
+        vista.comentarios = {
+            "Prueba|1|1": {
+                "texto": "Anterior",
+                "referencias": ["Juan 3:16"],
+            }
+        }
+
+        vista._guardar_datos_comentario(
+            "Prueba|1|1",
+            "Actualizado",
+            "Ángeles, Oración, ángeles",
+        )
+
+        self.assertEqual(
+            vista.comentarios["Prueba|1|1"],
+            {"texto": "Actualizado", "temas": ["Ángeles", "Oración"]},
+        )
+
+    def test_tamano_lectura_se_limita_entre_7_y_44(self):
+        vista = BibliaView.__new__(BibliaView)
+        self.assertEqual(vista._normalizar_tamano_fuente(-10), 7)
+        self.assertEqual(vista._normalizar_tamano_fuente(0), 7)
+        self.assertEqual(vista._normalizar_tamano_fuente(7), 7)
+        self.assertEqual(vista._normalizar_tamano_fuente(44), 44)
+        self.assertEqual(vista._normalizar_tamano_fuente(100), 44)
+
+    def test_arquitectura_clasifica_los_66_libros_una_sola_vez(self):
+        indices_antiguo = [
+            indice
+            for _codigo, _titulo, _subtitulo, indices in GRUPOS_BIBLIA["antiguo"]
+            for indice in indices
+        ]
+        indices_nuevo = [
+            indice
+            for _codigo, _titulo, _subtitulo, indices in GRUPOS_BIBLIA["nuevo"]
+            for indice in indices
+        ]
+        self.assertEqual(sorted(indices_antiguo), list(range(39)))
+        self.assertEqual(sorted(indices_nuevo), list(range(39, 66)))
+        self.assertEqual(len(set(indices_antiguo + indices_nuevo)), 66)
+        self.assertEqual(len(ABREVIATURAS_LIBROS), 66)
+        self.assertEqual(len(ABREVIATURAS_CONCORDANCIA), 66)
+
+    def test_concordancia_comprimida_se_carga_y_busca_sin_reactivar_busqueda_biblica(self):
+        self.assertGreater(len(ConcordanciaService.entradas()), 3000)
+        palabras = [entrada.get("palabra") for entrada in ConcordanciaService.buscar("amor", limite=10)]
+        self.assertIn("Amor", palabras)
+        self.assertFalse(hasattr(BibliaService, "indice_busqueda"))
+
+    def test_referencia_de_concordancia_abre_el_versiculo_exacto(self):
+        vista = BibliaView.__new__(BibliaView)
+        vista.libros = [
+            {"nombre": f"Libro {indice}"}
+            for indice in range(66)
+        ]
+        vista.ir_a_verso_clave = MagicMock()
+        vista._snack = MagicMock()
+
+        vista._abrir_referencia_concordancia("Job", "26.6")
+
+        vista.ir_a_verso_clave.assert_called_once_with("Libro 17|26|6")
+        vista._snack.assert_not_called()
+
+    def test_busqueda_ya_no_forma_parte_del_servicio(self):
+        self.assertFalse(hasattr(BibliaService, "indice_busqueda"))
+
+    def test_carga_concurrente_y_refresco_de_libros(self):
         class ServicioAislado(BibliaService):
             _cache_libros = None
             _cache_libros_por_nombre = None
-            _cache_indice_busqueda = None
         with patch("services.biblia_service.cargar_biblia", return_value=self.libros) as cargar:
             with ThreadPoolExecutor(max_workers=8) as executor:
-                indices = list(executor.map(lambda _: ServicioAislado.indice_busqueda(), range(30)))
+                libros = list(executor.map(lambda _: ServicioAislado.libros(), range(30)))
             cargar.assert_called_once()
-            self.assertTrue(all(indice is indices[0] for indice in indices))
+            self.assertTrue(all(resultado is libros[0] for resultado in libros))
             ServicioAislado.libro_por_nombre("Prueba")
             ServicioAislado.libros(refrescar=True)
-            self.assertIsNot(ServicioAislado.indice_busqueda(), indices[0])
             self.assertEqual(ServicioAislado.libro_por_nombre("Prueba"), self.libros[0])
-
-    def test_busqueda_indexada_y_directa_equivalentes(self):
-        indice = crear_indice_busqueda(self.libros)
-        for consulta in ("amor", "AMÓR", "final", "paz", "", "19", "diecinueve", "ausente"):
-            self.assertEqual(buscar_texto(self.libros, consulta, indice), buscar_texto(self.libros, consulta))
-        self.assertEqual(len(buscar_texto(self.libros, "amor", indice)), 1)
 
 
 if __name__ == "__main__":

@@ -147,6 +147,36 @@ class CalculadoraBibliaService:
         )
         return self._cache_biblia_completa.copy()
 
+    def sumar_seleccion(self, claves):
+        """Suma versículos independientes ya expandidos por el selector visual."""
+        textos = []
+        referencias = []
+        vistos = set()
+        for clave in claves or []:
+            if clave in vistos:
+                continue
+            vistos.add(clave)
+            partes = str(clave).rsplit("|", 2)
+            if len(partes) != 3:
+                continue
+            libro, capitulo, versiculo = partes
+            capitulo = int(capitulo)
+            versiculo = int(versiculo)
+            contenido = BibliaService.obtener_capitulo(libro, capitulo)
+            if not 1 <= versiculo <= len(contenido):
+                continue
+            textos.append(contenido[versiculo - 1])
+            referencias.append(f"{libro} {capitulo}:{versiculo}")
+
+        total, cantidad = self.sumar_textos(textos)
+        if not referencias:
+            referencia = "Sin selección"
+        elif len(referencias) == 1:
+            referencia = referencias[0]
+        else:
+            referencia = f"Selección independiente: {len(referencias)} versículos"
+        return self._resultado("Seleccion independiente", referencia, total, cantidad)
+
     def _resultado(self, alcance, referencia, total, cantidad):
         return {
             "alcance": alcance,

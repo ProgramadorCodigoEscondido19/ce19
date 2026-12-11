@@ -147,19 +147,20 @@ class AjustesView:
             for caracter in caracteres_ordenados():
                 seleccionado = caracter in seleccionados
                 grilla.controls.append(
-                    ft.Container(
-                        width=68,
-                        height=62,
-                        ink=True,
-                        border_radius=11,
-                        bgcolor="#F2E8F7" if seleccionado else "#FFFFFF",
-                        border=ft.Border.all(2 if seleccionado else 1, PURPURA_IOS if seleccionado else PERLA_BORDE),
-                        on_click=lambda e, c=caracter: alternar(c),
-                        content=ft.Column(
-                            tight=True,
-                            spacing=2,
-                            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                            controls=[
+                    ft.GestureDetector(
+                        mouse_cursor=ft.MouseCursor.CLICK,
+                        on_tap=lambda e, c=caracter: alternar(c),
+                        content=ft.Container(
+                            width=68,
+                            height=62,
+                            border_radius=11,
+                            bgcolor="#F2E8F7" if seleccionado else "#FFFFFF",
+                            border=ft.Border.all(2 if seleccionado else 1, PURPURA_IOS if seleccionado else PERLA_BORDE),
+                            content=ft.Column(
+                                tight=True,
+                                spacing=2,
+                                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                                controls=[
                                 ft.Text(caracter, size=17, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER),
                                 ft.Text(
                                     str(valores[caracter]) if valores.get(caracter) else "-",
@@ -167,7 +168,8 @@ class AjustesView:
                                     color=PURPURA_IOS if valores.get(caracter) else "#8C8194",
                                     text_align=ft.TextAlign.CENTER,
                                 ),
-                            ],
+                                ],
+                            ),
                         ),
                     )
                 )

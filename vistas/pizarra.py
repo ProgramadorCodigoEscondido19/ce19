@@ -243,6 +243,7 @@ class PizarraView:
             return ft.PopupMenuItem(
                 etiqueta,
                 icon=icono,
+                mouse_cursor=ft.MouseCursor.CLICK,
                 on_click=lambda e, v=valor: self.cambiar_herramienta(v),
             )
 
@@ -272,43 +273,49 @@ class PizarraView:
 
         def boton_herramienta_directa(titulo, icono, valor):
             activo = self.herramienta == valor
-            return ft.Container(
-                width=76,
-                height=54,
+            return ft.GestureDetector(
                 tooltip=titulo,
-                border=ft.Border.all(1, PERLA_BORDE),
-                border_radius=8,
-                bgcolor=PERLA_PURPURA if activo else None,
-                on_click=lambda e, v=valor: self.cambiar_herramienta(v),
-                content=ft.Column(
-                    tight=True,
-                    spacing=1,
-                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                    alignment=ft.MainAxisAlignment.CENTER,
-                    controls=[
-                        ft.Icon(icono, size=20, color=PURPURA_IOS if not activo else TEXTO_PRINCIPAL),
-                        ft.Text(titulo, size=10, color=TEXTO_PRINCIPAL),
-                    ],
+                mouse_cursor=ft.MouseCursor.CLICK,
+                on_tap=lambda e, v=valor: self.cambiar_herramienta(v),
+                content=ft.Container(
+                    width=76,
+                    height=54,
+                    border=ft.Border.all(1, PERLA_BORDE),
+                    border_radius=8,
+                    bgcolor=PERLA_PURPURA if activo else None,
+                    content=ft.Column(
+                        tight=True,
+                        spacing=1,
+                        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                        alignment=ft.MainAxisAlignment.CENTER,
+                        controls=[
+                            ft.Icon(icono, size=20, color=PURPURA_IOS if not activo else TEXTO_PRINCIPAL),
+                            ft.Text(titulo, size=10, color=TEXTO_PRINCIPAL),
+                        ],
+                    ),
                 ),
             )
 
         def boton_accion_directa(titulo, icono, accion):
-            return ft.Container(
-                width=58,
-                height=54,
+            return ft.GestureDetector(
                 tooltip=titulo,
-                border=ft.Border.all(1, PERLA_BORDE),
-                border_radius=8,
-                on_click=lambda e: accion(),
-                content=ft.Column(
-                    tight=True,
-                    spacing=1,
-                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                    alignment=ft.MainAxisAlignment.CENTER,
-                    controls=[
-                        ft.Icon(icono, size=20, color=PURPURA_IOS),
-                        ft.Text(titulo, size=10, color=TEXTO_PRINCIPAL),
-                    ],
+                mouse_cursor=ft.MouseCursor.CLICK,
+                on_tap=lambda e: accion(),
+                content=ft.Container(
+                    width=58,
+                    height=54,
+                    border=ft.Border.all(1, PERLA_BORDE),
+                    border_radius=8,
+                    content=ft.Column(
+                        tight=True,
+                        spacing=1,
+                        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                        alignment=ft.MainAxisAlignment.CENTER,
+                        controls=[
+                            ft.Icon(icono, size=20, color=PURPURA_IOS),
+                            ft.Text(titulo, size=10, color=TEXTO_PRINCIPAL),
+                        ],
+                    ),
                 ),
             )
 
@@ -403,19 +410,22 @@ class PizarraView:
                     else "Blanco puro" if es_blanco_puro else color
                 )
 
-                return ft.Container(
-                    width=18,
-                    height=18,
-                    bgcolor=color,
-                    border=ft.Border.all(
-                        3 if color == self.color else 2 if es_blanco_borde else 1,
-                        COLOR_MARRON_PIZARRA
-                        if es_blanco_borde
-                        else "#6F6874" if es_blanco_puro else ft.Colors.BLACK,
-                    ),
-                    border_radius=3,
+                return ft.GestureDetector(
                     tooltip=etiqueta,
-                    on_click=lambda e, c=color: self.cambiar_color(c),
+                    mouse_cursor=ft.MouseCursor.CLICK,
+                    on_tap=lambda e, c=color: self.cambiar_color(c),
+                    content=ft.Container(
+                        width=18,
+                        height=18,
+                        bgcolor=color,
+                        border=ft.Border.all(
+                            3 if color == self.color else 2 if es_blanco_borde else 1,
+                            COLOR_MARRON_PIZARRA
+                            if es_blanco_borde
+                            else "#6F6874" if es_blanco_puro else ft.Colors.BLACK,
+                        ),
+                        border_radius=3,
+                    ),
                 )
 
             mitad = (len(COLORES_PIZARRA) + 1) // 2
@@ -478,10 +488,10 @@ class PizarraView:
             opcion_herramienta("cubo", ft.Icons.VIEW_IN_AR, "Cubo 3D"),
         ]
         acciones = [
-            ft.PopupMenuItem("Copiar ultimo", icon=ft.Icons.CONTENT_COPY, on_click=lambda e: self.copiar_ultimo()),
-            ft.PopupMenuItem("Pegar", icon=ft.Icons.CONTENT_PASTE, on_click=lambda e: self.pegar()),
-            ft.PopupMenuItem("Limpiar lienzo", icon=ft.Icons.DELETE, on_click=lambda e: self.limpiar_lienzo()),
-            ft.PopupMenuItem("Guardar pizarra", icon=ft.Icons.SAVE_ALT, on_click=lambda e: self.guardar_pizarra()),
+            ft.PopupMenuItem("Copiar ultimo", icon=ft.Icons.CONTENT_COPY, mouse_cursor=ft.MouseCursor.CLICK, on_click=lambda e: self.copiar_ultimo()),
+            ft.PopupMenuItem("Pegar", icon=ft.Icons.CONTENT_PASTE, mouse_cursor=ft.MouseCursor.CLICK, on_click=lambda e: self.pegar()),
+            ft.PopupMenuItem("Limpiar lienzo", icon=ft.Icons.DELETE, mouse_cursor=ft.MouseCursor.CLICK, on_click=lambda e: self.limpiar_lienzo()),
+            ft.PopupMenuItem("Guardar pizarra", icon=ft.Icons.SAVE_ALT, mouse_cursor=ft.MouseCursor.CLICK, on_click=lambda e: self.guardar_pizarra()),
         ]
 
         return ft.Container(

@@ -225,7 +225,40 @@ def analizar_codigo_visual(texto, valores=None):
     pasos = proceso_reduccion(total_codigo)
     resultado_final = pasos[-1] if pasos else 0
     color_final = DIGITO_COLORES.get(resultado_final, DIGITO_COLORES[0])
-    base = analizar_colores(texto, valores)
+    # Reutiliza el detalle ya calculado. Antes se volvía a tokenizar el texto y
+    # se creaba una segunda lista de diccionarios, duplicando tiempo y memoria.
+    conteo = Counter(item["color"] for item in detalle)
+    conteo_ordenado = {
+        DIGITO_COLORES[numero]["nombre"]: conteo.get(
+            DIGITO_COLORES[numero]["nombre"], 0
+        )
+        for numero in DIGITO_COLORES
+    }
+    positivos = {
+        color: cantidad
+        for color, cantidad in conteo_ordenado.items()
+        if cantidad > 0
+    }
+    maximo = max(positivos.values(), default=0)
+    minimo = min(positivos.values(), default=0)
+    base = {
+        "texto_limpio": limpiar_texto(texto),
+        "total_letras": len(letras),
+        # Ambas claves apuntan a la misma lista para conservar compatibilidad
+        # sin duplicar miles de registros en textos extensos.
+        "detalle": detalle,
+        "conteo": conteo_ordenado,
+        "predominantes": [
+            color for color, cantidad in positivos.items() if cantidad == maximo
+        ],
+        "menores": [
+            color for color, cantidad in positivos.items() if cantidad == minimo
+        ],
+        "maximo": maximo,
+        "minimo": minimo,
+        "secuencia": [item["color"] for item in detalle],
+        "mezcla": calcular_mezcla(conteo_ordenado),
+    }
 
     base.update(
         {

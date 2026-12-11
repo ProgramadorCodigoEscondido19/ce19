@@ -75,7 +75,15 @@ class AppStartupService:
         page.title = f"{APP_NAME} v{APP_VERSION}"
         page.bgcolor = FONDO_APP
         page.theme_mode = ft.ThemeMode.LIGHT
-        page.theme = ft.Theme(color_scheme_seed=PURPURA_IOS)
+        cursor_boton = ft.ButtonStyle(mouse_cursor=ft.MouseCursor.CLICK)
+        page.theme = ft.Theme(
+            color_scheme_seed=PURPURA_IOS,
+            button_theme=ft.ButtonTheme(style=cursor_boton),
+            outlined_button_theme=ft.OutlinedButtonTheme(style=cursor_boton),
+            text_button_theme=ft.TextButtonTheme(style=cursor_boton),
+            filled_button_theme=ft.FilledButtonTheme(style=cursor_boton),
+            icon_button_theme=ft.IconButtonTheme(style=cursor_boton),
+        )
         page.padding = 0
         page.spacing = 0
 

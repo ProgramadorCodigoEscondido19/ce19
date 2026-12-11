@@ -1,7 +1,7 @@
 import threading
 import unicodedata
 
-from logica.biblia import cargar_biblia, crear_indice_busqueda
+from logica.biblia import cargar_biblia
 
 class BibliaService:
     """Servicio de Biblia: carga y búsqueda.
@@ -11,9 +11,8 @@ class BibliaService:
     """
 
     _cache_libros = None
-    _cache_indice_busqueda = None
     _cache_libros_por_nombre = None
-    _bloqueo_indice_busqueda = threading.RLock()
+    _bloqueo_cache = threading.RLock()
 
     @classmethod
     def normalizar(cls, texto):
@@ -23,23 +22,15 @@ class BibliaService:
 
     @classmethod
     def libros(cls, refrescar=False):
-        with cls._bloqueo_indice_busqueda:
+        with cls._bloqueo_cache:
             if refrescar or cls._cache_libros is None:
                 cls._cache_libros = cargar_biblia() or []
-                cls._cache_indice_busqueda = None
                 cls._cache_libros_por_nombre = None
             return cls._cache_libros
 
     @classmethod
-    def indice_busqueda(cls):
-        with cls._bloqueo_indice_busqueda:
-            if cls._cache_indice_busqueda is None:
-                cls._cache_indice_busqueda = crear_indice_busqueda(cls.libros())
-        return cls._cache_indice_busqueda
-
-    @classmethod
     def _libros_por_nombre(cls):
-        with cls._bloqueo_indice_busqueda:
+        with cls._bloqueo_cache:
             if cls._cache_libros_por_nombre is None:
                 cls._cache_libros_por_nombre = {
                     cls.normalizar(libro.get("nombre")): libro

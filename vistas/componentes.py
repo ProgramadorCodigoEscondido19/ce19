@@ -74,21 +74,23 @@ def tarjeta_resultado(
     )
 
     def accion(texto, icono, on_click, principal=False):
-        return ft.Container(
+        return ft.GestureDetector(
             expand=True,
-            height=42,
-            padding=ft.Padding(left=8, top=0, right=8, bottom=0),
-            alignment=ft.Alignment(0, 0),
-            bgcolor=PURPURA_IOS if principal else PERLA_PURPURA,
-            border=ft.Border.all(1, PURPURA_IOS if principal else PERLA_BORDE),
-            border_radius=14,
-            ink=True,
-            on_click=on_click,
-            content=ft.Row(
-                tight=True,
-                spacing=6,
-                alignment=ft.MainAxisAlignment.CENTER,
-                controls=[
+            mouse_cursor=ft.MouseCursor.CLICK,
+            on_tap=on_click,
+            content=ft.Container(
+                expand=True,
+                height=42,
+                padding=ft.Padding(left=8, top=0, right=8, bottom=0),
+                alignment=ft.Alignment(0, 0),
+                bgcolor=PURPURA_IOS if principal else PERLA_PURPURA,
+                border=ft.Border.all(1, PURPURA_IOS if principal else PERLA_BORDE),
+                border_radius=14,
+                content=ft.Row(
+                    tight=True,
+                    spacing=6,
+                    alignment=ft.MainAxisAlignment.CENTER,
+                    controls=[
                     ft.Icon(
                         icono,
                         size=18,
@@ -100,7 +102,8 @@ def tarjeta_resultado(
                         weight=ft.FontWeight.BOLD,
                         color="#FFFFFF" if principal else PURPURA_IOS,
                     ),
-                ],
+                    ],
+                ),
             ),
         )
 

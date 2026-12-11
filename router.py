@@ -40,12 +40,10 @@ class Router:
     CAPACIDADES_POR_NIVEL = {
         "inicio_diccionarios": 4,
         "inicio_comparar": 4,
-        "biblia_buscar": 1,
         "biblia_editar": 3,
         "biblia_color": 1,
         "biblia_marcas": 1,
         "biblia_cordero": 1,
-        "biblia_diccionario_hebreo": 4,
         "tiempo_consultar": 3,
         "tiempo_guardar": 3,
         "calculadora_suma_biblia": 3,
@@ -60,9 +58,13 @@ class Router:
         self.on_cambiar_nivel = None
         self.ruta_actual = None
         self._refrescando = False
-        self.menu_lateral_abierto = True
+        self._ultimo_modo_movil = self._es_movil()
+        self.menu_lateral_abierto = not self._ultimo_modo_movil
         self.orden_rutas = RutasService.orden()
         self.orden_navegacion = RutasService.orden_navegacion()
+        self.orden_navegacion_principal = [
+            ruta for ruta in self.orden_navegacion if ruta != "pizarra"
+        ]
         self.meta_rutas = {ruta: (RutasService.label(ruta), RutasService.icono(ruta)) for ruta in self.orden_rutas}
         self.meta_rutas["ajustes"] = ("Ajustes", ft.Icons.SETTINGS)
 
@@ -248,77 +250,78 @@ class Router:
             registrar_error("Router.deseleccionar_vista_actual", error, f"ruta={self.ruta_actual}")
 
     def _envolver_en_marco(self, contenido):
-        # Panel lateral eliminado: la app usa solo la barra inferior en PC, notebook y celular.
-        # No reservamos 90 px abajo porque la NavigationBar de Flet ya ocupa su propio espacio;
-        # reservarlo recortaba las páginas.
-        # El fondo global se aplica acá para TODAS las páginas normales.
-        # La intro no pasa por este marco, por eso no se modifica.
+        # Escritorio reserva una columna completa para la navegación. En móvil
+        # la columna desaparece y el mismo menú se abre temporalmente encima.
         self._actualizar_barra_inferior()
 
         es_movil = self._es_movil()
+        if es_movil != self._ultimo_modo_movil:
+            self._ultimo_modo_movil = es_movil
+            self.menu_lateral_abierto = not es_movil
         preferencias = AppConfigService.leer_json(AppPaths.CONFIG_APP, {})
         mostrar_fondo = preferencias.get("fondo_decorativo", True) if isinstance(preferencias, dict) else True
         padding = 4 if es_movil else 10
         bottom_padding = 6 if es_movil else 10
-        contenido_responsivo = contenido
+        contenido_principal = ft.Container(
+            expand=True,
+            padding=ft.Padding(
+                left=4 if es_movil else 10,
+                top=4 if es_movil else 10,
+                right=4 if es_movil else 12,
+                bottom=4 if es_movil else 10,
+            ),
+            content=ft.Column(
+                expand=True,
+                spacing=10,
+                controls=[ft.Container(expand=True, content=contenido)],
+            ),
+        )
 
-        if not es_movil:
+        if es_movil:
+            capas_movil = [contenido_principal]
+            if self.menu_lateral_abierto:
+                capas_movil.extend(
+                    [
+                        ft.Container(
+                            expand=True,
+                            bgcolor=opacidad(0.28, "#000000"),
+                            on_click=self._alternar_menu_lateral,
+                        ),
+                        ft.Container(
+                            left=0,
+                            top=0,
+                            bottom=0,
+                            width=220,
+                            content=self._menu_lateral(),
+                        ),
+                    ]
+                )
+            else:
+                capas_movil.append(
+                    ft.Container(
+                        left=8,
+                        top=8,
+                        width=44,
+                        height=44,
+                        bgcolor=opacidad(0.96, BLANCO),
+                        border=ft.Border.all(1, opacidad(0.78, PERLA_BORDE)),
+                        border_radius=14,
+                        shadow=sombra_suave(0.08, 12, 0, 3),
+                        content=ft.IconButton(
+                            icon=ft.Icons.MENU,
+                            tooltip="Abrir menú",
+                            icon_color=PURPURA_IOS,
+                            on_click=self._alternar_menu_lateral,
+                        ),
+                    )
+                )
+            contenido_responsivo = ft.Stack(expand=True, controls=capas_movil)
+        else:
             contenido_responsivo = ft.Row(
                 expand=True,
                 spacing=0,
                 vertical_alignment=ft.CrossAxisAlignment.STRETCH,
-                controls=[
-                    self._menu_lateral(),
-                    ft.Container(
-                        expand=True,
-                        padding=ft.Padding(left=10, top=10, right=12, bottom=10),
-                        content=ft.Column(
-                            expand=True,
-                            spacing=10,
-                            controls=[
-                                ft.Container(expand=True, content=contenido),
-                            ],
-                        ),
-                    ),
-                ],
-            )
-
-        acciones_contextuales = []
-        if callable(self.on_cambiar_nivel):
-            acciones_contextuales.append(
-                ft.IconButton(
-                    icon=ft.Icons.ARROW_BACK,
-                    tooltip="Cambiar de nivel",
-                    icon_color=PURPURA_IOS,
-                    on_click=self.cambiar_nivel,
-                )
-            )
-        if self.puede_acceder("ajustes"):
-            if acciones_contextuales:
-                acciones_contextuales.append(
-                    ft.Container(width=1, height=22, bgcolor=opacidad(0.7, PERLA_BORDE))
-                )
-            acciones_contextuales.append(
-                ft.IconButton(
-                    icon=ft.Icons.SETTINGS,
-                    tooltip="Ajustes",
-                    icon_color=PURPURA_IOS,
-                    on_click=lambda e: self.navegar("ajustes"),
-                )
-            )
-
-        controles_flotantes = []
-        if acciones_contextuales:
-            controles_flotantes.append(
-                ft.Container(
-                    bottom=74 if es_movil else 16,
-                    right=12,
-                    bgcolor=opacidad(0.94, BLANCO),
-                    border=ft.Border.all(1, opacidad(0.72, PERLA_BORDE)),
-                    border_radius=14,
-                    shadow=sombra_suave(0.07, 12, 0, 3),
-                    content=ft.Row(tight=True, spacing=2, controls=acciones_contextuales),
-                )
+                controls=[self._menu_lateral(), contenido_principal],
             )
 
         return ft.Container(
@@ -359,49 +362,52 @@ class Router:
                             content=contenido_responsivo,
                         ),
                     ),
-                    *controles_flotantes,
                 ],
             ),
         )
 
     def _menu_lateral(self):
         compacto = not self.menu_lateral_abierto
+        es_movil = self._es_movil()
+        ancho = (64 if es_movil else 78) if compacto else (220 if es_movil else 236)
         return ft.Container(
-            width=86 if compacto else 236,
-            padding=ft.Padding(left=10, top=10, right=0, bottom=10),
-            content=ft.Container(
+            width=ancho,
+            expand=False,
+            padding=ft.Padding(left=6, top=8, right=6, bottom=8),
+            bgcolor=opacidad(0.98, BLANCO),
+            border=ft.Border.only(right=ft.BorderSide(1, opacidad(0.78, PERLA_BORDE))),
+            content=ft.Column(
                 expand=True,
-                padding=ft.Padding(left=10, top=12, right=10, bottom=10),
-                bgcolor=opacidad(0.96, BLANCO),
-                border=ft.Border.all(1, opacidad(0.72, PERLA_BORDE)),
-                border_radius=12,
-                shadow=sombra_suave(0.055, 18, 0, 4),
-                content=ft.Column(
-                    expand=True,
-                    spacing=8,
-                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                    controls=[
-                        self._encabezado_menu(compacto),
-                        ft.Text(
-                            f"Nivel {self.nivel}",
-                            size=11,
-                            color=PURPURA_IOS,
-                            weight=ft.FontWeight.BOLD,
-                            text_align=ft.TextAlign.CENTER,
-                        ),
-                        ft.Divider(height=8, color=opacidad(0.65, PERLA_BORDE)),
-                        ft.Column(spacing=4, controls=[self._item_menu(ruta, compacto) for ruta in self.orden_navegacion]),
-                        ft.Container(expand=True),
-                        ft.Text(f"v{APP_VERSION}", size=10, color=TEXTO_MUTED, text_align=ft.TextAlign.CENTER),
-                    ],
-                ),
+                scroll=ft.ScrollMode.AUTO,
+                spacing=8,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[
+                    self._encabezado_menu(compacto),
+                    ft.Divider(height=8, color=opacidad(0.65, PERLA_BORDE)),
+                    ft.Column(
+                        spacing=4,
+                        controls=[
+                            self._item_menu(ruta, compacto)
+                            for ruta in self.orden_navegacion_principal
+                        ],
+                    ),
+                    ft.Container(expand=True),
+                    self._seccion_otras_funciones(compacto),
+                    ft.Text(
+                        f"v{APP_VERSION}",
+                        visible=not compacto,
+                        size=10,
+                        color=TEXTO_MUTED,
+                        text_align=ft.TextAlign.CENTER,
+                    ),
+                ],
             ),
         )
 
     def _encabezado_menu(self, compacto):
         boton_toggle = ft.IconButton(
-            icon=ft.Icons.MENU_OPEN if compacto else ft.Icons.CHEVRON_LEFT,
-            tooltip="Abrir menú" if compacto else "Cerrar menú",
+            icon=ft.Icons.MENU if compacto else ft.Icons.CLOSE,
+            tooltip="Abrir otras funciones" if compacto else "Cerrar menú",
             icon_color=TEXTO_MUTED,
             on_click=self._alternar_menu_lateral,
         )
@@ -413,7 +419,7 @@ class Router:
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 controls=[
                     boton_toggle,
-                    sol_icono(52),
+                    sol_icono(46),
                 ],
             )
 
@@ -423,10 +429,52 @@ class Router:
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
             controls=[
                 ft.Row(alignment=ft.MainAxisAlignment.END, controls=[boton_toggle]),
-                sol_icono(52),
+                sol_icono(48),
                 ft.Text("Código Escondido", size=16, weight=ft.FontWeight.BOLD, color=TEXTO, text_align=ft.TextAlign.CENTER),
-                ft.Text(f"Versión {APP_VERSION}", size=10, color=TEXTO_MUTED, text_align=ft.TextAlign.CENTER),
+                ft.Text(f"Nivel {self.nivel}", size=11, color=PURPURA_IOS, weight=ft.FontWeight.BOLD),
             ],
+        )
+
+    def _seccion_otras_funciones(self, compacto):
+        if compacto:
+            return ft.Container(height=0, visible=False)
+
+        controles = [
+            ft.Text(
+                "OTRAS FUNCIONES",
+                size=10,
+                color=TEXTO_MUTED,
+                weight=ft.FontWeight.BOLD,
+                text_align=ft.TextAlign.CENTER,
+            )
+        ]
+        controles.append(self._item_menu("pizarra", compacto=False))
+        controles.append(
+            self._item_accion_menu(
+                "Seleccionar nivel",
+                ft.Icons.LAYERS_OUTLINED,
+                self.cambiar_nivel,
+            )
+        )
+        controles.append(self._item_menu("ajustes", compacto=False))
+        return ft.Column(spacing=4, controls=controles)
+
+    def _item_accion_menu(self, label, icono, on_click):
+        return ft.GestureDetector(
+            mouse_cursor=ft.MouseCursor.CLICK,
+            on_tap=on_click,
+            content=ft.Container(
+                height=42,
+                padding=ft.Padding(left=10, top=0, right=10, bottom=0),
+                border_radius=8,
+                content=ft.Row(
+                    spacing=10,
+                    controls=[
+                        ft.Icon(icono, size=20, color=TEXTO_MUTED),
+                        ft.Text(label, size=13, color=TEXTO),
+                    ],
+                ),
+            ),
         )
 
     def _item_menu(self, ruta, compacto=False):
@@ -436,19 +484,21 @@ class Router:
         fondo = PERLA_PURPURA if seleccionado else ft.Colors.TRANSPARENT
         borde = opacidad(0.95, PERLA_BORDE) if seleccionado else ft.Colors.TRANSPARENT
 
-        return ft.Container(
-            height=42,
-            padding=ft.Padding(left=10, top=0, right=10, bottom=0),
-            bgcolor=fondo,
-            border=ft.Border.all(1, borde),
-            border_radius=8,
-            shadow=sombra_color(PURPURA, 0.08, 12, 3) if seleccionado else None,
-            on_click=lambda e, r=ruta: self.navegar(r),
-            content=ft.Row(
-                spacing=10,
-                alignment=ft.MainAxisAlignment.CENTER if compacto else ft.MainAxisAlignment.START,
-                vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                controls=[
+        return ft.GestureDetector(
+            mouse_cursor=ft.MouseCursor.CLICK,
+            on_tap=lambda e, r=ruta: self.navegar(r),
+            content=ft.Container(
+                height=42,
+                padding=ft.Padding(left=10, top=0, right=10, bottom=0),
+                bgcolor=fondo,
+                border=ft.Border.all(1, borde),
+                border_radius=8,
+                shadow=sombra_color(PURPURA, 0.08, 12, 3) if seleccionado else None,
+                content=ft.Row(
+                    spacing=10,
+                    alignment=ft.MainAxisAlignment.CENTER if compacto else ft.MainAxisAlignment.START,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=[
                     ft.Icon(
                         ft.Icons.BLOCK if bloqueado else icono,
                         size=20,
@@ -461,7 +511,8 @@ class Router:
                         weight=ft.FontWeight.BOLD if seleccionado else ft.FontWeight.NORMAL,
                         color=ROJO if bloqueado else (PURPURA_IOS if seleccionado else TEXTO),
                     ),
-                ],
+                    ],
+                ),
             ),
         )
 
@@ -470,12 +521,11 @@ class Router:
         self.refrescar()
 
     def _actualizar_barra_inferior(self):
-        # En escritorio/web se usa menú lateral; en celular queda la barra inferior.
+        # La barra lateral reemplaza la navegación inferior en todas las vistas.
         if not self.page.navigation_bar:
             return
-        visible = self._es_movil()
-        if self.page.navigation_bar.visible != visible:
-            self.page.navigation_bar.visible = visible
+        if self.page.navigation_bar.visible:
+            self.page.navigation_bar.visible = False
             try:
                 self.page.update()
             except (RuntimeError, AssertionError):

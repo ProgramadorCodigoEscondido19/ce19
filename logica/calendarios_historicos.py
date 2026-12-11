@@ -141,7 +141,7 @@ def _hebreo_inicio_anio(anio):
     return HEBREO_EPOCA + _hebreo_dias_transcurridos(anio) - 1
 
 
-def _convertir_israelita(dias):
+def _resolver_fecha_israelita(dias):
     if dias < _hebreo_inicio_anio(1):
         raise ValueError("La fecha queda antes del inicio de la era del calendario hebreo calculado.")
     anio = max(1, (dias + 2092591) // 365 + 1)
@@ -156,11 +156,69 @@ def _convertir_israelita(dias):
     largos += [30, 29] if bisiesto else [29]
     largos += [30, 29, 30, 29, 30, 29]
     dia_anio = dias - _hebreo_inicio_anio(anio)
-    for mes, largo in zip(meses, largos):
+    for indice, (mes, largo) in enumerate(zip(meses, largos), start=1):
         if dia_anio < largo:
-            return f"{dia_anio + 1} de {mes} del año {anio} AM"
+            return {
+                "dia": dia_anio + 1,
+                "mes": indice,
+                "nombre_mes": mes,
+                "anio": anio,
+                "bisiesto": bisiesto,
+                "largo_mes": largo,
+                "largo_anio": largo_anio,
+            }
         dia_anio -= largo
     raise ValueError("No se pudo resolver la fecha del calendario hebreo.")
+
+
+def convertir_fecha_israelita(fecha):
+    """Devuelve los componentes de la fecha hebrea para usos de interfaz."""
+    return _resolver_fecha_israelita(_dias_absolutos(fecha))
+
+
+def fiestas_judias_principales(fecha):
+    """Fiestas principales de la diáspora que coinciden con la fecha civil."""
+    datos = convertir_fecha_israelita(fecha)
+    dia = datos["dia"]
+    mes = datos["nombre_mes"]
+    fiestas = []
+
+    if mes == "Tishri":
+        if dia in (1, 2):
+            fiestas.append("Rosh Hashaná")
+        elif dia == 10:
+            fiestas.append("Yom Kipur")
+        elif 15 <= dia <= 21:
+            fiestas.append("Sucot")
+        elif dia == 22:
+            fiestas.append("Sheminí Atzeret")
+        elif dia == 23:
+            fiestas.append("Simjat Torá")
+    elif mes == "Kislev" and dia >= 25:
+        fiestas.append("Janucá")
+    elif mes == "Tevet":
+        # Janucá dura ocho días y Kislev puede tener 29 o 30 días.
+        dias_en_kislev = 29 if datos["largo_anio"] % 10 == 3 else 30
+        if dia <= 8 - (dias_en_kislev - 24):
+            fiestas.append("Janucá")
+    elif mes == "Adar" and dia == 14:
+        fiestas.append("Purim")
+    elif mes == "Adar II" and dia == 14:
+        fiestas.append("Purim")
+    elif mes == "Nisan" and 15 <= dia <= 22:
+        fiestas.append("Pésaj")
+    elif mes == "Sivan" and dia in (6, 7):
+        fiestas.append("Shavuot")
+
+    return fiestas
+
+
+def _convertir_israelita(dias):
+    datos = _resolver_fecha_israelita(dias)
+    return (
+        f"{datos['dia']} de {datos['nombre_mes']} "
+        f"del año {datos['anio']} AM"
+    )
 
 
 def _fecha_juliana(dias):

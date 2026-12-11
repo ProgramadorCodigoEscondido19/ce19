@@ -57,6 +57,24 @@ class CambiosTest(unittest.TestCase):
                 vista.obtener_vista()
                 preferencias.assert_called_once()
 
+    def test_pizarra_nivel_y_ajustes_quedan_en_otras_funciones(self):
+        page = MagicMock()
+        page.width = 1200
+        page.window.width = 1200
+        router = Router(page, nivel=4)
+        self.assertNotIn("pizarra", router.orden_navegacion_principal)
+        self.assertNotIn("ajustes", router.orden_navegacion_principal)
+        self.assertIn("biblia", router.orden_navegacion_principal)
+
+    def test_barra_inferior_se_oculta_tambien_en_movil(self):
+        page = MagicMock()
+        page.width = 390
+        page.window.width = 390
+        page.navigation_bar.visible = True
+        router = Router(page, nivel=4)
+        router._actualizar_barra_inferior()
+        self.assertFalse(page.navigation_bar.visible)
+
 
 
 

@@ -1,3 +1,4 @@
+import asyncio
 from pathlib import Path
 
 import flet as ft
@@ -93,6 +94,8 @@ class AnalizadorColoresView:
         self.escala_vista = 0.86
         self.dialogo_importar = None
         self.file_picker_pdf = None
+        self._version_analisis = 0
+        self._limites_detalle = {}
 
         self.libros = BibliaService.nombres_libros()
         libro_inicial = self.libros[0] if self.libros else ""
@@ -585,17 +588,80 @@ class AnalizadorColoresView:
         if not seleccionados:
             self._snack("El diccionario seleccionado ya no existe. Elige otro en Diccionarios.")
             return
-        self.resultados_comparacion = []
+        self._version_analisis = getattr(self, "_version_analisis", 0) + 1
+        version = self._version_analisis
+        if not hasattr(self, "_limites_detalle"):
+            self._limites_detalle = {}
+        self._limites_detalle.clear()
+        # En textos largos el cálculo completo continúa, pero fuera del hilo
+        # visual para que la aplicación siga respondiendo.
+        if len(texto) > 1500 or (len(seleccionados) > 1 and len(texto) > 800):
+            self.panel_resultado.controls = [
+                self._card(
+                    ft.Column(
+                        tight=True,
+                        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                        spacing=12,
+                        controls=[
+                            ft.ProgressRing(),
+                            ft.Text(
+                                "Analizando el texto completo…",
+                                weight=ft.FontWeight.BOLD,
+                                color=TEXTO_SECUNDARIO,
+                            ),
+                        ],
+                    )
+                )
+            ]
+            try:
+                self.page.update(self.panel_resultado)
+                self.page.run_task(
+                    self._analizar_texto_largo,
+                    version,
+                    texto,
+                    seleccionados,
+                )
+                return
+            except (RuntimeError, AssertionError, AttributeError):
+                pass
+
+        resultados = self._calcular_resultados(texto, seleccionados)
+        self._aplicar_resultados(version, resultados)
+
+    @staticmethod
+    def _calcular_resultados(texto, seleccionados):
+        resultados = []
         for diccionario in seleccionados:
             resultado = analizar_codigo_visual(texto, diccionario["valores"])
             resultado["diccionario_id"] = diccionario["id"]
             resultado["diccionario_nombre"] = diccionario["nombre"]
-            self.resultados_comparacion.append(resultado)
+            resultados.append(resultado)
+        return resultados
+
+    async def _analizar_texto_largo(self, version, texto, seleccionados):
+        try:
+            resultados = await asyncio.to_thread(
+                self._calcular_resultados, texto, seleccionados
+            )
+        except Exception as error:
+            if version == self._version_analisis:
+                self._snack(f"No se pudo analizar el texto: {error}")
+            return
+        self._aplicar_resultados(version, resultados)
+
+    def _aplicar_resultados(self, version, resultados):
+        if version != self._version_analisis or not resultados:
+            return
+        self.resultados_comparacion = resultados
+        for resultado in resultados:
             self.resultado = resultado
-            guardar_historial(self._resultado_para_guardar())
-        self.resultado = self.resultados_comparacion[0]
+            try:
+                guardar_historial(self._resultado_para_guardar())
+            except (OSError, ValueError, TypeError):
+                pass
+        self.resultado = resultados[0]
         self._render_resultado()
-        if any(r.get("resultado_final") == 8 for r in self.resultados_comparacion):
+        if any(r.get("resultado_final") == 8 for r in resultados):
             reproducir_resultado_8(self.page)
         self._preparar_entrada_texto(self.texto)
 
@@ -813,7 +879,9 @@ class AnalizadorColoresView:
     def _bloques_caracteres(self):
         detalle = self.resultado.get("detalle_visual", [])
         limite_base = 90 if self.responsive.is_mobile() else 220 if self.responsive.is_tablet() else 420
-        limite = int(limite_base / max(0.62, self.escala_vista))
+        clave_resultado = str(self.resultado.get("diccionario_id") or id(self.resultado))
+        limite_inicial = int(limite_base / max(0.62, self.escala_vista))
+        limite = self._limites_detalle.get(clave_resultado, limite_inicial)
         grupos, cantidad_visible = self._grupos_palabras_visibles(detalle, limite)
         controles = [self._bloque_palabra(palabra, items) for palabra, items in grupos]
 
@@ -823,10 +891,25 @@ class AnalizadorColoresView:
                     padding=self._tam(12, 7),
                     border_radius=12,
                     bgcolor=PERLA_PURPURA,
-                    content=ft.Text(
-                        f"Vista resumida: se muestran {cantidad_visible} de {len(detalle)} caracteres. El total se calcula completo.",
-                        size=self._tam(12, 9),
-                        color=TEXTO_SECUNDARIO,
+                    content=ft.Column(
+                        tight=True,
+                        spacing=8,
+                        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                        controls=[
+                            ft.Text(
+                                f"Vista resumida: se muestran {cantidad_visible} de {len(detalle)} caracteres. El total se calcula completo.",
+                                size=self._tam(12, 9),
+                                color=TEXTO_SECUNDARIO,
+                                text_align=ft.TextAlign.CENTER,
+                            ),
+                            ft.OutlinedButton(
+                                "Mostrar más",
+                                icon=ft.Icons.EXPAND_MORE,
+                                on_click=lambda e, clave=clave_resultado, paso=limite_inicial: self._ampliar_detalle(
+                                    clave, paso
+                                ),
+                            ),
+                        ],
                     ),
                 )
             )
@@ -844,6 +927,11 @@ class AnalizadorColoresView:
                 controls=controles,
             ),
         )
+
+    def _ampliar_detalle(self, clave_resultado, incremento):
+        actual = self._limites_detalle.get(clave_resultado, incremento)
+        self._limites_detalle[clave_resultado] = actual + incremento
+        self._render_resultado()
 
     def _grupos_palabras_visibles(self, detalle, limite):
         texto = self.resultado.get("texto_limpio", "")

@@ -6,29 +6,36 @@ import copy
 import json
 import re
 import unicodedata
+import uuid
 from pathlib import Path
 
 import flet as ft
 
 from logica.biblia import (
     BIBLIA_ARCHIVO,
-    buscar_texto,
     cargar_comentarios,
     cargar_resaltados,
+    cargar_temas_notas,
     guardar_comentarios,
     guardar_resaltados,
+    guardar_temas_notas,
     verso_id,
 )
-from logica.diccionario_hebreo import (
-    entradas_diccionario,
-    fragmentos_con_diccionario,
-)
 from services.biblia_service import BibliaService
+from services.concordancia_service import ConcordanciaService
 from services.archivo_local_service import ArchivoLocalService
 from services.exportador_biblia_codificada import ExportadorBibliaCodificada
 from ui.clipboard import copiar_al_portapapeles
 from ui.compartir import compartir_texto, descargar_archivo
 from ui.responsive import Responsive
+from ui.selector_biblia import (
+    SelectorBibliaCuadricula,
+    clave_capitulo,
+    clave_versiculo,
+    compactar_seleccion_biblica,
+    expandir_seleccion_biblica,
+    resumen_seleccion_biblica,
+)
 from ui.tema import (
     PERLA_PANEL,
     SUPERFICIE_PERLADA,
@@ -44,6 +51,7 @@ BORDER_MARRON = "#B97852"
 MARRON_ACENTO = "#9A5D43"
 MARRON_PERLA = "#F8EEE8"
 MARRON_BORDE = "#E8D0C3"
+DORADO = "#F4A820"
 
 COLORES_RESALTADO = {
     "Negro": "#16181D",
@@ -99,14 +107,49 @@ VERDE_ACCENTO = "#34C759"
 GRIS_SUAVE = "#F8F3FA"
 CHOCOLATE_LECTURA = "#7B3F00"
 SUBTITULO_LECTURA = ft.Colors.BLACK
-FUENTE_LECTURA_BIBLIA = "Georgia"
+FUENTE_LECTURA_BIBLIA = "Arial"
 OPACIDAD_RESALTADO_LECTURA = 0.52
 ESPERA_SELECTOR_COLOR_TEXTO = 1.35
 ESPERA_SELECTOR_COLOR_OBJETIVO = 0.05
-MARCADOR_COMENTARIO = " \u270E "
 ULTIMA_LECTURA_ARCHIVO = Path("datos/ultima_lectura_biblia.json")
 LIBROS_PALABRAS_CORDERO = {"mateo", "marcos", "lucas", "juan", "apocalipsis"}
 COLOR_PALABRAS_CORDERO = "#C1121F"
+COLOR_ANTIGUO_TESTAMENTO = "#20B455"
+COLOR_NUEVO_TESTAMENTO = "#F4D900"
+COLOR_BORDE_ARQUITECTURA = "#FF7A22"
+
+GRUPOS_BIBLIA = {
+    "antiguo": (
+        ("TA", "TORÁ", "Ley / Pentateuco", (0, 1, 2, 3, 4)),
+        ("NA", "PROFETAS", "Nevi'im", (5, 6, 8, 9, 10, 11, 22, 23, 25, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38)),
+        ("J", "ESCRITOS", "Ketuvim", (7, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 24, 26)),
+    ),
+    "nuevo": (
+        ("EV", "EVANGELIOS", "Mateo, Marcos, Lucas y Juan", (39, 40, 41, 42)),
+        ("HIS", "HISTÓRICO", "Hechos", (43,)),
+        ("EPIS", "EPÍSTOLAS", "Romanos a Judas", tuple(range(44, 65))),
+        ("PROF", "PROFÉTICO", "Apocalipsis", (65,)),
+    ),
+}
+
+ABREVIATURAS_LIBROS = (
+    "GN", "EX", "LV", "NM", "DT", "JS", "JUE", "RT", "1S", "2S", "1R", "2R",
+    "1CR", "2CR", "ESD", "NEH", "EST", "JOB", "SAL", "PR", "EC", "CNT", "IS",
+    "JR", "LM", "EZ", "DN", "OS", "JL", "AM", "ABD", "JON", "MIQ", "NAH", "HAB",
+    "SOF", "HAG", "ZAC", "MAL", "MT", "MC", "LC", "JN", "HCH", "RO", "1CO", "2CO",
+    "GA", "EF", "FLP", "COL", "1TS", "2TS", "1TI", "2TI", "TIT", "FLM", "HE", "STG",
+    "1P", "2P", "1JN", "2JN", "3JN", "JUD", "AP",
+)
+
+ABREVIATURAS_CONCORDANCIA = (
+    "Gn", "Ex", "Lv", "Nm", "Dt", "Jos", "Jue", "Rt", "1 S", "2 S", "1 R", "2 R",
+    "1 Cr", "2 Cr", "Esd", "Neh", "Est", "Job", "Sal", "Pr", "Ec", "Cnt", "Is",
+    "Jer", "Lm", "Ez", "Dn", "Os", "Jl", "Am", "Abd", "Jon", "Miq", "Nah", "Hab",
+    "Sof", "Hag", "Zac", "Mal", "Mt", "Mc", "Lc", "Jn", "Hch", "Ro", "1 Co", "2 Co",
+    "Gl", "Ef", "Flp", "Col", "1 Ts", "2 Ts", "1 Ti", "2 Ti", "Tit", "Flm", "Heb", "Stg",
+    "1 P", "2 P", "1 Jn", "2 Jn", "3 Jn", "Jud", "Ap",
+)
+
 class BibliaView:
     def __init__(self, page, router):
         self.page = page
@@ -115,7 +158,13 @@ class BibliaView:
 
         self.libros = BibliaService.libros()
         self.resaltados = cargar_resaltados()
-        self.comentarios = cargar_comentarios()
+        self.comentarios = self._normalizar_comentarios_cargados(cargar_comentarios())
+        self.temas_notas = self._normalizar_temas_nota(cargar_temas_notas())
+        for datos_nota in self.comentarios.values():
+            if isinstance(datos_nota, dict):
+                self.temas_notas = self._normalizar_temas_nota(
+                    self.temas_notas + self._normalizar_temas_nota(datos_nota.get("temas"))
+                )
         ultima_lectura = self._cargar_ultima_lectura()
         self.libro_actual = ultima_lectura.get("libro") or (self.libros[0]["nombre"] if self.libros else None)
         self.capitulo_actual = int(ultima_lectura.get("capitulo") or 1)
@@ -128,7 +177,11 @@ class BibliaView:
             ultima_lectura.get("tamano_fuente")
         )
         self.aviso_aceptado = False
-        self.modo_vista = ultima_lectura.get("modo") or "Libros"
+        self.modo_vista = "Portada"
+        self.testamento_actual = None
+        self.grupo_actual = None
+        self.concordancia_consulta = ""
+        self.concordancia_letra = "A"
         self.objetivo_color = None
         self.objetivo_color_control = None
         self.objetivos_color = set()
@@ -136,7 +189,6 @@ class BibliaView:
         self._firma_seleccion_resaltado = None
         self._version_seleccion_resaltado = 0
         self._version_guardado_resaltados = 0
-        self._indice_busqueda_programado = False
         self._dialog_color_contextual = None
         self._cache_primer_resaltado = {}
         self._cache_partes_resaltado_palabras = {}
@@ -145,17 +197,13 @@ class BibliaView:
         self._controles_texto_lectura = {}
         self._controles_tamano_lectura = {}
         self._rangos_seleccion_lectura = {}
-        self._libro_completo_cargado = None
-        self._siguiente_capitulo_libro = 1
-        self._cargando_tramo_libro = False
-        self._contenido_libro_completo = None
         self._perfil_tamano_biblia = None
         self._version_redimension_biblia = 0
-        self._lista_barra_libros = None
-        self._libro_barra_pendiente = None
+        self._barra_ruta_control = None
+        self._barra_ruta_visible_movil = True
+        self._posicion_lectura_movil = 0.0
+        self._version_ocultar_barra_ruta = 0
         self.exportador_biblia_codificada = ExportadorBibliaCodificada()
-        self.ultimos_resultados_busqueda = []
-        self.ultima_busqueda_texto = ""
         self.panel_lectura = ft.ListView(
             expand=True,
             auto_scroll=False,
@@ -166,7 +214,7 @@ class BibliaView:
             cache_extent=120,
             # Evita enviar un evento Python por cada pixel desplazado.
             scroll_interval=180,
-            on_scroll=self._al_desplazar_libro_completo,
+            on_scroll=None,
             scroll=ft.Scrollbar(
                 thumb_visibility=True,
                 track_visibility=True,
@@ -192,10 +240,10 @@ class BibliaView:
         self.dropdown_modo = ft.Dropdown(
             label="Vista",
             options=[
-                ft.dropdown.Option("Completa"),
+                ft.dropdown.Option("Portada"),
+                ft.dropdown.Option("Grupos"),
                 ft.dropdown.Option("Libros"),
                 ft.dropdown.Option("Capitulos"),
-                ft.dropdown.Option("Libro"),
                 ft.dropdown.Option("Versiculos"),
             ],
             value=self.modo_vista,
@@ -212,24 +260,27 @@ class BibliaView:
 
     def _normalizar_tamano_fuente(self, valor):
         try:
-            return min(24, max(13, int(valor or 16)))
+            valor = 16 if valor is None or valor == "" else valor
+            return min(44, max(7, int(round(float(valor)))))
         except (TypeError, ValueError):
             return 16
 
-    def cambiar_tamano_fuente_lectura(self, delta):
-        nuevo_tamano = self._normalizar_tamano_fuente(
-            self.tamano_fuente_lectura + delta
-        )
+    def establecer_tamano_fuente_lectura(self, valor, guardar=True):
+        nuevo_tamano = self._normalizar_tamano_fuente(valor)
         if nuevo_tamano == self.tamano_fuente_lectura:
             return
         self.tamano_fuente_lectura = nuevo_tamano
-        self._guardar_ultima_lectura()
+        if guardar:
+            self._guardar_ultima_lectura()
         if self._actualizar_tamano_lectura_visible():
             return
         self._refrescar_lectura_actual()
 
+    def cambiar_tamano_fuente_lectura(self, delta):
+        self.establecer_tamano_fuente_lectura(self.tamano_fuente_lectura + delta)
+
     def _tamano_numero_lectura(self):
-        return max(9, self.tamano_fuente_lectura - 5)
+        return max(7, int(round(self.tamano_fuente_lectura * 0.85)))
 
     def _tamano_subtitulo_lectura(self):
         return max(13, self.tamano_fuente_lectura - 2)
@@ -246,9 +297,12 @@ class BibliaView:
                 self.dropdown_capitulo,
                 self.dropdown_modo,
             )
-            self._programar_desplazamiento_barra_libros()
         except (RuntimeError, AssertionError, AttributeError):
             self.router.refrescar()
+
+    def _refrescar_estructura(self):
+        """Reconstruye barra de ruta y contenido solo al cambiar de pantalla."""
+        self.router.refrescar()
 
     def _abrir_dialogo_biblia(self, dialogo):
         """Monta solo el dialogo, sin reenviar toda la pantalla de lectura."""
@@ -327,8 +381,8 @@ class BibliaView:
         if self.capitulo_actual < 1 or self.capitulo_actual > cantidad_capitulos:
             self.capitulo_actual = 1
 
-        if self.modo_vista not in ("Libros", "Capitulos", "Libro", "Versiculos"):
-            self.modo_vista = "Libros"
+        if self.modo_vista not in ("Portada", "Grupos", "Libros", "Capitulos", "Versiculos", "Concordancia"):
+            self.modo_vista = "Portada"
 
         if hasattr(self, "dropdown_libro"):
             self.dropdown_libro.value = self.libro_actual
@@ -338,56 +392,14 @@ class BibliaView:
         if hasattr(self, "dropdown_modo"):
             self.dropdown_modo.value = self.modo_vista
 
-    def _normalizar_texto_busqueda(self, texto):
+    def _normalizar_texto(self, texto):
         texto = str(texto or "").strip().lower().replace(".", " ")
         texto = unicodedata.normalize("NFD", texto)
         texto = "".join(
-            caracter
-            for caracter in texto
+            caracter for caracter in texto
             if unicodedata.category(caracter) != "Mn"
         )
-        texto = re.sub(r"\s+", " ", texto)
-        return texto.strip()
-
-    def _tiene_comentario(self, clave):
-        comentario = self.comentarios.get(clave)
-        return isinstance(comentario, dict) and bool(
-            str(comentario.get("texto") or "").strip()
-        )
-
-    def _boton_comentario_titulo(self, clave, tooltip):
-        """Abre el mismo comentario para titulos, capitulos y subtitulos."""
-        tiene_comentario = self._tiene_comentario(clave)
-        return ft.IconButton(
-            icon=(
-                ft.Icons.CHAT_BUBBLE
-                if tiene_comentario
-                else ft.Icons.CHAT_BUBBLE_OUTLINE
-            ),
-            tooltip=tooltip,
-            icon_size=16,
-            icon_color=NARANJA_ACCENTO if tiene_comentario else "#8C8279",
-            width=28,
-            height=28,
-            on_click=lambda e, destino=clave: self.dialog_comentario_biblia(destino),
-        )
-
-    def _span_boton_comentario_titulo(self, clave):
-        tiene_comentario = self._tiene_comentario(clave)
-        return ft.TextSpan(
-            MARCADOR_COMENTARIO,
-            tooltip=(
-                "Ver comentario"
-                if tiene_comentario
-                else "Agregar comentario"
-            ),
-            style=ft.TextStyle(
-                size=self._tamano_numero_lectura(),
-                color=NARANJA_ACCENTO if tiene_comentario else "#8C8279",
-                weight=ft.FontWeight.BOLD if tiene_comentario else None,
-            ),
-            on_click=lambda e, destino=clave: self.dialog_comentario_biblia(destino),
-        )
+        return re.sub(r"\s+", " ", texto).strip()
 
     def _clave_subtitulo(self, libro, capitulo, indice_bloque):
         return f"SUB|{libro}|{capitulo}|{indice_bloque}"
@@ -428,24 +440,303 @@ class BibliaView:
         except OSError:
             self._snack("No se pudo guardar el comentario.")
 
+    def _guardar_temas_notas(self):
+        try:
+            self.temas_notas = sorted(
+                self._normalizar_temas_nota(self.temas_notas), key=str.casefold
+            )
+            guardar_temas_notas(self.temas_notas)
+        except OSError:
+            self._snack("No se pudo guardar la lista de temas.")
+
     def _refrescar_comentario_visible(self, clave):
         if str(clave).startswith(("LIBRO|", "CAP|", "SUB|")):
             self._refrescar_lectura_actual()
             return
         self._refrescar_lectura_colores({clave})
 
-    def _guardar_datos_comentario(self, clave, texto):
+    def _normalizar_temas_nota(self, temas):
+        if isinstance(temas, str):
+            temas = temas.split(",")
+        temas = temas if isinstance(temas, (list, tuple, set)) else []
+        resultado = []
+        vistos = set()
+        for tema in temas:
+            tema = " ".join(str(tema or "").strip().split())
+            identificador = tema.casefold()
+            if not tema or identificador in vistos:
+                continue
+            vistos.add(identificador)
+            resultado.append(tema)
+        return resultado
+
+    def _normalizar_objetivos_nota(self, objetivos):
+        objetivos = objetivos if isinstance(objetivos, (list, tuple, set)) else []
+        resultado = []
+        vistos = set()
+        for objetivo in objetivos:
+            objetivo = str(objetivo or "").strip()
+            if objetivo and objetivo not in vistos:
+                vistos.add(objetivo)
+                resultado.append(objetivo)
+        return resultado
+
+    def _normalizar_comentarios_cargados(self, comentarios):
+        """Migra notas antiguas de una referencia a notas con varios destinos."""
+        if not isinstance(comentarios, dict):
+            return {}
+        normalizados = {}
+        for clave, datos in comentarios.items():
+            if not isinstance(datos, dict):
+                continue
+            texto = str(datos.get("texto") or "").strip()
+            if not texto:
+                continue
+            objetivos = self._normalizar_objetivos_nota(datos.get("objetivos"))
+            if not objetivos and not str(clave).startswith("NOTA|"):
+                objetivos = [str(clave)]
+            nota_id = str(clave)
+            if not nota_id.startswith("NOTA|"):
+                nota_id = "NOTA|" + uuid.uuid5(uuid.NAMESPACE_URL, nota_id).hex
+            registro = {"texto": texto, "objetivos": objetivos}
+            temas = self._normalizar_temas_nota(datos.get("temas"))
+            if temas:
+                registro["temas"] = temas
+            normalizados[nota_id] = registro
+        return normalizados
+
+    def _notas_para_objetivo(self, objetivo):
+        libro, capitulo, versiculo = self._desarmar_clave_verso(objetivo)
+        equivalentes = {str(objetivo)}
+        if libro and capitulo and versiculo:
+            equivalentes.update({f"LIBRO|{libro}", f"CAP|{libro}|{capitulo}"})
+        return [
+            (nota_id, datos)
+            for nota_id, datos in self.comentarios.items()
+            if isinstance(datos, dict)
+            and equivalentes.intersection(
+                self._normalizar_objetivos_nota(datos.get("objetivos"))
+            )
+        ]
+
+    def _resumen_objetivos_nota(self, objetivos, limite=3):
+        objetivos = self._normalizar_objetivos_nota(objetivos)
+        referencias = [self._referencia_comentario(clave) for clave in objetivos[:limite]]
+        if len(objetivos) > limite:
+            referencias.append(f"+{len(objetivos) - limite} más")
+        return ", ".join(referencias) if referencias else "Sin pasajes seleccionados"
+
+    def _guardar_datos_comentario(self, clave, texto, temas=None, objetivos=None):
         texto = str(texto or "").strip()
 
         if not texto:
             self.comentarios.pop(clave, None)
             return
 
-        self.comentarios[clave] = {"texto": texto}
+        anteriores = self.comentarios.get(clave, {})
+        anteriores = anteriores if isinstance(anteriores, dict) else {}
+        temas_normalizados = self._normalizar_temas_nota(
+            anteriores.get("temas") if temas is None else temas
+        )
+        datos = {"texto": texto}
+        if temas_normalizados:
+            datos["temas"] = temas_normalizados
+        if objetivos is not None:
+            datos["objetivos"] = self._normalizar_objetivos_nota(objetivos)
+        self.comentarios[clave] = datos
 
-    def dialog_comentario_biblia(self, clave):
-        comentario = self.comentarios.get(clave, {})
+    def dialog_administrar_temas_notas(self, al_cerrar=None):
+        """Crea, renombra y elimina los temas usados por las notas."""
+        campo_nuevo = ft.TextField(
+            label="Nuevo tema",
+            hint_text="Ejemplo: Ángeles",
+            expand=True,
+            on_tap_outside=lambda e: ocultar_teclado(self.page, e.control),
+        )
+        lista = ft.ListView(height=300, spacing=6, padding=2)
+
+        def cerrar(e=None):
+            self._cerrar_dialogo_biblia(dialog)
+            if callable(al_cerrar):
+                al_cerrar()
+
+        def clave_tema(valor):
+            return " ".join(str(valor or "").strip().split()).casefold()
+
+        def persistir_comentarios():
+            self._guardar_temas_notas()
+            self._guardar_comentarios_biblia()
+
+        def renombrar(tema):
+            campo = ft.TextField(
+                label="Nombre del tema",
+                value=tema,
+                autofocus=True,
+                on_tap_outside=lambda e: ocultar_teclado(self.page, e.control),
+            )
+
+            def cancelar(e=None):
+                self._cerrar_dialogo_biblia(editor)
+
+            def guardar_nombre(e=None):
+                nuevo = " ".join(str(campo.value or "").strip().split())
+                if not nuevo:
+                    self._snack("Escriba un nombre para el tema.")
+                    return
+                repetido = any(
+                    clave_tema(actual) == clave_tema(nuevo) and clave_tema(actual) != clave_tema(tema)
+                    for actual in self.temas_notas
+                )
+                if repetido:
+                    self._snack("Ese tema ya existe.")
+                    return
+                self.temas_notas = [nuevo if actual == tema else actual for actual in self.temas_notas]
+                for datos in self.comentarios.values():
+                    if not isinstance(datos, dict):
+                        continue
+                    datos["temas"] = [
+                        nuevo if clave_tema(actual) == clave_tema(tema) else actual
+                        for actual in self._normalizar_temas_nota(datos.get("temas"))
+                    ]
+                persistir_comentarios()
+                self._cerrar_dialogo_biblia(editor)
+                renderizar()
+
+            editor = ft.AlertDialog(
+                modal=True,
+                title=ft.Text("Renombrar tema"),
+                content=campo,
+                actions=[
+                    ft.TextButton("Cancelar", on_click=cancelar),
+                    ft.ElevatedButton("Guardar", on_click=guardar_nombre),
+                ],
+            )
+            self._abrir_dialogo_biblia(editor)
+
+        def eliminar(tema):
+            self.temas_notas = [
+                actual for actual in self.temas_notas
+                if clave_tema(actual) != clave_tema(tema)
+            ]
+            for datos in self.comentarios.values():
+                if not isinstance(datos, dict):
+                    continue
+                restantes = [
+                    actual for actual in self._normalizar_temas_nota(datos.get("temas"))
+                    if clave_tema(actual) != clave_tema(tema)
+                ]
+                if restantes:
+                    datos["temas"] = restantes
+                else:
+                    datos.pop("temas", None)
+            persistir_comentarios()
+            renderizar()
+
+        def renderizar():
+            lista.controls.clear()
+            if not self.temas_notas:
+                lista.controls.append(
+                    ft.Container(
+                        padding=20,
+                        alignment=ft.Alignment(0, 0),
+                        content=ft.Text(
+                            "Todavía no hay temas. Cree el primero arriba.",
+                            color=TEXTO_SECUNDARIO,
+                            text_align=ft.TextAlign.CENTER,
+                        ),
+                    )
+                )
+            for tema in sorted(self.temas_notas, key=str.casefold):
+                lista.controls.append(
+                    ft.Container(
+                        padding=ft.Padding(left=12, top=4, right=4, bottom=4),
+                        border=ft.Border.all(1, BORDE_SUAVE),
+                        border_radius=10,
+                        content=ft.Row(
+                            controls=[
+                                ft.Text(tema, expand=True, weight=ft.FontWeight.W_500),
+                                ft.IconButton(
+                                    icon=ft.Icons.EDIT_OUTLINED,
+                                    tooltip="Renombrar tema",
+                                    on_click=lambda ev, actual=tema: renombrar(actual),
+                                ),
+                                ft.IconButton(
+                                    icon=ft.Icons.DELETE_OUTLINE,
+                                    tooltip="Eliminar tema",
+                                    icon_color=ROJO_ACCENTO,
+                                    on_click=lambda ev, actual=tema: eliminar(actual),
+                                ),
+                            ]
+                        ),
+                    )
+                )
+            try:
+                lista.update()
+            except (RuntimeError, AssertionError, AttributeError):
+                pass
+
+        def agregar(e=None):
+            nuevo = " ".join(str(campo_nuevo.value or "").strip().split())
+            if not nuevo:
+                self._snack("Escriba el nombre del tema.")
+                return
+            if any(clave_tema(actual) == clave_tema(nuevo) for actual in self.temas_notas):
+                self._snack("Ese tema ya existe.")
+                return
+            self.temas_notas.append(nuevo)
+            self._guardar_temas_notas()
+            campo_nuevo.value = ""
+            renderizar()
+            self.page.update()
+
+        campo_nuevo.on_submit = agregar
+        dialog = ft.AlertDialog(
+            modal=False,
+            title=self._titulo_seccion("Temas de notas", ft.Icons.LABEL_OUTLINE, MARRON_ACENTO),
+            content=ft.Container(
+                width=360 if self.responsive.is_mobile() else 520,
+                content=ft.Column(
+                    tight=True,
+                    spacing=10,
+                    controls=[
+                        ft.Row(
+                            controls=[
+                                campo_nuevo,
+                                ft.IconButton(
+                                    icon=ft.Icons.ADD,
+                                    tooltip="Agregar tema",
+                                    on_click=agregar,
+                                ),
+                            ]
+                        ),
+                        lista,
+                    ],
+                ),
+            ),
+            actions=[ft.TextButton("Cerrar", on_click=cerrar)],
+        )
+        renderizar()
+        self._abrir_dialogo_biblia(dialog)
+
+    def dialog_comentario_biblia(self, clave=None, nota_id=None, objetivos=None):
+        objetivos = self._normalizar_objetivos_nota(objetivos)
+        if nota_id is None and str(clave or "").startswith("NOTA|"):
+            nota_id = str(clave)
+        if nota_id is None and not objetivos and clave:
+            coincidencias = self._notas_para_objetivo(clave)
+            if len(coincidencias) > 1:
+                self._dialog_elegir_nota_objetivo(clave, coincidencias)
+                return
+            if coincidencias:
+                nota_id = coincidencias[0][0]
+            else:
+                objetivos = [clave]
+        comentario = self.comentarios.get(nota_id, {}) if nota_id else {}
         comentario = comentario if isinstance(comentario, dict) else {}
+        objetivos = self._normalizar_objetivos_nota(
+            comentario.get("objetivos") if nota_id else objetivos
+        )
+        nota_id = nota_id or f"NOTA|{uuid.uuid4().hex}"
         puede_editar = not self._solo_lectura() and self._puede("biblia_marcas")
         ancho_dialogo = 360 if self.responsive.is_mobile() else 500
 
@@ -458,35 +749,74 @@ class BibliaView:
             read_only=not puede_editar,
             on_tap_outside=lambda e: ocultar_teclado(self.page, e.control),
         )
+        temas_seleccionados = self._normalizar_temas_nota(comentario.get("temas"))
+        selector_tema = ft.Dropdown(
+            label="Agregar un tema existente",
+            expand=True,
+            disabled=not puede_editar or not self.temas_notas,
+        )
+        temas_visibles = ft.Row(wrap=True, spacing=6, run_spacing=6)
+
+        def refrescar_temas(actualizar=False):
+            disponibles = [
+                tema for tema in sorted(self.temas_notas, key=str.casefold)
+                if tema.casefold() not in {actual.casefold() for actual in temas_seleccionados}
+            ]
+            selector_tema.options = [ft.dropdown.Option(tema) for tema in disponibles]
+            selector_tema.value = None
+            selector_tema.disabled = not puede_editar or not disponibles
+            temas_visibles.controls = []
+            if not temas_seleccionados:
+                temas_visibles.controls.append(
+                    ft.Text("Sin temas asignados", size=12, color=TEXTO_SECUNDARIO)
+                )
+            for tema in temas_seleccionados:
+                temas_visibles.controls.append(
+                    ft.Chip(
+                        label=tema,
+                        bgcolor=MARRON_PERLA,
+                        delete_icon=(ft.Icon(ft.Icons.CLOSE, size=16) if puede_editar else None),
+                        delete_icon_tooltip="Quitar tema",
+                        on_delete=(
+                            lambda ev, actual=tema: quitar_tema(actual)
+                            if puede_editar else None
+                        ),
+                    )
+                )
+            if actualizar:
+                try:
+                    selector_tema.update()
+                    temas_visibles.update()
+                except (RuntimeError, AssertionError, AttributeError):
+                    pass
+
+        def agregar_tema(e=None):
+            tema = selector_tema.value
+            if tema and tema not in temas_seleccionados:
+                temas_seleccionados.append(tema)
+            refrescar_temas(actualizar=True)
+
+        def quitar_tema(tema):
+            temas_seleccionados[:] = [actual for actual in temas_seleccionados if actual != tema]
+            refrescar_temas(actualizar=True)
+
+        selector_tema.on_select = agregar_tema
+        refrescar_temas()
         def cerrar(e=None):
             self._cerrar_dialogo_biblia(dialog)
 
-        def borrar_texto(e=None):
-            campo_texto.value = ""
-            try:
-                campo_texto.update()
-            except (RuntimeError, AssertionError, AttributeError):
-                pass
-            self._guardar_datos_comentario(clave, "")
-            self._guardar_comentarios_biblia()
-            self._refrescar_comentario_visible(clave)
-
         def guardar(e=None):
             texto = str(campo_texto.value or "").strip()
-            self._guardar_datos_comentario(clave, texto)
+            if not texto:
+                self._snack("Escriba el contenido de la nota.")
+                return
+            self._guardar_datos_comentario(
+                nota_id, texto, temas_seleccionados, objetivos=objetivos
+            )
             self._guardar_comentarios_biblia()
             cerrar()
-            self._refrescar_comentario_visible(clave)
 
         acciones = [ft.TextButton("Cerrar" if not puede_editar else "Cancelar", on_click=cerrar)]
-        if puede_editar and str(campo_texto.value or "").strip():
-            acciones.append(
-                ft.TextButton(
-                    "Borrar texto",
-                    icon=ft.Icons.DELETE_OUTLINE,
-                    on_click=borrar_texto,
-                )
-            )
         if puede_editar:
             acciones.append(
                 ft.ElevatedButton("Guardar", icon=ft.Icons.SAVE, on_click=guardar)
@@ -495,40 +825,399 @@ class BibliaView:
         dialog = ft.AlertDialog(
             modal=False,
             title=self._titulo_seccion(
-                self._referencia_comentario(clave),
+                self._resumen_objetivos_nota(objetivos),
                 ft.Icons.CHAT_BUBBLE_OUTLINE,
                 NARANJA_ACCENTO,
             ),
             content=ft.Container(
                 width=ancho_dialogo,
-                content=campo_texto,
+                content=ft.Column(
+                    tight=True,
+                    spacing=12,
+                    controls=[
+                        campo_texto,
+                        ft.Row(
+                            controls=[
+                                selector_tema,
+                                ft.IconButton(
+                                    icon=ft.Icons.SETTINGS_OUTLINED,
+                                    tooltip="Administrar temas",
+                                    visible=puede_editar,
+                                    on_click=lambda ev: (
+                                        cerrar(),
+                                        self.dialog_administrar_temas_notas(
+                                            al_cerrar=lambda: self.dialog_comentario_biblia(
+                                                nota_id=nota_id
+                                            )
+                                        ),
+                                    ),
+                                ),
+                            ]
+                        ),
+                        temas_visibles,
+                    ],
+                ),
             ),
             actions=acciones,
             actions_alignment=ft.MainAxisAlignment.END,
         )
         self._abrir_dialogo_biblia(dialog)
 
+    def _dialog_elegir_nota_objetivo(self, objetivo, coincidencias):
+        lista = ft.Column(tight=True, spacing=8)
+        dialog = None
+
+        def cerrar(e=None):
+            self._cerrar_dialogo_biblia(dialog)
+
+        def abrir(nota_id):
+            cerrar()
+            self.dialog_comentario_biblia(nota_id=nota_id)
+
+        for nota_id, datos in coincidencias:
+            lista.controls.append(
+                ft.GestureDetector(
+                    mouse_cursor=ft.MouseCursor.CLICK,
+                    on_tap=lambda e, destino=nota_id: abrir(destino),
+                    content=ft.Container(
+                        padding=10,
+                        border=ft.Border.all(1, BORDE_SUAVE),
+                        border_radius=10,
+                        content=ft.Text(
+                            str(datos.get("texto") or ""),
+                            max_lines=2,
+                            overflow=ft.TextOverflow.ELLIPSIS,
+                        ),
+                    ),
+                )
+            )
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text(self._referencia_comentario(objetivo)),
+            content=ft.Container(width=460, content=lista),
+            actions=[
+                ft.TextButton("Cerrar", on_click=cerrar),
+                ft.ElevatedButton(
+                    "Nueva nota",
+                    icon=ft.Icons.ADD,
+                    on_click=lambda e: (
+                        cerrar(),
+                        self.dialog_comentario_biblia(objetivos=[objetivo]),
+                    ),
+                ),
+            ],
+        )
+        self._abrir_dialogo_biblia(dialog)
+
+    def _libro_desde_clave_comentario(self, clave):
+        partes = str(clave or "").split("|")
+        if partes and partes[0] in {"LIBRO", "CAP", "SUB"}:
+            return partes[1] if len(partes) > 1 else "Sin libro"
+        return partes[0] if len(partes) >= 3 else "Sin libro"
+
+    def dialog_notas_biblia(self, e=None):
+        """Lista, organiza y administra todas las notas guardadas."""
+        lista = ft.ListView(expand=True, spacing=8, padding=2)
+        selector_organizacion = ft.Dropdown(
+            label="Organizar notas",
+            value="todas",
+            width=210,
+            options=[
+                ft.dropdown.Option("todas", "Todas"),
+                ft.dropdown.Option("libros", "Por libro"),
+                ft.dropdown.Option("temas", "Por tema"),
+            ],
+        )
+
+        notas = [
+            (clave, datos)
+            for clave, datos in self.comentarios.items()
+            if isinstance(datos, dict) and str(datos.get("texto") or "").strip()
+        ]
+        notas.sort(
+            key=lambda elemento: self._resumen_objetivos_nota(
+                elemento[1].get("objetivos")
+            )
+        )
+
+        def cerrar(evento=None):
+            self._cerrar_dialogo_biblia(dialog)
+
+        def editar(nota_id):
+            cerrar()
+            self.dialog_comentario_biblia(nota_id=nota_id)
+
+        def ir_al_pasaje(nota_id):
+            datos = self.comentarios.get(nota_id, {})
+            objetivos = self._normalizar_objetivos_nota(datos.get("objetivos"))
+            clave = None
+            for objetivo in objetivos:
+                if objetivo.startswith("LIBRO|"):
+                    clave = f"{objetivo.split('|', 1)[1]}|1|1"
+                elif objetivo.startswith("CAP|"):
+                    partes = objetivo.split("|", 2)
+                    clave = f"{partes[1]}|{partes[2]}|1" if len(partes) == 3 else None
+                elif all(self._desarmar_clave_verso(objetivo)):
+                    clave = objetivo
+                if clave:
+                    break
+            libro, capitulo, versiculo = self._desarmar_clave_verso(clave)
+            if not libro or not capitulo or not versiculo:
+                self._snack("Esta nota no corresponde a un versículo exacto.")
+                return
+            cerrar()
+            self.ir_a_verso_clave(clave)
+
+        def solicitar_eliminacion(nota_id):
+            datos = self.comentarios.get(nota_id, {})
+            objetivos = self._normalizar_objetivos_nota(datos.get("objetivos"))
+            cerrar()
+
+            def volver(evento=None):
+                self._cerrar_dialogo_biblia(confirmacion)
+                self.dialog_notas_biblia()
+
+            def eliminar(evento=None):
+                self.comentarios.pop(nota_id, None)
+                self._guardar_comentarios_biblia()
+                self._cerrar_dialogo_biblia(confirmacion)
+                self.dialog_notas_biblia()
+                self._snack("Nota eliminada.")
+
+            confirmacion = ft.AlertDialog(
+                modal=True,
+                title=self._titulo_seccion(
+                    "Eliminar nota",
+                    ft.Icons.DELETE_OUTLINE,
+                    ROJO_ACCENTO,
+                ),
+                content=ft.Text(
+                    "¿Eliminar definitivamente esta nota compartida?"
+                ),
+                actions=[
+                    ft.TextButton("Cancelar", on_click=volver),
+                    ft.ElevatedButton(
+                        "Eliminar",
+                        icon=ft.Icons.DELETE_OUTLINE,
+                        bgcolor=ROJO_ACCENTO,
+                        color=ft.Colors.WHITE,
+                        on_click=eliminar,
+                    ),
+                ],
+            )
+            self._abrir_dialogo_biblia(confirmacion)
+
+        def tarjeta_nota(nota_id, datos):
+            texto = str(datos.get("texto") or "").strip()
+            temas = self._normalizar_temas_nota(datos.get("temas"))
+            objetivos = self._normalizar_objetivos_nota(datos.get("objetivos"))
+            es_versiculo = any(
+                clave.startswith(("LIBRO|", "CAP|"))
+                or all(self._desarmar_clave_verso(clave))
+                for clave in objetivos
+            )
+            detalles = [
+                ft.Text(
+                    self._resumen_objetivos_nota(objetivos),
+                    weight=ft.FontWeight.BOLD,
+                    color=TEXTO_PRINCIPAL,
+                ),
+                ft.Text(
+                    texto,
+                    max_lines=2,
+                    overflow=ft.TextOverflow.ELLIPSIS,
+                    color=TEXTO_SECUNDARIO,
+                ),
+            ]
+            if temas:
+                detalles.append(
+                    ft.Text(
+                        "Temas: " + ", ".join(temas),
+                        size=11,
+                        color=MARRON_ACENTO,
+                        max_lines=1,
+                        overflow=ft.TextOverflow.ELLIPSIS,
+                    )
+                )
+
+            # Orden fijo: lectura, edición y borrado. El borrado siempre ocupa
+            # la tercera posición de izquierda a derecha.
+            acciones = [
+                ft.IconButton(
+                    icon=ft.Icons.MENU_BOOK_OUTLINED,
+                    tooltip="Ir al pasaje" if es_versiculo else "Sin pasaje exacto",
+                    disabled=not es_versiculo,
+                    on_click=(
+                        (lambda ev, destino=nota_id: ir_al_pasaje(destino))
+                        if es_versiculo
+                        else None
+                    ),
+                ),
+                ft.IconButton(
+                    icon=ft.Icons.EDIT_OUTLINED,
+                    tooltip="Editar nota",
+                    on_click=lambda ev, destino=nota_id: editar(destino),
+                ),
+                ft.IconButton(
+                    icon=ft.Icons.DELETE_OUTLINE,
+                    tooltip="Eliminar nota",
+                    icon_color=ROJO_ACCENTO,
+                    on_click=lambda ev, destino=nota_id: solicitar_eliminacion(destino),
+                ),
+            ]
+            return ft.Container(
+                padding=12,
+                bgcolor=ft.Colors.WHITE,
+                border=ft.Border.all(1, BORDE_SUAVE),
+                border_radius=12,
+                content=ft.Row(
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=[
+                        ft.Column(expand=True, spacing=4, controls=detalles),
+                        ft.Row(tight=True, spacing=0, controls=acciones),
+                    ],
+                ),
+            )
+
+        def encabezado_grupo(texto):
+            return ft.Container(
+                padding=ft.Padding(left=4, top=10, right=4, bottom=2),
+                content=ft.Text(
+                    texto,
+                    weight=ft.FontWeight.BOLD,
+                    color=MARRON_ACENTO,
+                ),
+            )
+
+        def actualizar_lista(evento=None):
+            lista.controls.clear()
+            modo = selector_organizacion.value or "todas"
+            if not notas:
+                lista.controls.append(
+                    ft.Container(
+                        padding=24,
+                        alignment=ft.Alignment(0, 0),
+                        content=ft.Text(
+                            "Todavía no hay notas guardadas.",
+                            color=TEXTO_SECUNDARIO,
+                            text_align=ft.TextAlign.CENTER,
+                        ),
+                    )
+                )
+            elif modo == "todas":
+                lista.controls.extend(tarjeta_nota(nota_id, datos) for nota_id, datos in notas)
+            else:
+                grupos = {}
+                for nota_id, datos in notas:
+                    if modo == "libros":
+                        nombres = sorted(
+                            {
+                                self._libro_desde_clave_comentario(objetivo)
+                                for objetivo in self._normalizar_objetivos_nota(
+                                    datos.get("objetivos")
+                                )
+                            },
+                            key=str.casefold,
+                        ) or ["Sin libro"]
+                    else:
+                        nombres = self._normalizar_temas_nota(datos.get("temas")) or ["Sin tema"]
+                    for nombre in nombres:
+                        grupos.setdefault(nombre, []).append((nota_id, datos))
+                for nombre in sorted(grupos, key=str.casefold):
+                    lista.controls.append(encabezado_grupo(nombre))
+                    lista.controls.extend(
+                        tarjeta_nota(nota_id, datos)
+                        for nota_id, datos in grupos[nombre]
+                    )
+            try:
+                lista.update()
+            except (RuntimeError, AssertionError, AttributeError):
+                pass
+
+        selector_organizacion.on_select = actualizar_lista
+        actualizar_lista()
+
+        dialog = ft.AlertDialog(
+            modal=False,
+            title=self._titulo_seccion("Notas de la Biblia", ft.Icons.NOTE_ALT_OUTLINED, MARRON_ACENTO),
+            content=ft.Container(
+                width=370 if self.responsive.is_mobile() else 650,
+                height=430 if self.responsive.is_mobile() else 520,
+                content=ft.Column(
+                    expand=True,
+                    spacing=8,
+                    controls=[selector_organizacion, ft.Divider(height=1), lista],
+                ),
+            ),
+            actions=[
+                ft.TextButton("Cerrar", on_click=cerrar),
+                ft.OutlinedButton(
+                    "Temas",
+                    icon=ft.Icons.LABEL_OUTLINE,
+                    on_click=lambda ev: (
+                        cerrar(),
+                        self.dialog_administrar_temas_notas(
+                            al_cerrar=self.dialog_notas_biblia
+                        ),
+                    ),
+                ),
+                ft.ElevatedButton(
+                    "Nueva nota",
+                    icon=ft.Icons.ADD,
+                    on_click=lambda ev: (cerrar(), self.dialog_nueva_nota_biblia()),
+                ),
+            ],
+            actions_alignment=ft.MainAxisAlignment.END,
+        )
+        self._abrir_dialogo_biblia(dialog)
+
+    def dialog_nueva_nota_biblia(self):
+        """Selecciona varios destinos independientes antes de escribir la nota."""
+        def continuar(seleccion):
+            objetivos = compactar_seleccion_biblica(seleccion)
+            if not objetivos:
+                self._snack("Seleccione al menos un contenido bíblico.")
+                return
+            self.dialog_comentario_biblia(objetivos=objetivos)
+
+        SelectorBibliaCuadricula(
+            self.page,
+            self.libros,
+            continuar,
+            titulo="Destinos de la nueva nota",
+        ).abrir()
+
     def on_enter(self):
         self.aviso_aceptado = False
         self._limpiar_seleccion_transitoria()
-
-    def _precalentar_indice_busqueda(self):
-        if self._indice_busqueda_programado:
-            return
-        self._indice_busqueda_programado = True
-        try:
-            self.page.run_task(self._construir_indice_busqueda_en_segundo_plano)
-        except (RuntimeError, AssertionError, AttributeError):
-            pass
-
-    async def _construir_indice_busqueda_en_segundo_plano(self):
-        try:
-            await asyncio.to_thread(BibliaService.indice_busqueda)
-        except Exception:
-            self._indice_busqueda_programado = False
+        self.page.on_keyboard_event = self._teclado_lectura
 
     def on_leave(self):
         self._limpiar_seleccion_transitoria()
+        if getattr(self.page, "on_keyboard_event", None) == self._teclado_lectura:
+            self.page.on_keyboard_event = None
+
+    def _teclado_lectura(self, evento):
+        """Desplaza el ListView existente con las flechas verticales."""
+        if getattr(self.router, "activo", None) != "biblia":
+            return
+        if any(getattr(evento, modificador, False) for modificador in ("ctrl", "alt", "meta")):
+            return
+        if any(getattr(control, "open", False) for control in getattr(self.page, "overlay", [])):
+            return
+        tecla = str(getattr(evento, "key", "") or "").lower().replace(" ", "")
+        delta = -96 if tecla in {"arrowup", "up"} else 96 if tecla in {"arrowdown", "down"} else 0
+        if not delta:
+            return
+        try:
+            self.page.run_task(
+                self.panel_lectura.scroll_to,
+                delta=delta,
+                duration=120,
+                curve=ft.AnimationCurve.EASE_OUT,
+            )
+        except (RuntimeError, AssertionError, AttributeError):
+            pass
 
     def _limpiar_seleccion_transitoria(self):
         """Descarta marcas pendientes antes de abandonar una lectura."""
@@ -579,24 +1268,34 @@ class BibliaView:
         self.page.on_resize = self._on_resize
         self._perfil_tamano_biblia = self._perfil_responsivo_biblia()
         self._preparar_snack_biblia()
-        self._precalentar_indice_busqueda()
 
         if not self.aviso_aceptado:
             return self._aviso_inicial()
 
         self._render_lectura()
 
+        contenido = ft.Column(
+            expand=True,
+            spacing=6,
+            controls=[self._contenido()],
+        )
+        boton_notas = ft.Container(
+            left=12,
+            bottom=12,
+            content=ft.FloatingActionButton(
+                icon=ft.Icons.NOTE_ALT_OUTLINED,
+                tooltip="Ver notas de la Biblia",
+                bgcolor=MARRON_ACENTO,
+                foreground_color=ft.Colors.WHITE,
+                mouse_cursor=ft.MouseCursor.CLICK,
+                on_click=self.dialog_notas_biblia,
+            ),
+        )
         return ft.Container(
             expand=True,
             padding=self._padding(),
             bgcolor=FONDO_BIBLIA_MODERNO,
-            content=ft.Column(
-                expand=True,
-                spacing=6,
-                controls=[
-                    self._contenido(),
-                ],
-            ),
+            content=ft.Stack(expand=True, controls=[contenido, boton_notas]),
         )
 
     def _aviso_inicial(self):
@@ -614,12 +1313,32 @@ class BibliaView:
                     horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                     controls=[
                         ft.Container(
-                            width=68,
-                            height=68,
+                            width=72,
+                            height=72,
                             border_radius=24,
-                            bgcolor=ft.Colors.with_opacity(0.10, PURPURA_ACCENTO),
+                            bgcolor=ft.Colors.with_opacity(0.10, DORADO),
                             alignment=ft.Alignment(0, 0),
-                            content=ft.Icon(ft.Icons.BOOK, size=38, color=PURPURA_ACCENTO),
+                            content=ft.Stack(
+                                width=48,
+                                height=48,
+                                alignment=ft.Alignment(0, 0),
+                                controls=[
+                                    ft.Icon(ft.Icons.BOOK, size=46, color=MARRON_ACENTO),
+                                    ft.Container(
+                                        left=16,
+                                        top=15,
+                                        width=18,
+                                        alignment=ft.Alignment(0, 0),
+                                        content=ft.Text(
+                                            "19",
+                                            size=11,
+                                            weight=ft.FontWeight.BOLD,
+                                            color=DORADO,
+                                            text_align=ft.TextAlign.CENTER,
+                                        ),
+                                    ),
+                                ],
+                            ),
                         ),
                         ft.Text(
                             "Antes de entrar a la Biblia pida permiso y entendimiento a Nuestro Señor Todopoderoso",
@@ -643,6 +1362,9 @@ class BibliaView:
 
     def aceptar_aviso(self, e=None):
         self.aviso_aceptado = True
+        self.modo_vista = "Portada"
+        self.testamento_actual = None
+        self.grupo_actual = None
         self.router.refrescar()
 
     def _padding(self):
@@ -688,107 +1410,405 @@ class BibliaView:
         )
 
 
-    def _barra_superior(self):
-        return self._tarjeta_moderna(
-            padding=18,
+    def _color_testamento(self, testamento=None):
+        return COLOR_ANTIGUO_TESTAMENTO if (testamento or self.testamento_actual) == "antiguo" else COLOR_NUEVO_TESTAMENTO
+
+    def _icono_testamento(self, testamento, on_click):
+        return ft.GestureDetector(
+            mouse_cursor=ft.MouseCursor.CLICK,
+            on_tap=on_click,
+            content=ft.Container(
+                width=46,
+                height=46,
+                padding=4,
+                border_radius=10,
+                bgcolor=ft.Colors.with_opacity(0.16, self._color_testamento(testamento)),
+                content=ft.Image(
+                    src="icono_tora.png" if testamento == "antiguo" else "icono_biblia.png",
+                    fit=ft.BoxFit.CONTAIN,
+                ),
+            ),
+        )
+
+    def _boton_ruta(self, texto, on_click, activo=False, color=None):
+        color = color or self._color_testamento()
+        return ft.GestureDetector(
+            mouse_cursor=ft.MouseCursor.CLICK,
+            on_tap=on_click,
+            content=ft.Container(
+                width=max(46, min(92, len(str(texto)) * 9 + 24)),
+                height=32,
+                padding=ft.Padding(left=11, top=0, right=11, bottom=0),
+                alignment=ft.Alignment(0, 0),
+                bgcolor=ft.Colors.with_opacity(0.28, color) if activo else ft.Colors.WHITE,
+                border=ft.Border.all(2 if activo else 1, color),
+                border_radius=6,
+                content=ft.Text(texto, size=11, weight=ft.FontWeight.BOLD, color=TEXTO_PRINCIPAL),
+            ),
+        )
+
+    def _abreviatura_libro(self, nombre=None):
+        nombre = nombre or self.libro_actual
+        for indice, libro in enumerate(self.libros):
+            if libro.get("nombre") == nombre and indice < len(ABREVIATURAS_LIBROS):
+                return ABREVIATURAS_LIBROS[indice]
+        return str(nombre or "")[:3].upper()
+
+    def _ubicar_libro_en_arquitectura(self, nombre):
+        indice_libro = next(
+            (indice for indice, libro in enumerate(self.libros) if libro.get("nombre") == nombre),
+            None,
+        )
+        if indice_libro is None:
+            return
+        for testamento, grupos in GRUPOS_BIBLIA.items():
+            for codigo, _titulo, _subtitulo, indices in grupos:
+                if indice_libro in indices:
+                    self.testamento_actual = testamento
+                    self.grupo_actual = codigo
+                    return
+
+    def _barra_ruta(self):
+        if self.modo_vista == "Portada" or not self.testamento_actual:
+            return ft.Container(visible=False, height=0)
+
+        es_antiguo = self.testamento_actual == "antiguo"
+        titulo = "ANTIGUO TESTAMENTO" if es_antiguo else "NUEVO TESTAMENTO"
+        grupos = GRUPOS_BIBLIA[self.testamento_actual]
+
+        grupo_identidad = ft.Row(
+            tight=True,
+            spacing=8,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            controls=[
+                self._icono_testamento(
+                    "antiguo" if es_antiguo else "nuevo",
+                    lambda e: self.seleccionar_testamento(
+                        "antiguo" if es_antiguo else "nuevo"
+                    ),
+                ),
+                ft.Text(
+                    titulo,
+                    size=14,
+                    weight=ft.FontWeight.BOLD,
+                    color=self._color_testamento(),
+                    max_lines=1,
+                ),
+            ],
+        )
+        grupo_secciones = ft.Row(
+            tight=True,
+            spacing=5,
+            controls=[
+                self._boton_ruta(
+                    codigo,
+                    lambda e, c=codigo: self.seleccionar_grupo(c),
+                    activo=codigo == self.grupo_actual,
+                )
+                for codigo, _titulo, _subtitulo, _indices in grupos
+            ],
+        )
+
+        niveles = [grupo_identidad, grupo_secciones]
+        if self.modo_vista in ("Capitulos", "Versiculos") and self.libro_actual:
+            niveles.append(
+                ft.Row(
+                    tight=True,
+                    controls=[
+                        self._boton_ruta(
+                            self._abreviatura_libro(),
+                            lambda e: self.volver_a_capitulos(),
+                            activo=self.modo_vista == "Capitulos",
+                        )
+                    ],
+                )
+            )
+
+        if self.modo_vista == "Versiculos":
+            niveles.append(
+                ft.Row(
+                    tight=True,
+                    spacing=3,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=[
+                        ft.IconButton(
+                            icon=ft.Icons.CHEVRON_LEFT,
+                            tooltip="Capítulo anterior",
+                            width=34,
+                            height=34,
+                            disabled=self.capitulo_actual <= 1,
+                            on_click=lambda e: self.cambiar_capitulo_con_flecha(-1),
+                        ),
+                        self._boton_ruta(
+                            f"C{self.capitulo_actual}",
+                            lambda e: None,
+                            activo=True,
+                        ),
+                        ft.IconButton(
+                            icon=ft.Icons.CHEVRON_RIGHT,
+                            tooltip="Capítulo siguiente",
+                            width=34,
+                            height=34,
+                            disabled=self.capitulo_actual >= self._cantidad_capitulos_actual(),
+                            on_click=lambda e: self.cambiar_capitulo_con_flecha(1),
+                        ),
+                    ],
+                )
+            )
+
+        ruta_adaptable = ft.Row(
+            expand=True,
+            wrap=True,
+            spacing=20,
+            run_spacing=5,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            controls=niveles,
+        )
+        icono_alternativo = self._icono_testamento(
+            "nuevo" if es_antiguo else "antiguo",
+            lambda e: self.seleccionar_testamento(
+                "nuevo" if es_antiguo else "antiguo"
+            ),
+        )
+        return ft.Container(
+            padding=ft.Padding(
+                left=58 if self.responsive.width() < 700 else 8,
+                top=6,
+                right=8,
+                bottom=6,
+            ),
+            bgcolor=ft.Colors.WHITE,
+            border=ft.Border.all(2, COLOR_BORDE_ARQUITECTURA),
+            border_radius=10,
             content=ft.Row(
-                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                spacing=10,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 controls=[
-                    ft.Row(
-                        spacing=14,
-                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                        controls=[
-                            ft.Container(
-                                width=56,
-                                height=56,
-                                border_radius=18,
-                                bgcolor=ft.Colors.with_opacity(0.10, PURPURA_ACCENTO),
-                                alignment=ft.Alignment(0, 0),
-                                content=ft.Icon(ft.Icons.MENU_BOOK, color=PURPURA_ACCENTO, size=30),
-                            ),
-                            ft.Column(
-                                tight=True,
-                                spacing=2,
-                                controls=[
-                                    ft.Text(
-                                        "Biblia",
-                                        size=26 if self.responsive.is_mobile() else 34,
-                                        weight=ft.FontWeight.BOLD,
-                                        color=TEXTO_PRINCIPAL,
-                                    ),
-                                    ft.Text(
-                                        "Lectura, búsqueda, resaltado y codificación bíblica.",
-                                        size=13 if self.responsive.is_mobile() else 15,
-                                        color=TEXTO_SECUNDARIO,
-                                    ),
-                                ],
-                            ),
-                        ],
-                    ),
-                    ft.Container(
-                        padding=ft.Padding(left=12, top=8, right=12, bottom=8),
-                        border_radius=14,
-                        bgcolor=GRIS_SUAVE,
-                        border=ft.Border.all(1, BORDE_SUAVE),
-                        on_click=lambda e: self.recargar(),
-                        content=ft.Row(
-                            tight=True,
-                            spacing=8,
-                            controls=[
-                                ft.Icon(ft.Icons.REFRESH, size=18, color=TEXTO_SECUNDARIO),
-                                ft.Text("Recargar", size=13, color=TEXTO_SECUNDARIO, weight=ft.FontWeight.BOLD),
-                            ],
-                        ),
-                    ),
+                    ruta_adaptable,
+                    icono_alternativo,
                 ],
             ),
         )
 
+
     def _contenido(self):
         lectura = self._panel_lectura()
-        puede_buscar = self._puede("biblia_buscar")
+
+        if self.modo_vista == "Portada":
+            return ft.Container(expand=True, content=lectura)
 
         if self.responsive.width() < 820:
+            self.panel_lectura.on_scroll = self._al_desplazar_lectura_movil
+            self._barra_ruta_control = self._barra_ruta()
+            self._barra_ruta_control.visible = self._barra_ruta_visible_movil
             return ft.Column(
                 expand=True,
                 spacing=8,
                 controls=[
-                    self._barra_compacta_lectura(puede_buscar),
+                    self._barra_ruta_control,
+                    self._barra_compacta_lectura(),
                     ft.Container(expand=True, content=lectura),
                 ],
             )
 
-        return ft.Row(
+        self.panel_lectura.on_scroll = None
+        return ft.Column(
             expand=True,
             spacing=8,
-            vertical_alignment=ft.CrossAxisAlignment.START,
             controls=[
-                self._riel_lateral_navegacion(puede_buscar),
-                ft.Container(expand=True, content=lectura),
-                self._riel_lateral_resaltado(),
+                self._barra_ruta(),
+                ft.Row(
+                    expand=True,
+                    spacing=8,
+                    vertical_alignment=ft.CrossAxisAlignment.START,
+                    controls=[
+                        self._riel_lateral_navegacion(),
+                        ft.Container(expand=True, content=lectura),
+                        self._riel_lateral_resaltado(),
+                    ],
+                ),
             ],
         )
 
-    def _barra_compacta_lectura(self, puede_buscar):
+    def _al_desplazar_lectura_movil(self, evento):
+        """Oculta solo la ruta al bajar y la muestra brevemente al subir."""
+        if self.responsive.width() >= 820 or self._barra_ruta_control is None:
+            return
+        try:
+            posicion = max(0.0, float(evento.pixels))
+        except (TypeError, ValueError, AttributeError):
+            return
+
+        anterior = self._posicion_lectura_movil
+        self._posicion_lectura_movil = posicion
+        if posicion <= 4:
+            self._version_ocultar_barra_ruta += 1
+            self._cambiar_visibilidad_barra_ruta(True)
+            return
+
+        diferencia = posicion - anterior
+        if diferencia > 3:
+            self._version_ocultar_barra_ruta += 1
+            self._cambiar_visibilidad_barra_ruta(False)
+        elif diferencia < -3:
+            self._cambiar_visibilidad_barra_ruta(True)
+            self._version_ocultar_barra_ruta += 1
+            version = self._version_ocultar_barra_ruta
+            try:
+                self.page.run_task(self._ocultar_barra_ruta_diferido, version)
+            except (RuntimeError, AssertionError, AttributeError):
+                pass
+
+    def _cambiar_visibilidad_barra_ruta(self, visible):
+        visible = bool(visible)
+        if self._barra_ruta_visible_movil == visible:
+            return
+        self._barra_ruta_visible_movil = visible
+        if self._barra_ruta_control is None:
+            return
+        self._barra_ruta_control.visible = visible
+        try:
+            self._barra_ruta_control.update()
+        except (RuntimeError, AssertionError, AttributeError):
+            pass
+
+    async def _ocultar_barra_ruta_diferido(self, version):
+        await asyncio.sleep(2)
+        if (
+            version != self._version_ocultar_barra_ruta
+            or self._posicion_lectura_movil <= 4
+        ):
+            return
+        self._cambiar_visibilidad_barra_ruta(False)
+
+    def _barra_compacta_lectura(self):
         botones = [
             self._boton_lateral(ft.Icons.ARROW_BACK, "Volver", lambda e: self.volver_lectura()),
+            self._menu_herramientas_biblia(),
         ]
-        if puede_buscar:
-            botones.append(self._boton_lateral(ft.Icons.SEARCH, "Buscar", self.dialog_busqueda))
-        botones.extend(
-            [
-                self._boton_lateral(ft.Icons.ZOOM_IN, "Aumentar letra", lambda e: self.cambiar_tamano_fuente_lectura(1)),
-                self._boton_lateral(ft.Icons.ZOOM_OUT, "Achicar letra", lambda e: self.cambiar_tamano_fuente_lectura(-1)),
-                self._boton_lateral(ft.Icons.PIN, "Codificar secciones en numeros", lambda e: self.dialog_exportar_biblia_codificada(), color=PURPURA_ACCENTO),
-            ]
-        )
         return ft.Container(
             padding=ft.Padding(left=6, top=4, right=6, bottom=4),
             bgcolor=ft.Colors.with_opacity(0.82, ft.Colors.WHITE),
             border=ft.Border.all(1, BORDE_SUAVE),
             border_radius=12,
             content=ft.Row(wrap=True, spacing=2, run_spacing=2, controls=botones),
+        )
+
+    def dialog_tamano_fuente_lectura(self, e=None):
+        valor_actual = ft.Text(
+            str(self.tamano_fuente_lectura),
+            size=20,
+            weight=ft.FontWeight.BOLD,
+            color=MARRON_ACENTO,
+            text_align=ft.TextAlign.CENTER,
+        )
+        muestra = ft.Text(
+            "Texto de lectura",
+            size=self.tamano_fuente_lectura,
+            font_family=FUENTE_LECTURA_BIBLIA,
+            text_align=ft.TextAlign.CENTER,
+        )
+
+        def cambiar(evento):
+            valor = self._normalizar_tamano_fuente(evento.control.value)
+            self.establecer_tamano_fuente_lectura(valor, guardar=False)
+            valor_actual.value = str(valor)
+            muestra.size = valor
+            try:
+                self.page.update(valor_actual, muestra)
+            except (RuntimeError, AssertionError, AttributeError):
+                pass
+
+        def guardar(evento=None):
+            self._guardar_ultima_lectura()
+
+        def cerrar(evento=None):
+            guardar()
+            self._cerrar_dialogo_biblia(dialog)
+
+        barra = ft.Slider(
+            min=7,
+            max=44,
+            divisions=37,
+            value=self.tamano_fuente_lectura,
+            label="{value}",
+            active_color=MARRON_ACENTO,
+            thumb_color=DORADO,
+            mouse_cursor=ft.MouseCursor.CLICK,
+            on_change=cambiar,
+            on_change_end=guardar,
+        )
+        dialog = ft.AlertDialog(
+            modal=False,
+            title=self._titulo_seccion(
+                "Tamaño de letra",
+                ft.Icons.TEXT_FIELDS,
+                MARRON_ACENTO,
+            ),
+            content=ft.Container(
+                width=340 if self.responsive.is_mobile() else 470,
+                content=ft.Column(
+                    tight=True,
+                    spacing=14,
+                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=[
+                        muestra,
+                        ft.Row(
+                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                            controls=[
+                                ft.Text("7", color=TEXTO_SECUNDARIO),
+                                ft.Container(expand=True, content=barra),
+                                ft.Text("44", color=TEXTO_SECUNDARIO),
+                            ],
+                        ),
+                        valor_actual,
+                    ],
+                ),
+            ),
+            actions=[ft.TextButton("Cerrar", on_click=cerrar)],
+        )
+        self._abrir_dialogo_biblia(dialog)
+
+    def _menu_herramientas_biblia(self):
+        opciones = [
+            ft.PopupMenuItem(
+                f"Tamaño de letra ({self.tamano_fuente_lectura})",
+                icon=ft.Icons.TEXT_FIELDS,
+                mouse_cursor=ft.MouseCursor.CLICK,
+                on_click=self.dialog_tamano_fuente_lectura,
+            ),
+            ft.PopupMenuItem(
+                "Codificar secciones en números",
+                icon=ft.Icons.PIN,
+                mouse_cursor=ft.MouseCursor.CLICK,
+                on_click=lambda e: self.dialog_exportar_biblia_codificada(),
+            ),
+        ]
+        if self._puede("biblia_cordero"):
+            opciones.append(
+                ft.PopupMenuItem(
+                    "Palabras del Cordero",
+                    icon=ft.Icons.RECORD_VOICE_OVER,
+                    mouse_cursor=ft.MouseCursor.CLICK,
+                    on_click=lambda e: self.dialog_palabras_cordero(),
+                )
+            )
+        if self._puede("biblia_marcas"):
+            opciones.append(
+                ft.PopupMenuItem(
+                    "Ver resaltados",
+                    icon=ft.Icons.FILTER_ALT,
+                    mouse_cursor=ft.MouseCursor.CLICK,
+                    on_click=lambda e: self.dialog_versiculos_por_color(),
+                )
+            )
+        return ft.PopupMenuButton(
+            icon=ft.Icons.HANDYMAN_OUTLINED,
+            tooltip="Herramientas de la Biblia",
+            icon_color=MARRON_ACENTO,
+            width=42,
+            height=42,
+            items=opciones,
         )
 
     def _boton_lateral(self, icono, ayuda, on_click, color=TEXTO_SECUNDARIO, activo=False):
@@ -802,29 +1822,15 @@ class BibliaView:
             on_click=on_click,
         )
 
-    def _riel_lateral_navegacion(self, puede_buscar):
+    def _riel_lateral_navegacion(self):
         botones = [
             self._boton_lateral(
                 ft.Icons.ARROW_BACK,
                 "Volver",
                 lambda e: self.volver_lectura(),
-                activo=self.modo_vista in ("Capitulos", "Libro", "Versiculos"),
+                activo=self.modo_vista != "Portada",
             ),
         ]
-
-        if puede_buscar:
-            botones.append(
-                self._boton_lateral(ft.Icons.SEARCH, "Buscar", self.dialog_busqueda)
-            )
-
-        if self.libro_actual and self.modo_vista == "Capitulos":
-            botones.append(
-                self._boton_lateral(
-                    ft.Icons.ARTICLE,
-                    "Leer libro completo",
-                    lambda e: self.ir_a_libro_completo(self.libro_actual),
-                )
-            )
 
         return ft.Container(
             width=48,
@@ -841,32 +1847,7 @@ class BibliaView:
         )
 
     def _riel_lateral_resaltado(self):
-        puede_color = self._puede("biblia_color") and not self._solo_lectura()
-        puede_marcas = self._puede("biblia_marcas")
-        puede_cordero = self._puede("biblia_cordero")
-        puede_diccionario = self._puede("biblia_diccionario_hebreo")
-
-        botones = [
-            self._boton_lateral(ft.Icons.ZOOM_IN, "Aumentar letra", lambda e: self.cambiar_tamano_fuente_lectura(1)),
-            self._boton_lateral(ft.Icons.ZOOM_OUT, "Achicar letra", lambda e: self.cambiar_tamano_fuente_lectura(-1)),
-        ]
-
         self._boton_seleccion_multiple_control = None
-        botones.append(
-            self._boton_lateral(
-                ft.Icons.PIN,
-                "Codificar secciones en numeros",
-                lambda e: self.dialog_exportar_biblia_codificada(),
-                color=PURPURA_ACCENTO,
-            )
-        )
-        if puede_diccionario:
-            botones.append(self._boton_lateral(ft.Icons.MENU_BOOK, "Diccionario hebreo", lambda e: self.dialog_diccionario_hebreo(), color=PURPURA_ACCENTO))
-        if puede_cordero:
-            botones.append(self._boton_lateral(ft.Icons.RECORD_VOICE_OVER, "Palabras del Cordero", lambda e: self.dialog_palabras_cordero(), color=COLOR_PALABRAS_CORDERO))
-        if puede_marcas:
-            botones.append(self._boton_lateral(ft.Icons.FILTER_ALT, "Ver resaltados", lambda e: self.dialog_versiculos_por_color(), color=VERDE_ACCENTO))
-
         return ft.Container(
             width=48,
             padding=ft.Padding(left=3, top=4, right=3, bottom=4),
@@ -877,7 +1858,7 @@ class BibliaView:
                 tight=True,
                 spacing=4,
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                controls=botones,
+                controls=[self._menu_herramientas_biblia()],
             ),
         )
 
@@ -940,460 +1921,6 @@ class BibliaView:
                 controls=controles_lectura,
             ),
         )
-
-    def _barra_navegacion_rapida(self, controles):
-        return ft.Container(
-            height=58,
-            margin=ft.Margin(left=0, top=10, right=0, bottom=2),
-            padding=ft.Padding(left=4, top=4, right=4, bottom=8),
-            bgcolor=GRIS_SUAVE,
-            border=ft.Border.all(1, BORDE_SUAVE),
-            border_radius=8,
-            content=ft.ListView(
-                expand=True,
-                horizontal=True,
-                spacing=6,
-                # El espacio inferior es exclusivo para el scrollbar y evita
-                # que se superponga con los chips de navegacion.
-                padding=ft.Padding(left=2, top=0, right=2, bottom=8),
-                build_controls_on_demand=True,
-                cache_extent=120,
-                scroll=ft.Scrollbar(
-                    thickness=5,
-                    radius=3,
-                    interactive=True,
-                    orientation=ft.ScrollbarOrientation.BOTTOM,
-                ),
-                controls=controles,
-            ),
-        )
-
-    def _chip_navegacion_rapida(
-        self,
-        texto,
-        seleccionado,
-        on_tap,
-        ancho=None,
-        clave_desplazamiento=None,
-    ):
-        return ft.GestureDetector(
-            key=clave_desplazamiento,
-            mouse_cursor=ft.MouseCursor.CLICK,
-            on_tap=on_tap,
-            content=ft.Container(
-                width=ancho,
-                height=34,
-                alignment=ft.Alignment(0, 0),
-                padding=ft.Padding(left=12, top=0, right=12, bottom=0),
-                bgcolor=MARRON_PERLA if seleccionado else ft.Colors.WHITE,
-                border=ft.Border.all(
-                    2 if seleccionado else 1,
-                    MARRON_ACENTO if seleccionado else BORDE_SUAVE,
-                ),
-                border_radius=8,
-                content=ft.Text(
-                    texto,
-                    size=12,
-                    weight=ft.FontWeight.BOLD if seleccionado else ft.FontWeight.W_500,
-                    color=TEXTO_PRINCIPAL,
-                    max_lines=1,
-                    overflow=ft.TextOverflow.ELLIPSIS,
-                ),
-            ),
-        )
-
-    def _barra_rapida_libros(self):
-        barra = self._barra_navegacion_rapida(
-            [
-                self._chip_navegacion_rapida(
-                    libro["nombre"],
-                    libro["nombre"] == self.libro_actual,
-                    lambda e, nombre=libro["nombre"]: self._ir_a_libro_desde_barra(nombre),
-                    ancho=min(148, max(82, len(libro["nombre"]) * 8 + 28)),
-                    clave_desplazamiento=self._clave_desplazamiento_libro(libro["nombre"]),
-                )
-                for libro in self.libros
-            ]
-        )
-        self._lista_barra_libros = barra.content
-        return barra
-
-    def _clave_desplazamiento_libro(self, nombre):
-        return f"barra-libro-{self._normalizar_texto_busqueda(nombre).replace(' ', '-')}"
-
-    def _ir_a_libro_desde_barra(self, nombre):
-        if nombre == self.libro_actual and self.modo_vista == "Libro":
-            return
-        self._libro_barra_pendiente = nombre
-        self.ir_a_libro_completo(nombre)
-
-    def _programar_desplazamiento_barra_libros(self):
-        nombre = self._libro_barra_pendiente
-        if not nombre:
-            return
-        self._libro_barra_pendiente = None
-        try:
-            self.page.run_task(self._desplazar_barra_libros_a_seleccion, nombre)
-        except (RuntimeError, AssertionError, AttributeError):
-            pass
-
-    async def _desplazar_barra_libros_a_seleccion(self, nombre):
-        # La barra se crea durante el refresco; cedemos un ciclo para que Flet la monte.
-        await asyncio.sleep(0.03)
-        lista = self._lista_barra_libros
-        if lista is None:
-            return
-        try:
-            await lista.scroll_to(
-                scroll_key=self._clave_desplazamiento_libro(nombre),
-                duration=180,
-            )
-        except (RuntimeError, AssertionError, AttributeError):
-            return
-
-    def _barra_rapida_capitulos(self):
-        libro = self._libro_actual()
-        if not libro:
-            return ft.Container(visible=False, height=0)
-
-        return self._barra_navegacion_rapida(
-            [
-                self._chip_navegacion_rapida(
-                    str(numero),
-                    numero == self.capitulo_actual,
-                    lambda e, capitulo=numero: self._ir_a_capitulo_desde_barra(capitulo),
-                    ancho=42 if numero < 10 else 50,
-                )
-                for numero in range(1, len(libro.get("capitulos", [])) + 1)
-            ]
-        )
-
-    def _ir_a_capitulo_desde_barra(self, capitulo):
-        if capitulo == self.capitulo_actual:
-            return
-        self.cambiar_capitulo_valor(capitulo)
-
-
-
-    def dialog_busqueda(self, e=None):
-        """Abre un cuadro compacto; los resultados se crean en otro dialogo.
-
-        Evitar mutar controles dentro de un AlertDialog abierto previene que Flet
-        conserve una superficie vacia de ListView antes de una busqueda.
-        """
-        if not self._puede("biblia_buscar"):
-            self._snack("La busqueda requiere el Nivel 2.")
-            return
-        ancho = 350 if self.responsive.is_mobile() else 560
-        campo = ft.TextField(
-            label="Buscar en toda la Biblia",
-            prefix_icon=ft.Icons.SEARCH,
-            autofocus=True,
-            expand=True,
-            always_call_on_tap=True,
-            on_click=lambda ev: campo.focus(),
-            on_tap_outside=lambda ev: ocultar_teclado(self.page, ev.control),
-        )
-        modo = ft.Dropdown(
-            label="Vista de resultados",
-            value="Por libros",
-            width=180,
-            options=[
-                ft.dropdown.Option("Por libros"),
-                ft.dropdown.Option("Todos juntos"),
-            ],
-        )
-
-        def crear_flotante_busqueda(titulo, contenido, ancho_modal, al_cerrar):
-            """Flotante con fondo clickeable y cuadro central independiente."""
-            ancho_pagina = getattr(self.page, "width", None) or 760
-            alto_pagina = getattr(self.page, "height", None) or 720
-            fondo = ft.GestureDetector(
-                on_tap=lambda ev: al_cerrar(),
-                content=ft.Container(
-                    width=ancho_pagina,
-                    height=alto_pagina,
-                    bgcolor=ft.Colors.with_opacity(0.62, ft.Colors.BLACK),
-                ),
-            )
-            cuadro = ft.Container(
-                width=min(ancho_modal, max(300, ancho_pagina - 32)),
-                padding=ft.Padding(24, 22, 24, 20),
-                border_radius=24,
-                bgcolor=PERLA_PANEL,
-                shadow=sombra_suave(),
-                content=ft.Column(
-                    tight=True,
-                    spacing=14,
-                    controls=[
-                        ft.Text(
-                            titulo,
-                            size=24,
-                            weight=ft.FontWeight.W_500,
-                            color=TEXTO_PRINCIPAL,
-                        ),
-                        contenido,
-                    ],
-                ),
-            )
-            return ft.Stack(
-                data="biblia_flotante",
-                width=ancho_pagina,
-                height=alto_pagina,
-                alignment=ft.Alignment(0, 0),
-                controls=[fondo, cuadro],
-            )
-
-        def cerrar_dialogo(dialogo):
-            self._cerrar_flotante_biblia(dialogo)
-
-        def abrir_resultados(resultados, vista):
-            alto_pagina = getattr(self.page, "height", None)
-            if alto_pagina is None and hasattr(self.page, "window"):
-                alto_pagina = getattr(self.page.window, "height", None)
-            if self.responsive.is_mobile():
-                alto_lista = max(220, min(330, int((alto_pagina or 720) - 330)))
-            else:
-                alto_lista = max(260, min(510, int((alto_pagina or 760) - 265)))
-            lista = ft.ListView(
-                height=alto_lista,
-                spacing=7,
-                padding=ft.Padding(left=0, top=0, right=8, bottom=0),
-            )
-            estado_resultados = {
-                "limite": 30,
-                "libros_abiertos": {},
-            }
-            conteo_libros = {}
-            for resultado in resultados:
-                libro = resultado.get("libro", "")
-                if libro:
-                    conteo_libros[libro] = conteo_libros.get(libro, 0) + 1
-            libros_encontrados = ", ".join(
-                f"{libro} ({cantidad})"
-                for libro, cantidad in conteo_libros.items()
-            )
-
-            dialogo_resultados_ref = {"control": None}
-
-            def cerrar_resultados(ev=None):
-                cerrar_dialogo(dialogo_resultados_ref["control"])
-
-            def abrir_resultado(resultado):
-                cerrar_resultados()
-                self.ir_a_resultado(resultado)
-
-            resumen_resultados = ft.Text(
-                size=12,
-                color=TEXTO_SECUNDARIO,
-            )
-
-            def renderizar_resultados():
-                """Muestra resultados por tramos para no sobrecargar la ventana."""
-                limite = min(estado_resultados["limite"], len(resultados))
-                visibles = resultados[:limite]
-                lista.controls.clear()
-
-                if vista == "Por libros":
-                    for titulo, grupo in self._grupos_resultados_busqueda(visibles):
-                        clave_grupo = titulo.rsplit(" (", 1)[0]
-                        abierto = estado_resultados["libros_abiertos"].setdefault(clave_grupo, True)
-                        cuerpo = ft.Container(
-                            visible=abierto,
-                            padding=ft.Padding(left=4, top=2, right=0, bottom=6),
-                            content=ft.Column(
-                                spacing=7,
-                                controls=[
-                                    self._control_resultado_busqueda(
-                                        resultado,
-                                        al_abrir=lambda r=resultado: abrir_resultado(r),
-                                    )
-                                    for resultado in grupo
-                                ],
-                            ),
-                        )
-                        icono = ft.Icon(
-                            ft.Icons.KEYBOARD_ARROW_DOWN if abierto else ft.Icons.KEYBOARD_ARROW_RIGHT,
-                            color=PURPURA_ACCENTO,
-                            size=20,
-                        )
-
-                        def alternar_grupo(ev, clave=clave_grupo, contenido=cuerpo, indicador=icono):
-                            nuevo_estado = not estado_resultados["libros_abiertos"].get(clave, True)
-                            estado_resultados["libros_abiertos"][clave] = nuevo_estado
-                            contenido.visible = nuevo_estado
-                            indicador.name = (
-                                ft.Icons.KEYBOARD_ARROW_DOWN
-                                if nuevo_estado
-                                else ft.Icons.KEYBOARD_ARROW_RIGHT
-                            )
-                            lista.update()
-
-                        lista.controls.extend([
-                            ft.GestureDetector(
-                                on_tap=alternar_grupo,
-                                content=ft.Container(
-                                    padding=ft.Padding(left=8, top=8, right=8, bottom=8),
-                                    border_radius=8,
-                                    bgcolor="#F7F0FA",
-                                    content=ft.Row(
-                                        spacing=6,
-                                        controls=[
-                                            icono,
-                                            ft.Text(
-                                                titulo,
-                                                size=12,
-                                                weight=ft.FontWeight.BOLD,
-                                                color=PURPURA_ACCENTO,
-                                            ),
-                                        ],
-                                    ),
-                                ),
-                            ),
-                            cuerpo,
-                        ])
-                else:
-                    lista.controls.extend(
-                        self._control_resultado_busqueda(
-                            resultado,
-                            al_abrir=lambda r=resultado: abrir_resultado(r),
-                        )
-                        for resultado in visibles
-                    )
-
-                resumen_resultados.value = (
-                    f"Mostrando {limite} de {len(resultados)} resultados."
-                )
-                if limite < len(resultados):
-                    lista.controls.append(
-                        ft.Container(
-                            alignment=ft.Alignment(0, 0),
-                            padding=ft.Padding(top=6, bottom=4),
-                            content=ft.OutlinedButton(
-                                "Ver 30 mas",
-                                icon=ft.Icons.ADD,
-                                on_click=lambda ev: cargar_mas(),
-                            ),
-                        )
-                    )
-                if lista.page:
-                    lista.update()
-
-            def cargar_mas():
-                estado_resultados["limite"] += 30
-                renderizar_resultados()
-
-            contenido = ft.Column(
-                width=ancho,
-                tight=True,
-                spacing=10,
-                controls=[
-                    resumen_resultados,
-                    ft.Text(
-                        f"Libros: {libros_encontrados}",
-                        size=11,
-                        color=PURPURA_ACCENTO,
-                        max_lines=2,
-                        overflow=ft.TextOverflow.ELLIPSIS,
-                    ),
-                    ft.Row(
-                        alignment=ft.MainAxisAlignment.END,
-                        spacing=8,
-                        controls=[
-                            ft.ElevatedButton(
-                                "Guardar",
-                                icon=ft.Icons.SAVE_ALT,
-                                on_click=self.guardar_busqueda,
-                            ),
-                            ft.TextButton("Cerrar", on_click=cerrar_resultados),
-                        ],
-                    ),
-                    ft.Container(
-                        height=alto_lista + 16,
-                        padding=8,
-                        border=ft.Border.all(1, BORDE_SUAVE),
-                        border_radius=12,
-                        bgcolor="#FFFFFF",
-                        content=lista,
-                    ),
-                ],
-            )
-            dialogo_resultados = crear_flotante_busqueda(
-                "Resultados de la busqueda", contenido, ancho + 48, cerrar_resultados
-            )
-            dialogo_resultados_ref["control"] = dialogo_resultados
-            self.page.overlay.append(dialogo_resultados)
-            self.page.update()
-            # La lista debe pertenecer primero al flotante y a la pagina. En
-            # Flet Web, actualizarla antes de este punto provoca el error
-            # "Control must be added to the page first".
-            renderizar_resultados()
-
-        def ejecutar_busqueda(ev=None):
-            termino = (campo.value or "").strip()
-            if not termino:
-                self._snack("Escriba una palabra para buscar.")
-                return
-
-            try:
-                resultados = buscar_texto(
-                    self.libros or [],
-                    termino,
-                    indice=BibliaService.indice_busqueda(),
-                )
-            except Exception:
-                self._snack("No se pudo realizar la busqueda. Intente nuevamente.")
-                return
-
-            ocultar_teclado(self.page, campo)
-            self.ultima_busqueda_texto = termino
-            self.ultimos_resultados_busqueda = resultados
-            cerrar_busqueda()
-            if not self.ultimos_resultados_busqueda:
-                self._snack("No se encontraron resultados para esta busqueda.")
-                return
-            abrir_resultados(
-                self.ultimos_resultados_busqueda,
-                modo.value or "Por libros",
-            )
-
-        campo.on_submit = ejecutar_busqueda
-        contenido_busqueda = ft.Column(
-            width=ancho,
-            tight=True,
-            spacing=10,
-            controls=[
-                campo,
-                ft.Row(
-                    wrap=True,
-                    spacing=8,
-                    run_spacing=8,
-                    controls=[
-                        modo,
-                        ft.ElevatedButton(
-                            "Buscar",
-                            icon=ft.Icons.SEARCH,
-                            on_click=ejecutar_busqueda,
-                        ),
-                        ft.TextButton(
-                            "Cancelar",
-                            on_click=lambda ev: cerrar_busqueda(),
-                        ),
-                    ],
-                ),
-            ],
-        )
-        dialogo_busqueda_ref = {"control": None}
-
-        def cerrar_busqueda(ev=None):
-            self._cerrar_flotante_biblia(dialogo_busqueda_ref["control"])
-
-        dialogo_busqueda = crear_flotante_busqueda(
-            "Buscar", contenido_busqueda, ancho + 48, cerrar_busqueda
-        )
-        dialogo_busqueda_ref["control"] = dialogo_busqueda
-        self.page.overlay.append(dialogo_busqueda)
-        self.page.update()
 
     def dialog_palabras_cordero(self, e=None):
         if not self._puede("biblia_cordero"):
@@ -1519,10 +2046,13 @@ class BibliaView:
                                         ),
                                         on_change=lambda ev, v=vid: alternar(v),
                                     ),
-                                    ft.Container(
+                                    ft.GestureDetector(
                                         expand=True,
-                                        on_click=lambda ev, v=vid: alternar(v),
-                                        content=ft.Column(
+                                        mouse_cursor=ft.MouseCursor.CLICK,
+                                        on_tap=lambda ev, v=vid: alternar(v),
+                                        content=ft.Container(
+                                            expand=True,
+                                            content=ft.Column(
                                             tight=True,
                                             spacing=4,
                                             controls=[
@@ -1539,6 +2069,7 @@ class BibliaView:
                                                     expand=False,
                                                 ),
                                             ],
+                                            ),
                                         ),
                                     ),
                                     ft.IconButton(
@@ -1670,14 +2201,31 @@ class BibliaView:
             self.objetivo_color = next(iter(objetivos), None)
 
         self._cerrar_selector_color_contextual()
+        estado_selector = {"finalizado": False}
+
+        def limpiar_seleccion_pendiente():
+            if estado_selector["finalizado"]:
+                return
+            estado_selector["finalizado"] = True
+            if hay_texto:
+                self.seleccion_texto_resaltado = None
+                self._firma_seleccion_resaltado = None
+                self.verso_seleccionado = None
+                return
+            objetivos_pendientes = set(objetivos or self._objetivos_color_activos())
+            self._limpiar_objetivos_color()
+            if objetivos_pendientes:
+                self._refrescar_lectura_colores(objetivos_pendientes)
 
         def cerrar(e=None):
             self._cerrar_selector_color_contextual()
+            limpiar_seleccion_pendiente()
 
         def aplicar(nombre):
             def _aplicar(e=None):
                 self.color_actual = self._normalizar_color(nombre)
-                cerrar()
+                estado_selector["finalizado"] = True
+                self._cerrar_selector_color_contextual()
                 if hay_texto:
                     self._resaltar_seleccion_texto_actual()
                 else:
@@ -1685,7 +2233,8 @@ class BibliaView:
             return _aplicar
 
         def despintar(e=None):
-            cerrar()
+            estado_selector["finalizado"] = True
+            self._cerrar_selector_color_contextual()
             if hay_texto:
                 self._quitar_resaltado_seleccion_texto_actual()
             else:
@@ -1711,12 +2260,17 @@ class BibliaView:
         ]
 
         def copiar_texto(e=None):
-            cerrar()
-            if hay_texto and isinstance(self.seleccion_texto_resaltado, dict):
-                texto_copia = str(self.seleccion_texto_resaltado.get("texto") or "").strip()
+            seleccion = self.seleccion_texto_resaltado
+            estado_selector["finalizado"] = True
+            self._cerrar_selector_color_contextual()
+            if hay_texto and isinstance(seleccion, dict):
+                texto_copia = str(seleccion.get("texto") or "").strip()
                 if texto_copia:
                     copiar_al_portapapeles(self.page, texto_copia)
                     self._snack("Texto copiado al portapapeles.")
+            self.seleccion_texto_resaltado = None
+            self._firma_seleccion_resaltado = None
+            self.verso_seleccionado = None
 
         titulo_dialog = "Subrayar texto" if hay_texto else "Color del texto"
 
@@ -1728,7 +2282,7 @@ class BibliaView:
 
         bs = ft.BottomSheet(
             open=True,
-            on_dismiss=lambda e: None,
+            on_dismiss=lambda e: limpiar_seleccion_pendiente(),
             content=ft.Container(
                 padding=ft.Padding(left=20, top=16, right=20, bottom=24),
                 content=ft.Column(
@@ -1785,7 +2339,7 @@ class BibliaView:
         actuales = [
             item
             for item in self._resaltados_palabras_verso(verso)
-            if self._normalizar_texto_busqueda(item.get("texto")) != self._normalizar_texto_busqueda(texto)
+            if self._normalizar_texto(item.get("texto")) != self._normalizar_texto(texto)
         ]
         actuales.append({"texto": texto, "color": self.color_actual})
         self.resaltados[clave] = actuales
@@ -1806,8 +2360,8 @@ class BibliaView:
         if not verso or not texto:
             return False
 
-        texto_normalizado = self._normalizar_texto_busqueda(texto)
-        texto_versiculo = self._normalizar_texto_busqueda(
+        texto_normalizado = self._normalizar_texto(texto)
+        texto_versiculo = self._normalizar_texto(
             self._texto_desde_clave_verso(verso)
         )
         clave = self._clave_resaltado_palabras(verso)
@@ -1826,7 +2380,7 @@ class BibliaView:
             candidatos = [
                 (len(marca), indice)
                 for indice, item in enumerate(anteriores)
-                for marca in [self._normalizar_texto_busqueda(item.get("texto"))]
+                for marca in [self._normalizar_texto(item.get("texto"))]
                 if marca and (marca == texto_normalizado or marca in texto_normalizado)
             ]
             if not candidatos:
@@ -2338,19 +2892,25 @@ class BibliaView:
         self._controles_tamano_lectura.clear()
         self._rangos_seleccion_lectura.clear()
         self.panel_lectura.controls.clear()
-        # El callback solo es necesario mientras se lee un libro completo.
-        self.panel_lectura.on_scroll = (
-            self._al_desplazar_libro_completo
-            if self.modo_vista == "Libro"
-            else None
-        )
+        self.panel_lectura.on_scroll = None
+        self._barra_ruta_visible_movil = True
+        self._posicion_lectura_movil = 0.0
+        self._version_ocultar_barra_ruta += 1
 
         if not self.libros:
             return
 
-        if not self.modo_vista or self.modo_vista == "Completa":
-            self.modo_vista = "Libros"
-            self._render_libros()
+        if not self.modo_vista or self.modo_vista == "Portada":
+            self.modo_vista = "Portada"
+            self._render_portada_testamentos()
+            return
+
+        if self.modo_vista == "Concordancia":
+            self._render_concordancia()
+            return
+
+        if self.modo_vista == "Grupos":
+            self._render_grupos_testamento()
             return
 
         if self.modo_vista == "Libros":
@@ -2361,12 +2921,345 @@ class BibliaView:
             self._render_capitulos()
             return
 
-        if self.modo_vista == "Libro":
-            self._render_libro_completo_lectura()
-            return
-
         self._render_versiculos()
 
+    def _tarjeta_entrada_testamento(self, testamento):
+        antiguo = testamento == "antiguo"
+        color = self._color_testamento(testamento)
+        movil = self.responsive.is_mobile()
+        return ft.GestureDetector(
+            mouse_cursor=ft.MouseCursor.CLICK,
+            on_tap=lambda e, t=testamento: self.seleccionar_testamento(t),
+            content=ft.Container(
+                width=320 if not movil else 270,
+                height=280 if not movil else 250,
+                padding=22 if not movil else 18,
+                bgcolor=ft.Colors.with_opacity(0.18, color),
+                border=ft.Border.all(2, color),
+                border_radius=14,
+                content=ft.Column(
+                    alignment=ft.MainAxisAlignment.CENTER,
+                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                    spacing=10,
+                    controls=[
+                        ft.Text(
+                            "ANTIGUO TESTAMENTO" if antiguo else "NUEVO TESTAMENTO",
+                            weight=ft.FontWeight.BOLD,
+                            color=color if antiguo else "#9B7D00",
+                            text_align=ft.TextAlign.CENTER,
+                        ),
+                        ft.Text(
+                            "LEY · TORÁ · TANAJ" if antiguo else "EVANGELIOS · HISTORIA · EPÍSTOLAS · PROFECÍA",
+                            size=11,
+                            color=TEXTO_SECUNDARIO,
+                            text_align=ft.TextAlign.CENTER,
+                        ),
+                        ft.Image(
+                            src="icono_tora.png" if antiguo else "icono_biblia.png",
+                            width=160 if not movil else 140,
+                            height=160 if not movil else 140,
+                            fit=ft.BoxFit.CONTAIN,
+                        ),
+                    ],
+                ),
+            ),
+        )
+
+    def _render_portada_testamentos(self):
+        alturas = [
+            valor
+            for valor in (
+                getattr(self.page, "height", None),
+                getattr(getattr(self.page, "window", None), "height", None),
+            )
+            if isinstance(valor, (int, float)) and valor > 0
+        ]
+        alto_portada = None
+        if not self.responsive.is_mobile():
+            alto_portada = max(480, min(alturas) - 150) if alturas else 580
+        self.panel_lectura.controls.append(
+            ft.Container(
+                expand=True,
+                height=alto_portada,
+                alignment=ft.Alignment(0, 0),
+                content=ft.Column(
+                    alignment=ft.MainAxisAlignment.CENTER,
+                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                    spacing=22,
+                    controls=[
+                        ft.Row(
+                            alignment=ft.MainAxisAlignment.CENTER,
+                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                            wrap=True,
+                            spacing=36,
+                            run_spacing=18,
+                            controls=[
+                                self._tarjeta_entrada_testamento("antiguo"),
+                                self._tarjeta_entrada_testamento("nuevo"),
+                            ],
+                        ),
+                        ft.GestureDetector(
+                            tooltip="Abrir concordancia bíblica",
+                            mouse_cursor=ft.MouseCursor.CLICK,
+                            on_tap=self.abrir_concordancia,
+                            content=ft.Container(
+                                padding=ft.Padding(left=18, top=10, right=18, bottom=10),
+                                bgcolor=ft.Colors.WHITE,
+                                border=ft.Border.all(1, MARRON_BORDE),
+                                border_radius=24,
+                                content=ft.Row(
+                                    tight=True,
+                                    spacing=8,
+                                    controls=[
+                                        ft.Icon(ft.Icons.MANAGE_SEARCH, color=MARRON_ACENTO),
+                                        ft.Text(
+                                            "CONCORDANCIA",
+                                            weight=ft.FontWeight.BOLD,
+                                            color=MARRON_ACENTO,
+                                        ),
+                                    ],
+                                ),
+                            ),
+                        ),
+                    ],
+                ),
+            )
+        )
+
+    def abrir_concordancia(self, e=None):
+        self._limpiar_seleccion_transitoria()
+        self.modo_vista = "Concordancia"
+        self.testamento_actual = None
+        self.grupo_actual = None
+        self._refrescar_estructura()
+
+    def _normalizar_abreviatura_concordancia(self, texto):
+        texto = unicodedata.normalize("NFD", str(texto or "").lower())
+        texto = "".join(
+            caracter for caracter in texto
+            if unicodedata.category(caracter) != "Mn"
+        )
+        return re.sub(r"[^a-z0-9]", "", texto)
+
+    def _libro_desde_abreviatura_concordancia(self, abreviatura):
+        buscada = self._normalizar_abreviatura_concordancia(abreviatura)
+        for indice, abreviatura_conocida in enumerate(ABREVIATURAS_CONCORDANCIA):
+            if self._normalizar_abreviatura_concordancia(abreviatura_conocida) == buscada:
+                if indice < len(self.libros):
+                    return self.libros[indice].get("nombre")
+        return None
+
+    def _abrir_referencia_concordancia(self, abreviatura, referencia):
+        libro = self._libro_desde_abreviatura_concordancia(abreviatura)
+        coincidencia = re.search(r"(\d+)\s*[\.:]\s*(\d+)", str(referencia or ""))
+        if not libro or not coincidencia:
+            self._snack("No se pudo ubicar esta referencia en la Biblia.")
+            return
+        capitulo = int(coincidencia.group(1))
+        versiculo = int(coincidencia.group(2))
+        self.ir_a_verso_clave(verso_id(libro, capitulo, versiculo))
+
+    def _dialog_entrada_concordancia(self, entrada):
+        palabra = str(entrada.get("palabra") or "Entrada")
+        lista = ft.ListView(spacing=8, padding=2, expand=True)
+        dialog_ref = {"control": None}
+
+        def abrir_referencia(abreviatura, referencia):
+            dialogo = dialog_ref["control"]
+            if dialogo is not None:
+                self._cerrar_dialogo_biblia(dialogo)
+            self._abrir_referencia_concordancia(abreviatura, referencia)
+
+        for bloque in entrada.get("contenido", []):
+            texto = str(bloque.get("texto_original") or "").replace("**", "")
+            referencias = bloque.get("referencias", []) if isinstance(bloque, dict) else []
+            controles = [
+                ft.Text(
+                    texto,
+                    selectable=True,
+                    color=TEXTO_PRINCIPAL,
+                    font_family=FUENTE_LECTURA_BIBLIA,
+                )
+            ]
+            if referencias:
+                controles.append(
+                    ft.Row(
+                        wrap=True,
+                        spacing=4,
+                        run_spacing=4,
+                        controls=[
+                            ft.TextButton(
+                                f"{referencia.get('libro', '')} {referencia.get('referencia', '')}",
+                                icon=ft.Icons.MENU_BOOK_OUTLINED,
+                                on_click=lambda e, libro=referencia.get("libro"), ref=referencia.get("referencia"):
+                                    abrir_referencia(libro, ref),
+                            )
+                            for referencia in referencias
+                        ],
+                    )
+                )
+            lista.controls.append(
+                ft.Container(
+                    padding=10,
+                    bgcolor=ft.Colors.WHITE,
+                    border=ft.Border.all(1, BORDE_SUAVE),
+                    border_radius=10,
+                    content=ft.Column(tight=True, spacing=6, controls=controles),
+                )
+            )
+
+        def cerrar(e=None):
+            self._cerrar_dialogo_biblia(dialog)
+
+        dialog = ft.AlertDialog(
+            modal=False,
+            title=self._titulo_seccion(palabra, ft.Icons.MANAGE_SEARCH, MARRON_ACENTO),
+            content=ft.Container(
+                width=370 if self.responsive.is_mobile() else 720,
+                height=440 if self.responsive.is_mobile() else 560,
+                content=lista,
+            ),
+            actions=[ft.TextButton("Cerrar", on_click=cerrar)],
+        )
+        dialog_ref["control"] = dialog
+        self._abrir_dialogo_biblia(dialog)
+
+    def _render_concordancia(self):
+        letras = [chr(codigo) for codigo in range(ord("A"), ord("Z") + 1)]
+        resultados = ft.Column(spacing=7)
+        contador = ft.Text(size=11, color=TEXTO_SECUNDARIO)
+
+        campo_busqueda = ft.TextField(
+            label="Buscar palabra en la concordancia",
+            value=self.concordancia_consulta,
+            prefix_icon=ft.Icons.SEARCH,
+            dense=True,
+            on_tap_outside=lambda e: ocultar_teclado(self.page, e.control),
+        )
+        selector_letra = ft.Dropdown(
+            label="Letra",
+            value=self.concordancia_letra or "Todas",
+            width=110,
+            dense=True,
+            options=[ft.dropdown.Option("Todas")] + [ft.dropdown.Option(letra) for letra in letras],
+        )
+
+        def actualizar(e=None):
+            self.concordancia_consulta = str(campo_busqueda.value or "").strip()
+            self.concordancia_letra = "" if selector_letra.value == "Todas" else str(selector_letra.value or "")
+            resultados.controls.clear()
+            encontrados = ConcordanciaService.buscar(
+                self.concordancia_consulta,
+                None if self.concordancia_consulta else self.concordancia_letra,
+                limite=100,
+            )
+            contador.value = f"{len(encontrados)} resultados visibles"
+            if not encontrados:
+                resultados.controls.append(
+                    ft.Text("No se encontraron entradas.", color=TEXTO_SECUNDARIO)
+                )
+            for entrada in encontrados:
+                palabra = str(entrada.get("palabra") or "")
+                resultados.controls.append(
+                    ft.GestureDetector(
+                        mouse_cursor=ft.MouseCursor.CLICK,
+                        on_tap=lambda ev, item=entrada: self._dialog_entrada_concordancia(item),
+                        content=ft.Container(
+                            padding=ft.Padding(left=12, top=8, right=8, bottom=8),
+                            bgcolor=ft.Colors.WHITE,
+                            border=ft.Border.all(1, BORDE_SUAVE),
+                            border_radius=10,
+                            content=ft.Row(
+                                controls=[
+                                    ft.Text(palabra, expand=True, weight=ft.FontWeight.BOLD, color=TEXTO_PRINCIPAL),
+                                    ft.Icon(ft.Icons.CHEVRON_RIGHT, color=TEXTO_SECUNDARIO),
+                                ],
+                            ),
+                        ),
+                    )
+                )
+            if e is not None:
+                try:
+                    resultados.update()
+                    contador.update()
+                except (RuntimeError, AssertionError, AttributeError):
+                    pass
+
+        campo_busqueda.on_change = actualizar
+        selector_letra.on_select = actualizar
+        actualizar()
+
+        self.panel_lectura.controls.extend(
+            [
+                ft.Row(
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=[
+                        ft.Icon(ft.Icons.MANAGE_SEARCH, size=32, color=MARRON_ACENTO),
+                        ft.Column(
+                            expand=True,
+                            spacing=2,
+                            controls=[
+                                ft.Text("Concordancia bíblica", size=22, weight=ft.FontWeight.BOLD),
+                                ft.Text("Reina-Valera 1960", size=11, color=TEXTO_SECUNDARIO),
+                            ],
+                        ),
+                    ],
+                ),
+                ft.Row(
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=[ft.Container(expand=True, content=campo_busqueda), selector_letra],
+                ),
+                contador,
+                resultados,
+            ]
+        )
+
+    def _render_grupos_testamento(self):
+        grupos = GRUPOS_BIBLIA.get(self.testamento_actual, ())
+        self.panel_lectura.controls.append(
+            ft.Text("Seleccione una sección", size=18, weight=ft.FontWeight.BOLD, color=self._color_testamento())
+        )
+        self.panel_lectura.controls.append(
+            ft.Row(
+                wrap=True,
+                spacing=16,
+                run_spacing=16,
+                controls=[self._tarjeta_grupo(*grupo) for grupo in grupos],
+            )
+        )
+
+    def _tarjeta_grupo(self, codigo, titulo, subtitulo, indices):
+        color = self._color_testamento()
+        return ft.GestureDetector(
+            mouse_cursor=ft.MouseCursor.CLICK,
+            on_tap=lambda e, c=codigo: self.seleccionar_grupo(c),
+            content=ft.Container(
+                width=205 if not self.responsive.is_mobile() else 150,
+                height=150,
+                padding=14,
+                alignment=ft.Alignment(0, 0),
+                bgcolor=ft.Colors.with_opacity(0.22, color),
+                border=ft.Border.all(2, color),
+                border_radius=10,
+                content=ft.Column(
+                    alignment=ft.MainAxisAlignment.CENTER,
+                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                    spacing=7,
+                    controls=[
+                        ft.Text(codigo, size=18, weight=ft.FontWeight.BOLD, color=TEXTO_PRINCIPAL),
+                        ft.Text(titulo, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER, color=TEXTO_PRINCIPAL),
+                        ft.Text(subtitulo, size=11, text_align=ft.TextAlign.CENTER, color=TEXTO_SECUNDARIO),
+                        ft.Text(f"{len(indices)} libros", size=10, color=TEXTO_SECUNDARIO),
+                    ],
+                ),
+            ),
+        )
+
+    def _libros_grupo_actual(self):
+        for codigo, _titulo, _subtitulo, indices in GRUPOS_BIBLIA.get(self.testamento_actual, ()):
+            if codigo == self.grupo_actual:
+                return [self.libros[i] for i in indices if i < len(self.libros)]
+        return []
 
     def _render_libros(self):
         self.panel_lectura.controls.append(
@@ -2383,7 +3276,7 @@ class BibliaView:
                 run_spacing=8,
                 controls=[
                     self._tarjeta_libro(libro)
-                    for libro in self.libros
+                    for libro in self._libros_grupo_actual()
                 ],
             )
         )
@@ -2416,61 +3309,28 @@ class BibliaView:
         def abrir_paleta_libro(e, libro_nombre=nombre):
             self.seleccionar_libro_para_color(libro_nombre)
 
-        # Color del círculo indicador: color actual del libro o gris neutro
-        color_circulo = self._hex_color(color, "#BDBDBD")
-
-        texto_libro = ft.GestureDetector(
-            expand=True,
+        return ft.GestureDetector(
+            mouse_cursor=ft.MouseCursor.CLICK,
             on_tap=tocar_libro,
             on_double_tap=doble_click_libro,
+            on_long_press=abrir_paleta_libro,
             content=ft.Container(
-                expand=True,
+                width=104 if movil else 124,
+                height=78,
+                bgcolor=fondo,
+                border=borde,
+                border_radius=12,
+                padding=6,
                 alignment=ft.Alignment(0, 0),
                 content=ft.Text(
-                    f"{nombre}\n({len(libro['capitulos'])})",
+                    f"{nombre}\n{len(libro['capitulos'])} capítulos",
                     color=texto_color,
                     weight=ft.FontWeight.BOLD,
-                    size=13 if movil else 14,
+                    size=11 if movil else 12,
                     text_align=ft.TextAlign.CENTER,
-                    max_lines=2,
+                    max_lines=3,
                     overflow=ft.TextOverflow.ELLIPSIS,
                 ),
-            ),
-        )
-
-        circulo_color = ft.GestureDetector(
-            on_tap=abrir_paleta_libro,
-            content=ft.Container(
-                width=16,
-                height=16,
-                bgcolor=color_circulo,
-                border_radius=8,
-                border=ft.Border.all(1.5, "#FFFFFF"),
-                tooltip="Cambiar color del libro",
-            ),
-        )
-
-        return ft.Container(
-            width=132 if movil else 152,
-            height=68,
-            bgcolor=fondo,
-            border=borde,
-            border_radius=8,
-            padding=ft.Padding(left=6, top=4, right=6, bottom=4),
-            content=ft.Stack(
-                width=132 if movil else 152,
-                height=68,
-                controls=[
-                    ft.Container(
-                        left=0, top=0, right=0, bottom=0,
-                        content=texto_libro,
-                    ),
-                    ft.Container(
-                        right=4,
-                        top=4,
-                        content=circulo_color,
-                    ),
-                ],
             ),
         )
 
@@ -2483,17 +3343,10 @@ class BibliaView:
         self.panel_lectura.controls.append(self._encabezado_libro_capitulos(libro))
 
         self.panel_lectura.controls.append(
-            ft.ElevatedButton(
-                "Leer libro completo",
-                icon=ft.Icons.ARTICLE,
-                on_click=lambda e: self.ir_a_libro_completo(libro["nombre"]),
-            )
-        )
-
-        self.panel_lectura.controls.append(
-            ft.Column(
-                tight=True,
-                spacing=8,
+            ft.Row(
+                wrap=True,
+                spacing=10,
+                run_spacing=10,
                 controls=[
                     self._tarjeta_capitulo_lista(
                         libro["nombre"],
@@ -2538,10 +3391,6 @@ class BibliaView:
                             color=self._texto_color(color),
                             font_family=FUENTE_LECTURA_BIBLIA,
                         ),
-                        self._boton_comentario_titulo(
-                            clave,
-                            "Agregar o ver comentario del libro",
-                        ),
                     ],
                 ),
             ),
@@ -2566,7 +3415,9 @@ class BibliaView:
                 self.codificar_capitulo_biblia(l, c),
             on_long_press=marcar_capitulo,
             content=ft.Container(
-                padding=ft.Padding(left=10, top=8, right=10, bottom=8),
+                width=104 if self.responsive.is_mobile() else 124,
+                height=78,
+                padding=6,
                 border_radius=12,
                 bgcolor=(
                     self._hex_color(color_resuelto)
@@ -2580,37 +3431,13 @@ class BibliaView:
                     if seleccionado
                     else self._borde_por_color(color_resuelto, default=BORDE_SUAVE, ancho=1)
                 ),
-                content=ft.Row(
-                    spacing=10,
-                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                    controls=[
-                        self._control_identificador(
-                            capitulo,
-                            color_resuelto,
-                            seleccionado=seleccionado,
-                            ancho=58 if capitulo >= 10 else 48,
-                            alto=34,
-                        ),
-                        ft.Text(
-                            f"Capítulo {capitulo}",
-                            expand=True,
-                            weight=ft.FontWeight.BOLD,
-                            color=self._texto_color(color_resuelto),
-                            font_family=FUENTE_LECTURA_BIBLIA,
-                        ),
-                        ft.IconButton(
-                            icon=ft.Icons.ARTICLE_OUTLINED,
-                            tooltip="Leer capitulo",
-                            icon_size=18,
-                            width=30,
-                            height=30,
-                            on_click=lambda e, c=capitulo: self.ir_a_capitulo(c),
-                        ),
-                        self._boton_comentario_titulo(
-                            clave,
-                            "Agregar o ver comentario del capítulo",
-                        ),
-                    ],
+                alignment=ft.Alignment(0, 0),
+                content=ft.Text(
+                    f"C {capitulo}",
+                    size=16,
+                    weight=ft.FontWeight.BOLD,
+                    color=self._texto_color(color_resuelto),
+                    text_align=ft.TextAlign.CENTER,
                 ),
             ),
         )
@@ -2619,46 +3446,7 @@ class BibliaView:
     def _texto_versiculo_visual(self, libro, texto, color_base, expand=True):
         texto = str(texto or "")
         inicio_rojo = self._inicio_palabras_cordero(libro, texto)
-        spans = []
-        tiene_palabras_diccionario = False
-
-        fragmentos = (
-            fragmentos_con_diccionario(texto)
-            if self._puede("biblia_diccionario_hebreo")
-            else [(texto, None, 0, len(texto))]
-        )
-        for fragmento, entrada, inicio, _fin in fragmentos:
-            es_palabra_cordero = inicio_rojo is not None and inicio >= inicio_rojo
-            color_fragmento = COLOR_PALABRAS_CORDERO if es_palabra_cordero else color_base
-
-            if entrada:
-                tiene_palabras_diccionario = True
-                spans.append(
-                    ft.TextSpan(
-                        fragmento,
-                        style=ft.TextStyle(
-                            color=color_fragmento,
-                            weight=ft.FontWeight.BOLD,
-                            decoration=ft.TextDecoration.UNDERLINE,
-                            decoration_color=NARANJA_ACCENTO,
-                            decoration_thickness=1.6,
-                        ),
-                        on_click=lambda e, ent=entrada: self.dialog_palabra_hebreo(ent),
-                    )
-                )
-                continue
-
-            spans.append(
-                ft.TextSpan(
-                    fragmento,
-                    style=ft.TextStyle(
-                        color=color_fragmento,
-                        weight=ft.FontWeight.W_600 if es_palabra_cordero else None,
-                    ),
-                )
-            )
-
-        if inicio_rojo is None and not tiene_palabras_diccionario:
+        if inicio_rojo is None:
             return ft.Text(
                 texto,
                 color=color_base,
@@ -2666,157 +3454,15 @@ class BibliaView:
             )
 
         return ft.Text(
-            spans=spans,
+            spans=[
+                ft.TextSpan(texto[:inicio_rojo], style=ft.TextStyle(color=color_base)),
+                ft.TextSpan(
+                    texto[inicio_rojo:],
+                    style=ft.TextStyle(color=COLOR_PALABRAS_CORDERO, weight=ft.FontWeight.W_600),
+                ),
+            ],
             expand=expand,
         )
-
-    def _texto_detalle_diccionario(self, entrada):
-        return ft.Column(
-            tight=True,
-            spacing=8,
-            controls=[
-                ft.Text(
-                    entrada.get("palabra", ""),
-                    size=22,
-                    weight=ft.FontWeight.BOLD,
-                    color=TEXTO_PRINCIPAL,
-                ),
-                ft.Text(
-                    entrada.get("hebreo", ""),
-                    size=28,
-                    weight=ft.FontWeight.BOLD,
-                    color=PURPURA_ACCENTO,
-                    text_align=ft.TextAlign.RIGHT,
-                ),
-                ft.Text(
-                    f"Transliteracion: {entrada.get('transliteracion', '')}",
-                    size=13,
-                    color=TEXTO_SECUNDARIO,
-                ),
-                ft.Container(
-                    padding=10,
-                    border_radius=12,
-                    bgcolor=ft.Colors.with_opacity(0.08, NARANJA_ACCENTO),
-                    content=ft.Text(
-                        entrada.get("significado", ""),
-                        size=14,
-                        weight=ft.FontWeight.BOLD,
-                        color=TEXTO_PRINCIPAL,
-                    ),
-                ),
-                ft.Text(
-                    entrada.get("descripcion", ""),
-                    size=13,
-                    color=TEXTO_PRINCIPAL,
-                    selectable=True,
-                ),
-            ],
-        )
-
-    def dialog_palabra_hebreo(self, entrada):
-        def cerrar(e=None):
-            dialog.open = False
-            try:
-                if dialog in self.page.overlay:
-                    self.page.overlay.remove(dialog)
-            except Exception:
-                pass
-            self.page.update()
-
-        dialog = ft.AlertDialog(
-            title=ft.Text("Diccionario hebreo"),
-            content=ft.Container(
-                width=330 if self.responsive.is_mobile() else 420,
-                content=self._texto_detalle_diccionario(entrada),
-            ),
-            actions=[
-                ft.ElevatedButton("Cerrar", on_click=cerrar),
-            ],
-        )
-
-        self.page.overlay.append(dialog)
-        dialog.open = True
-        self.page.update()
-
-    def _item_diccionario_hebreo(self, entrada):
-        return ft.Container(
-            padding=10,
-            border_radius=12,
-            bgcolor=ft.Colors.WHITE,
-            border=ft.Border.all(1, BORDE_SUAVE),
-            on_click=lambda e, ent=entrada: self.dialog_palabra_hebreo(ent),
-            content=ft.Column(
-                tight=True,
-                spacing=4,
-                controls=[
-                    ft.Row(
-                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                        controls=[
-                            ft.Text(
-                                entrada.get("palabra", ""),
-                                weight=ft.FontWeight.BOLD,
-                                color=TEXTO_PRINCIPAL,
-                            ),
-                            ft.Text(
-                                entrada.get("hebreo", ""),
-                                size=18,
-                                weight=ft.FontWeight.BOLD,
-                                color=PURPURA_ACCENTO,
-                            ),
-                        ],
-                    ),
-                    ft.Text(
-                        entrada.get("significado", ""),
-                        size=12,
-                        color=TEXTO_SECUNDARIO,
-                    ),
-                ],
-            ),
-        )
-
-    def dialog_diccionario_hebreo(self, e=None):
-        if not self._puede("biblia_diccionario_hebreo"):
-            self._snack("El diccionario hebreo requiere el Nivel 4.")
-            return
-        def cerrar(ev=None):
-            dialog.open = False
-            self.page.update()
-
-        lista = ft.ListView(
-            height=360 if self.responsive.is_mobile() else 460,
-            spacing=8,
-            controls=[
-                self._item_diccionario_hebreo(entrada)
-                for entrada in entradas_diccionario()
-            ],
-        )
-
-        dialog = ft.AlertDialog(
-            title=ft.Text("Diccionario hebreo"),
-            content=ft.Container(
-                width=340 if self.responsive.is_mobile() else 520,
-                content=ft.Column(
-                    tight=True,
-                    spacing=10,
-                    controls=[
-                        ft.Text(
-                            "Las palabras marcadas en negrita dentro de los versiculos se pueden tocar para ver su significado.",
-                            size=12,
-                            color=TEXTO_SECUNDARIO,
-                        ),
-                        lista,
-                    ],
-                ),
-            ),
-            actions=[
-                ft.ElevatedButton("Cerrar", on_click=cerrar),
-            ],
-        )
-
-        self.page.overlay.append(dialog)
-        dialog.open = True
-        self.page.update()
 
     def _inicio_palabras_cordero(self, libro, texto):
         libro_normalizado = str(libro or "").strip().lower()
@@ -3131,7 +3777,6 @@ class BibliaView:
                             alignment=ft.MainAxisAlignment.SPACE_AROUND,
                             controls=[
                                 self._boton_herramienta_verso("Guardar", ft.Icons.BOOKMARK_BORDER, guardar_verso),
-                                self._boton_herramienta_verso("Nota", ft.Icons.EDIT_NOTE, lambda e: (cerrar(), self.dialog_comentario_biblia(verso))),
                                 self._boton_herramienta_verso("Copiar", ft.Icons.COPY_OUTLINED, copiar_verso),
                                 self._boton_herramienta_verso("Compartir", ft.Icons.SHARE_OUTLINED, lambda e: (cerrar(), self._compartir_verso_directo(verso))),
                                 self._boton_herramienta_verso("Despintar", ft.Icons.FORMAT_COLOR_RESET, despintar_verso),
@@ -3172,6 +3817,7 @@ class BibliaView:
 
         self._limpiar_seleccion_transitoria()
         self.libro_actual = libro
+        self._ubicar_libro_en_arquitectura(libro)
         self.capitulo_actual = capitulo
         self.dropdown_libro.value = libro
         self.dropdown_capitulo.options = self._opciones_capitulos()
@@ -3181,7 +3827,7 @@ class BibliaView:
         self.verso_seleccionado = clave
         self.ultimo_verso_accionado = clave
         self._guardar_ultima_lectura()
-        self._refrescar_lectura_actual()
+        self._refrescar_estructura()
 
     def _render_versiculos(self):
         self._render_versiculos_lectura()
@@ -3246,7 +3892,6 @@ class BibliaView:
                             self.capitulo_actual,
                             self.tamano_fuente_lectura + (4 if movil else 6),
                         ),
-                        self._barra_rapida_capitulos(),
                     ],
                 ),
             )
@@ -3254,70 +3899,6 @@ class BibliaView:
 
         # La lectura de capitulos se mantiene siempre en una sola columna.
         self.panel_lectura.controls.extend(bloques)
-
-    def _render_libro_completo_lectura(self):
-        libro = self._libro_actual()
-        if not libro:
-            return
-
-        movil = self.responsive.is_mobile()
-        self._libro_completo_cargado = libro["nombre"]
-        self._siguiente_capitulo_libro = 1
-        color_libro = self._color_libro_resaltado(libro["nombre"])
-        titulo_libro = ft.Text(
-            libro["nombre"],
-            size=self.tamano_fuente_lectura + (6 if movil else 8),
-            weight=ft.FontWeight.BOLD,
-            color=self._texto_color(color_libro) if color_libro else ft.Colors.BLACK,
-            font_family=FUENTE_LECTURA_BIBLIA,
-        )
-        subtitulo_libro = ft.Text(
-            "Libro completo",
-            size=self.tamano_fuente_lectura + (2 if movil else 4),
-            weight=ft.FontWeight.BOLD,
-            color=ft.Colors.BLACK,
-            font_family=FUENTE_LECTURA_BIBLIA,
-        )
-        self._registrar_control_tamano_lectura(
-            titulo_libro,
-            lambda control=titulo_libro, extra=6 if movil else 8: setattr(
-                control, "size", self.tamano_fuente_lectura + extra
-            ),
-        )
-        self._registrar_control_tamano_lectura(
-            subtitulo_libro,
-            lambda control=subtitulo_libro, extra=2 if movil else 4: setattr(
-                control, "size", self.tamano_fuente_lectura + extra
-            ),
-        )
-        self.panel_lectura.controls.append(
-            ft.Container(
-                padding=ft.Padding(left=0, top=0, right=0, bottom=10),
-                border=ft.Border(bottom=ft.BorderSide(1, "#E8E8EA")),
-                content=ft.Column(
-                    tight=True,
-                    spacing=2,
-                    controls=[
-                        self._encabezado_libro_lectura(
-                            libro["nombre"],
-                            titulo_libro,
-                        ),
-                        subtitulo_libro,
-                        self._barra_rapida_libros(),
-                    ],
-                ),
-            )
-        )
-
-        # Un unico hijo de altura real evita las estimaciones de ListView
-        # entre capitulos de alturas muy distintas (y los saltos al ampliarlo).
-        self._contenido_libro_completo = ft.Column(
-            spacing=6,
-            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
-            controls=list(self.panel_lectura.controls),
-        )
-        self.panel_lectura.controls = [self._contenido_libro_completo]
-        self._agregar_tramo_libro_completo(cantidad=2)
 
     def _encabezado_libro_lectura(self, libro_nombre, titulo_control):
         clave = self._clave_libro(libro_nombre)
@@ -3354,170 +3935,8 @@ class BibliaView:
                     controls=[
                         self._icono_marcado(visible=seleccionado, size=16),
                         titulo_control,
-                        self._boton_comentario_titulo(
-                            clave,
-                            "Agregar o ver comentario del libro",
-                        ),
                     ],
                 ),
-            ),
-        )
-
-    def _bloques_libro_completo_movil(self, bloques):
-        """Mantiene una separacion visible y estable entre capitulos."""
-        return [
-            ft.Container(
-                border=ft.Border(bottom=ft.BorderSide(1.2, ft.Colors.BLACK)),
-                content=bloque,
-            )
-            for bloque in bloques
-        ]
-
-    def _agregar_tramo_libro_completo(self, cantidad=1):
-        libro = self._libro_actual()
-        if not libro or libro["nombre"] != self._libro_completo_cargado:
-            return False
-
-        capitulos = libro.get("capitulos", [])
-        inicio = self._siguiente_capitulo_libro
-        if inicio > len(capitulos):
-            return False
-
-        # Pocos capitulos por lote mantienen la respuesta de las herramientas
-        # inmediata, incluso en los libros mas extensos. La lectura siempre se
-        # muestra en una sola columna para que los bloques ya visibles no se
-        # reordenen cuando se agrega contenido al final.
-        fin = min(len(capitulos), inicio + cantidad - 1)
-        bloques = [
-            self._crear_bloque_capitulo_libro_completo(
-                libro,
-                numero_capitulo,
-                capitulos[numero_capitulo - 1],
-            )
-            for numero_capitulo in range(inicio, fin + 1)
-        ]
-        self._siguiente_capitulo_libro = fin + 1
-        self._contenido_libro_completo.controls.extend(
-            self._bloques_libro_completo_movil(bloques)
-        )
-        return True
-
-    def _al_desplazar_libro_completo(self, evento):
-        if (
-            self.modo_vista != "Libro"
-            or self._cargando_tramo_libro
-        ):
-            return
-
-        try:
-            posicion_actual = max(0, float(evento.pixels))
-            cerca_del_final = (
-                evento.max_scroll_extent - posicion_actual
-                <= max(900, float(evento.viewport_dimension) * 2)
-            )
-        except (AttributeError, TypeError, ValueError):
-            return
-
-        if not cerca_del_final:
-            return
-
-        self._cargando_tramo_libro = True
-        try:
-            if self._agregar_tramo_libro_completo():
-                # Conserva el ListView y su posicion; solo amplia su contenido.
-                self._contenido_libro_completo.update()
-        except (RuntimeError, AssertionError):
-            pass
-        finally:
-            self._cargando_tramo_libro = False
-
-    def _crear_bloque_capitulo_libro_completo(
-        self,
-        libro,
-        numero_capitulo,
-        versiculos,
-    ):
-        parrafos = self._parrafos_capitulo_libro(libro, numero_capitulo, versiculos)
-        spans, peso, rangos_seleccion = self._spans_capitulo_libro_completo(
-            parrafos,
-            libro["nombre"],
-            numero_capitulo,
-        )
-        texto_capitulo = ft.Text(
-            spans=spans,
-            size=self.tamano_fuente_lectura,
-            color=ft.Colors.BLACK,
-            font_family=FUENTE_LECTURA_BIBLIA,
-            text_align=ft.TextAlign.JUSTIFY,
-            style=self._estilo_texto_lectura(
-                libro["nombre"],
-                numero_capitulo,
-                parrafos,
-            ),
-        )
-        versos_capitulo = [
-            verso_id(libro["nombre"], numero_capitulo, int(segmento["versiculo"]))
-            for bloque in parrafos
-            for segmento in bloque.get("segmentos", [])
-            if isinstance(segmento, dict) and str(segmento.get("versiculo") or "").isdigit()
-        ]
-        self._registrar_rangos_seleccion_lectura(texto_capitulo, rangos_seleccion)
-
-        def actualizar_texto_capitulo(
-            control=texto_capitulo,
-            parrafos_capitulo=parrafos,
-            nombre_libro=libro["nombre"],
-            capitulo=numero_capitulo,
-        ):
-            spans_actualizados, _peso, rangos_actualizados = self._spans_capitulo_libro_completo(
-                parrafos_capitulo,
-                nombre_libro,
-                capitulo,
-            )
-            control.spans = spans_actualizados
-            self._registrar_rangos_seleccion_lectura(control, rangos_actualizados)
-            control.style = self._estilo_texto_lectura(
-                nombre_libro,
-                capitulo,
-                parrafos_capitulo,
-            )
-            control.update()
-
-        self._registrar_control_texto_lectura(
-            texto_capitulo,
-            versos_capitulo,
-            actualizar_texto_capitulo,
-        )
-        self._registrar_control_tamano_lectura(
-            texto_capitulo,
-            lambda control=texto_capitulo, parrafos_capitulo=parrafos,
-            nombre_libro=libro["nombre"], capitulo=numero_capitulo: (
-                setattr(control, "size", self.tamano_fuente_lectura),
-                setattr(
-                    control,
-                    "style",
-                    self._estilo_texto_lectura(
-                        nombre_libro,
-                        capitulo,
-                        parrafos_capitulo,
-                    ),
-                ),
-            ),
-        )
-        return ft.Container(
-            data={"peso": peso},
-            padding=ft.Padding(left=0, top=10, right=0, bottom=8),
-            content=ft.Column(
-                tight=True,
-                spacing=8,
-                controls=[
-                    self._titulo_capitulo_lectura(
-                        libro["nombre"],
-                        numero_capitulo,
-                        self.tamano_fuente_lectura + 2,
-                    ),
-                    texto_capitulo,
-                ],
             ),
         )
 
@@ -3573,10 +3992,6 @@ class BibliaView:
                     controls=[
                         self._icono_marcado(visible=seleccionado, size=16),
                         titulo,
-                        self._boton_comentario_titulo(
-                            clave_comentario,
-                            "Agregar o ver comentario del capitulo",
-                        ),
                     ],
                 ),
             ),
@@ -3658,8 +4073,6 @@ class BibliaView:
                         )
                     )
                     posicion += len(texto)
-                    spans.append(self._span_boton_comentario_titulo(clave_subtitulo))
-                    posicion += len(MARCADOR_COMENTARIO)
                     spans.append(ft.TextSpan("\n"))
                     posicion += 1
                     peso += max(1, len(texto) // 120)
@@ -3716,7 +4129,6 @@ class BibliaView:
                         color_texto,
                         fondo,
                         interactivo=False,
-                        usar_diccionario=False,
                         libro_nombre=libro_nombre,
                         verso_seleccionado=seleccionado,
                     )
@@ -3803,16 +4215,6 @@ class BibliaView:
                     controls=[
                         self._icono_marcado(visible=seleccionado, size=16),
                         subtitulo,
-                        *(
-                            [
-                                self._boton_comentario_titulo(
-                                    clave_subtitulo,
-                                    "Agregar o ver comentario del subtitulo",
-                                )
-                            ]
-                            if clave_subtitulo
-                            else []
-                        ),
                     ],
                 ),
             )
@@ -3900,6 +4302,15 @@ class BibliaView:
                 setattr(texto_control, "size", self.tamano_fuente_lectura),
                 setattr(
                     texto_control,
+                    "spans",
+                    self._spans_parrafo_lectura(
+                        segmentos_parrafo,
+                        nombre_libro,
+                        capitulo,
+                    ),
+                ),
+                setattr(
+                    texto_control,
                     "style",
                     self._estilo_texto_lectura(
                         nombre_libro,
@@ -3968,7 +4379,6 @@ class BibliaView:
                     color_texto,
                     fondo,
                     interactivo=False,
-                    usar_diccionario=False,
                     libro_nombre=libro_nombre,
                     verso_seleccionado=seleccionado,
                 )
@@ -3984,7 +4394,6 @@ class BibliaView:
         color_base,
         fondo,
         interactivo=True,
-        usar_diccionario=True,
         libro_nombre=None,
         verso_seleccionado=False,
     ):
@@ -3992,14 +4401,14 @@ class BibliaView:
             libro_nombre or self.libro_actual,
             texto,
         )
-        fragmentos = (
-            fragmentos_con_diccionario(texto)
-            if usar_diccionario and self._puede("biblia_diccionario_hebreo")
-            else [(texto, None, 0, len(texto))]
-        )
         spans = []
+        fragmentos = (
+            [(texto[:inicio_rojo], 0), (texto[inicio_rojo:], inicio_rojo)]
+            if inicio_rojo is not None
+            else [(texto, 0)]
+        )
 
-        for fragmento, entrada, inicio, _fin in fragmentos:
+        for fragmento, inicio in fragmentos:
             es_palabra_cordero = inicio_rojo is not None and inicio >= inicio_rojo
             color_fragmento = COLOR_PALABRAS_CORDERO if es_palabra_cordero else color_base
             for parte, color_palabra in self._partes_resaltado_palabras(fragmento, vid):
@@ -4022,20 +4431,6 @@ class BibliaView:
                     decoration_thickness=deco_thickness,
                 )
 
-                if entrada and interactivo:
-                    estilo.weight = ft.FontWeight.BOLD
-                    estilo.decoration = ft.TextDecoration.UNDERLINE
-                    estilo.decoration_color = NARANJA_ACCENTO
-                    estilo.decoration_thickness = 1.6
-                    spans.append(
-                        ft.TextSpan(
-                            parte,
-                            style=estilo,
-                            on_click=lambda e, ent=entrada: self.dialog_palabra_hebreo(ent),
-                        )
-                    )
-                    continue
-
                 spans.append(
                     ft.TextSpan(
                         parte,
@@ -4055,12 +4450,12 @@ class BibliaView:
 
     def cambiar_modo_valor(self, valor):
         self._limpiar_seleccion_transitoria()
-        self.modo_vista = "Libros" if valor == "Completa" else valor
+        self.modo_vista = valor
         self.dropdown_modo.value = valor
         self.verso_seleccionado = None
         self.ultimo_verso_accionado = None
         self._guardar_ultima_lectura()
-        self._refrescar_lectura_actual()
+        self._refrescar_estructura()
 
 
     def deseleccionar_actual(self, e=None):
@@ -4084,12 +4479,21 @@ class BibliaView:
         self._refrescar_lectura_actual()
 
     def volver_lectura(self):
-        if self.modo_vista == "Versiculos":
-            self.modo_vista = "Capitulos"
-        elif self.modo_vista == "Libro":
+        if self.modo_vista == "Concordancia":
+            self.modo_vista = "Portada"
+            self.testamento_actual = None
+            self.grupo_actual = None
+        elif self.modo_vista == "Versiculos":
             self.modo_vista = "Capitulos"
         elif self.modo_vista == "Capitulos":
             self.modo_vista = "Libros"
+        elif self.modo_vista == "Libros":
+            self.modo_vista = "Grupos"
+            self.grupo_actual = None
+        elif self.modo_vista == "Grupos":
+            self.modo_vista = "Portada"
+            self.testamento_actual = None
+            self.grupo_actual = None
         else:
             return
 
@@ -4098,7 +4502,46 @@ class BibliaView:
         self.verso_seleccionado = None
         self.ultimo_verso_accionado = None
         self._guardar_ultima_lectura()
-        self._refrescar_lectura_actual()
+        self._refrescar_estructura()
+
+    def seleccionar_testamento(self, testamento):
+        if testamento not in GRUPOS_BIBLIA:
+            return
+        self._limpiar_seleccion_transitoria()
+        self.testamento_actual = testamento
+        self.grupo_actual = None
+        self.modo_vista = "Grupos"
+        self.verso_seleccionado = None
+        self.ultimo_verso_accionado = None
+        self._refrescar_estructura()
+
+    def seleccionar_grupo(self, codigo):
+        codigos = {grupo[0] for grupo in GRUPOS_BIBLIA.get(self.testamento_actual, ())}
+        if codigo not in codigos:
+            return
+        self._limpiar_seleccion_transitoria()
+        self.grupo_actual = codigo
+        self.modo_vista = "Libros"
+        self.verso_seleccionado = None
+        self.ultimo_verso_accionado = None
+        self._refrescar_estructura()
+
+    def volver_a_capitulos(self):
+        if not self.libro_actual:
+            return
+        self.modo_vista = "Capitulos"
+        self.verso_seleccionado = None
+        self.ultimo_verso_accionado = None
+        self._refrescar_estructura()
+
+    def _cantidad_capitulos_actual(self):
+        libro = self._libro_actual()
+        return len(libro.get("capitulos", [])) if libro else 0
+
+    def cambiar_capitulo_con_flecha(self, delta):
+        destino = self.capitulo_actual + int(delta)
+        if 1 <= destino <= self._cantidad_capitulos_actual():
+            self.ir_a_capitulo(destino)
 
     def cambiar_libro(self, e):
         self.cambiar_libro_valor(e.control.value)
@@ -4106,6 +4549,7 @@ class BibliaView:
     def cambiar_libro_valor(self, valor):
         self._limpiar_seleccion_transitoria()
         self.libro_actual = valor
+        self._ubicar_libro_en_arquitectura(valor)
         self.capitulo_actual = 1
         self.dropdown_capitulo.options = self._opciones_capitulos()
         self.dropdown_capitulo.value = "1"
@@ -4113,7 +4557,7 @@ class BibliaView:
         self.verso_seleccionado = None
         self.ultimo_verso_accionado = None
         self._guardar_ultima_lectura()
-        self._refrescar_lectura_actual()
+        self._refrescar_estructura()
 
     def cambiar_capitulo(self, e):
         self.cambiar_capitulo_valor(int(e.control.value))
@@ -4125,11 +4569,12 @@ class BibliaView:
         self.verso_seleccionado = None
         self.ultimo_verso_accionado = None
         self._guardar_ultima_lectura()
-        self._refrescar_lectura_actual()
+        self._refrescar_estructura()
 
     def ir_a_libro(self, nombre):
         self._limpiar_seleccion_transitoria()
         self.libro_actual = nombre
+        self._ubicar_libro_en_arquitectura(nombre)
         self.capitulo_actual = 1
         self.dropdown_libro.value = nombre
         self.dropdown_capitulo.options = self._opciones_capitulos()
@@ -4139,23 +4584,7 @@ class BibliaView:
         self.verso_seleccionado = None
         self.ultimo_verso_accionado = None
         self._guardar_ultima_lectura()
-        self._refrescar_lectura_actual()
-
-    def ir_a_libro_completo(self, nombre=None):
-        self._limpiar_seleccion_transitoria()
-        if nombre:
-            self.libro_actual = nombre
-            self.capitulo_actual = 1
-            self.dropdown_libro.value = nombre
-            self.dropdown_capitulo.options = self._opciones_capitulos()
-            self.dropdown_capitulo.value = "1"
-
-        self.modo_vista = "Libro"
-        self.dropdown_modo.value = self.modo_vista
-        self.verso_seleccionado = None
-        self.ultimo_verso_accionado = None
-        self._guardar_ultima_lectura()
-        self._refrescar_lectura_actual()
+        self._refrescar_estructura()
 
     def ir_a_capitulo(self, capitulo):
         self._limpiar_seleccion_transitoria()
@@ -4166,7 +4595,7 @@ class BibliaView:
         self.verso_seleccionado = None
         self.ultimo_verso_accionado = None
         self._guardar_ultima_lectura()
-        self._refrescar_lectura_actual()
+        self._refrescar_estructura()
 
 
     def marcar_para_colorear(self, clave, mensaje="Seleccione un resaltado."):
@@ -4471,23 +4900,26 @@ class BibliaView:
                     )
                     icono_ref["ctrl"] = icono
 
-                    encabezado = ft.Container(
-                        padding=ft.Padding(left=10, top=6, right=10, bottom=6),
-                        bgcolor=fondo,
-                        border=ft.Border.all(1, borde),
-                        border_radius=ft.BorderRadius(6, 6, 0 if expandido else 6, 0 if expandido else 6),
-                        on_click=_toggle,
-                        content=ft.Row(
-                            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                            controls=[
-                                ft.Text(
-                                    f"{libro}  ({total})",
-                                    weight=ft.FontWeight.BOLD,
-                                    color=texto_color,
-                                    size=13,
-                                ),
-                                icono,
-                            ],
+                    encabezado = ft.GestureDetector(
+                        mouse_cursor=ft.MouseCursor.CLICK,
+                        on_tap=_toggle,
+                        content=ft.Container(
+                            padding=ft.Padding(left=10, top=6, right=10, bottom=6),
+                            bgcolor=fondo,
+                            border=ft.Border.all(1, borde),
+                            border_radius=ft.BorderRadius(6, 6, 0 if expandido else 6, 0 if expandido else 6),
+                            content=ft.Row(
+                                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                                controls=[
+                                    ft.Text(
+                                        f"{libro}  ({total})",
+                                        weight=ft.FontWeight.BOLD,
+                                        color=texto_color,
+                                        size=13,
+                                    ),
+                                    icono,
+                                ],
+                            ),
                         ),
                     )
 
@@ -4496,20 +4928,22 @@ class BibliaView:
                         spacing=1,
                         visible=expandido,
                         controls=[
-                            ft.Container(
-                                padding=ft.Padding(left=12, top=8, right=12, bottom=8),
-                                bgcolor=fondo,
-                                border=ft.Border(
-                                    left=ft.BorderSide(1, borde),
-                                    right=ft.BorderSide(1, borde),
-                                    bottom=ft.BorderSide(1, borde),
-                                ),
-                                border_radius=ft.BorderRadius(0, 0, 6 if idx == len(versiculos_libro) - 1 else 0, 6 if idx == len(versiculos_libro) - 1 else 0),
-                                on_click=lambda e, r=v: abrir_resultado(r),
-                                content=ft.Column(
-                                    tight=True,
-                                    spacing=3,
-                                    controls=[
+                            ft.GestureDetector(
+                                mouse_cursor=ft.MouseCursor.CLICK,
+                                on_tap=lambda e, r=v: abrir_resultado(r),
+                                content=ft.Container(
+                                    padding=ft.Padding(left=12, top=8, right=12, bottom=8),
+                                    bgcolor=fondo,
+                                    border=ft.Border(
+                                        left=ft.BorderSide(1, borde),
+                                        right=ft.BorderSide(1, borde),
+                                        bottom=ft.BorderSide(1, borde),
+                                    ),
+                                    border_radius=ft.BorderRadius(0, 0, 6 if idx == len(versiculos_libro) - 1 else 0, 6 if idx == len(versiculos_libro) - 1 else 0),
+                                    content=ft.Column(
+                                        tight=True,
+                                        spacing=3,
+                                        controls=[
                                         ft.Text(
                                             f"{v['libro']} {v['capitulo']}:{v['versiculo']}",
                                             weight=ft.FontWeight.W_600,
@@ -4521,7 +4955,8 @@ class BibliaView:
                                             color=texto_color,
                                             size=13,
                                         ),
-                                    ],
+                                        ],
+                                    ),
                                 ),
                             )
                             for idx, v in enumerate(versiculos_libro)
@@ -4550,21 +4985,24 @@ class BibliaView:
                         return _go
 
                     botones_pag = [
-                        ft.Container(
-                            width=32,
-                            height=32,
-                            border_radius=4,
-                            border=ft.Border.all(1.5, fondo if p == pagina else ft.Colors.GREY_400),
-                            bgcolor=fondo if p == pagina else ft.Colors.TRANSPARENT,
-                            on_click=_ir_pagina(p),
-                            content=ft.Text(
-                                str(p + 1),
-                                size=13,
-                                weight=ft.FontWeight.BOLD if p == pagina else ft.FontWeight.NORMAL,
-                                color=texto_color if p == pagina else TEXTO_PRINCIPAL,
-                                text_align=ft.TextAlign.CENTER,
+                        ft.GestureDetector(
+                            mouse_cursor=ft.MouseCursor.CLICK,
+                            on_tap=_ir_pagina(p),
+                            content=ft.Container(
+                                width=32,
+                                height=32,
+                                border_radius=4,
+                                border=ft.Border.all(1.5, fondo if p == pagina else ft.Colors.GREY_400),
+                                bgcolor=fondo if p == pagina else ft.Colors.TRANSPARENT,
+                                content=ft.Text(
+                                    str(p + 1),
+                                    size=13,
+                                    weight=ft.FontWeight.BOLD if p == pagina else ft.FontWeight.NORMAL,
+                                    color=texto_color if p == pagina else TEXTO_PRINCIPAL,
+                                    text_align=ft.TextAlign.CENTER,
+                                ),
+                                alignment=ft.alignment.center,
                             ),
-                            alignment=ft.alignment.center,
                         )
                         for p in range(total_paginas)
                     ]
@@ -4909,6 +5347,12 @@ class BibliaView:
         if self._solo_lectura():
             self._snack("El Nivel 1 permite solo lectura.")
             return
+        return self._dialog_exportar_biblia_codificada_cuadricula(
+            alcance_preseleccionado=alcance_preseleccionado,
+            libro_preseleccionado=libro_preseleccionado,
+            capitulo_preseleccionado=capitulo_preseleccionado,
+            versiculo_preseleccionado=versiculo_preseleccionado,
+        )
         opciones_alcance = self._opciones_exportacion_codificada()
 
         if not opciones_alcance:
@@ -5204,6 +5648,123 @@ class BibliaView:
         self.page.overlay.append(dialog)
         self.page.update()
 
+    def _dialog_exportar_biblia_codificada_cuadricula(
+        self,
+        alcance_preseleccionado=None,
+        libro_preseleccionado=None,
+        capitulo_preseleccionado=None,
+        versiculo_preseleccionado=None,
+    ):
+        seleccion = {"libros": [], "capitulos": [], "versiculos": []}
+        if alcance_preseleccionado == "seleccion" and self.versos_compartir:
+            seleccion["versiculos"] = sorted(self.versos_compartir)
+        elif libro_preseleccionado and alcance_preseleccionado == "libro":
+            seleccion["libros"] = [libro_preseleccionado]
+        elif libro_preseleccionado and alcance_preseleccionado == "capitulos":
+            seleccion["capitulos"] = [
+                clave_capitulo(libro_preseleccionado, capitulo_preseleccionado or 1)
+            ]
+        elif libro_preseleccionado and versiculo_preseleccionado:
+            seleccion["versiculos"] = [
+                clave_versiculo(
+                    libro_preseleccionado,
+                    capitulo_preseleccionado or 1,
+                    versiculo_preseleccionado,
+                )
+            ]
+
+        resumen = ft.Text(
+            resumen_seleccion_biblica(seleccion), size=12, color=TEXTO_SECUNDARIO
+        )
+        selector_formato = ft.Dropdown(
+            label="Formato",
+            options=[
+                ft.dropdown.Option("txt", text="TXT"),
+                ft.dropdown.Option("pdf", text="PDF"),
+            ],
+            value="txt",
+            width=160,
+        )
+        dialog = None
+
+        def cerrar(e=None):
+            self._cerrar_dialogo_biblia(dialog)
+
+        def aplicar(nueva_seleccion):
+            seleccion.clear()
+            seleccion.update(nueva_seleccion)
+            resumen.value = resumen_seleccion_biblica(seleccion)
+            try:
+                resumen.update()
+            except (RuntimeError, AssertionError, AttributeError):
+                pass
+
+        def abrir_selector(e=None):
+            SelectorBibliaCuadricula(
+                self.page,
+                self.libros,
+                aplicar,
+                titulo="Contenido para codificar",
+                seleccion_inicial=seleccion,
+            ).abrir()
+
+        def descargar(e=None):
+            claves = expandir_seleccion_biblica(self.libros, seleccion)
+            versos = self._versos_ordenados_para_compartir(claves)
+            if not versos:
+                self._snack("Seleccione al menos un contenido bíblico.")
+                return
+            try:
+                ruta = self.exportador_biblia_codificada.exportar(
+                    versos,
+                    formato=selector_formato.value,
+                    incluir_suma=False,
+                    incluir_texto=False,
+                )
+            except Exception as error:
+                self._snack(f"No se pudo preparar la exportación: {error}")
+                return
+            cerrar()
+            descargar_archivo(
+                self.page,
+                ruta,
+                f"Descargar Biblia codificada ({str(selector_formato.value).upper()})",
+            )
+
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text("Codificar Biblia en números", weight=ft.FontWeight.BOLD),
+            content=ft.Container(
+                width=470,
+                content=ft.Column(
+                    tight=True,
+                    spacing=14,
+                    controls=[
+                        ft.Text(
+                            "Marque libros, capítulos o versículos independientes. "
+                            "Todo se combinará en una sola descarga.",
+                            size=12,
+                            color=TEXTO_SECUNDARIO,
+                        ),
+                        ft.ElevatedButton(
+                            "Seleccionar contenido",
+                            icon=ft.Icons.GRID_VIEW,
+                            on_click=abrir_selector,
+                        ),
+                        resumen,
+                        selector_formato,
+                    ],
+                ),
+            ),
+            actions=[
+                ft.TextButton("Cancelar", on_click=cerrar),
+                ft.ElevatedButton(
+                    "Descargar", icon=ft.Icons.DOWNLOAD, on_click=descargar
+                ),
+            ],
+        )
+        self._abrir_dialogo_biblia(dialog)
+
     def _cerrar_flotante_biblia(self, control):
         if control is None:
             return
@@ -5341,59 +5902,6 @@ class BibliaView:
 
 
 
-    def _texto_resultados_busqueda(self):
-        termino = self.ultima_busqueda_texto or "Busqueda"
-        lineas = [
-            f"Busqueda biblica: {termino}",
-            f"Resultados: {len(self.ultimos_resultados_busqueda)}",
-            "",
-        ]
-
-        for resultado in self.ultimos_resultados_busqueda:
-            lineas.append(
-                (
-                    f"{resultado['libro']} "
-                    f"{resultado['capitulo']}:{resultado['versiculo']} "
-                    f"{resultado['texto']}"
-                )
-            )
-
-        return "\n".join(lineas)
-
-    def guardar_busqueda(self, e=None):
-        if not self.ultimos_resultados_busqueda:
-            self._snack("Primero realice una busqueda con resultados.")
-            return
-
-        termino = self.ultima_busqueda_texto or "Busqueda"
-        nombre_default = f"Busqueda {termino}"
-        texto = self._texto_resultados_busqueda()
-        ArchivoLocalService.guardar_texto(
-            self.page,
-            texto,
-            nombre_default,
-            "Guardar busqueda biblica en el dispositivo",
-        )
-
-    def ir_a_resultado(self, resultado):
-        self._limpiar_seleccion_transitoria()
-        self.libro_actual = resultado["libro"]
-        self.capitulo_actual = resultado["capitulo"]
-        self.dropdown_libro.value = self.libro_actual
-        self.dropdown_capitulo.options = self._opciones_capitulos()
-        self.dropdown_capitulo.value = str(self.capitulo_actual)
-        self.modo_vista = "Versiculos"
-        self.dropdown_modo.value = self.modo_vista
-        self.verso_seleccionado = verso_id(
-            resultado["libro"],
-            resultado["capitulo"],
-            resultado["versiculo"],
-        )
-        self.ultimo_verso_accionado = self.verso_seleccionado
-        self._guardar_ultima_lectura()
-        self._refrescar_lectura_actual()
-
-
     def _texto_versiculo(self, libro_nombre, capitulo, versiculo):
         for libro in self.libros:
             if libro["nombre"] != libro_nombre:
@@ -5416,11 +5924,13 @@ class BibliaView:
         self.dropdown_libro.value = self.libro_actual
         self.dropdown_capitulo.options = self._opciones_capitulos()
         self.dropdown_capitulo.value = "1" if self.libros else None
-        self.modo_vista = "Libros"
+        self.modo_vista = "Portada"
+        self.testamento_actual = None
+        self.grupo_actual = None
         self.dropdown_modo.value = self.modo_vista
         self.verso_seleccionado = None
         self.ultimo_verso_accionado = None
-        self._refrescar_lectura_actual()
+        self._refrescar_estructura()
 
     def _snack(self, mensaje):
         barra = getattr(self, "_snack_bar_biblia", None)

@@ -1,4 +1,4 @@
-"""Casos de diccionarios y continuidad incremental de lectura."""
+"""Casos de diccionarios de CODICOLOR y lectura bíblica."""
 import os
 import re
 import tempfile
@@ -183,38 +183,6 @@ class CodicolorTest(unittest.TestCase):
         self.assertEqual(vista._resultado_para_guardar()["diccionario_valores"], {"A": 100})
         vista.limpiar()
         self.assertEqual(vista.resultados_comparacion, [])
-
-
-class LecturaContinuaTest(unittest.TestCase):
-    def test_anade_sin_reemplazar_contenido_previo(self):
-        for ancho in (390, 1280):
-            page = pagina(ancho)
-            vista = BibliaView(page, Router(page, 4))
-            vista.modo_vista = "Libro"
-            vista.libro_actual = vista.libros[0]["nombre"]
-            vista._render_lectura()
-            lista = vista.panel_lectura
-            contenido = vista._contenido_libro_completo
-            previos = list(contenido.controls)
-            siguiente = vista._siguiente_capitulo_libro
-            evento = SimpleNamespace(pixels=10000, viewport_dimension=800, max_scroll_extent=11000)
-            vista._al_desplazar_libro_completo(evento)
-            self.assertIs(vista.panel_lectura, lista)
-            self.assertIs(lista.controls[0], contenido)
-            self.assertTrue(all(a is b for a, b in zip(previos, contenido.controls)))
-            self.assertEqual(len(contenido.controls), len(previos) + 1)
-            self.assertEqual(vista._siguiente_capitulo_libro, siguiente + 1)
-            self.assertFalse(lista.auto_scroll)
-
-    def test_no_carga_lejos_del_final_o_fuera_del_modo_libro(self):
-        page = pagina()
-        vista = BibliaView(page, Router(page, 4))
-        vista.modo_vista = "Libro"
-        with patch.object(vista, "_agregar_tramo_libro_completo") as agregar:
-            vista._al_desplazar_libro_completo(SimpleNamespace(pixels=0, viewport_dimension=800, max_scroll_extent=10000))
-            vista.modo_vista = "Versiculos"
-            vista._al_desplazar_libro_completo(SimpleNamespace(pixels=10000, viewport_dimension=800, max_scroll_extent=10000))
-            agregar.assert_not_called()
 
 
 if __name__ == "__main__":
