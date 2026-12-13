@@ -2,6 +2,8 @@ import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import flet as ft
 
@@ -11,7 +13,7 @@ from logica.calendarios_historicos import (
     convertir_fecha_israelita,
     fiestas_judias_principales,
 )
-from vistas.tiempo import TiempoView
+from vistas.tiempo import TarjetaReloj, TiempoView
 
 
 class CalendarioIsraelitaTests(unittest.TestCase):
@@ -79,6 +81,51 @@ class AlmanaqueVisualTests(unittest.TestCase):
         primera = contenido.controls[0].controls[0].content
         self.assertEqual(primera.bgcolor, "#FFF2D5")
         self.assertEqual(primera.border.top.color, "#E8B86B")
+
+    def test_reloj_es_una_caja_estatica_coloreada_sin_animacion(self):
+        tarjeta = TarjetaReloj("1", 40, 60, 32, lambda valor: "#B97852")
+        self.assertIsInstance(tarjeta.control, ft.Container)
+        self.assertNotIsInstance(tarjeta.control.content, ft.Stack)
+        self.assertTrue(tarjeta.establecer("2"))
+        self.assertEqual(tarjeta.control.bgcolor, "#B97852")
+        self.assertEqual(tarjeta.texto.value, "2")
+
+
+class ConsultasVisualesTests(unittest.TestCase):
+    def _vista(self):
+        page = MagicMock(
+            width=390,
+            height=850,
+            web=False,
+            platform=ft.PagePlatform.WINDOWS,
+        )
+        page.window = SimpleNamespace(width=390, height=850)
+        page.overlay = []
+        router = SimpleNamespace(tiene_capacidad=lambda capacidad: True)
+        return TiempoView(page, router)
+
+    def test_operaciones_muestran_solamente_los_pasos_necesarios(self):
+        vista = self._vista()
+        vista.consulta_operacion.selected = ["contar"]
+        vista._cambiar_operacion_consulta(actualizar=False)
+        self.assertFalse(vista.consulta_destino_panel.visible)
+        self.assertTrue(vista.consulta_conteo_panel.visible)
+
+        vista.consulta_operacion.selected = ["convertir"]
+        vista._cambiar_operacion_consulta(actualizar=False)
+        self.assertTrue(vista.consulta_destino_panel.visible)
+        self.assertFalse(vista.consulta_conteo_panel.visible)
+
+    def test_contar_dias_conserva_el_calendario_de_inicio(self):
+        vista = self._vista()
+        vista.consulta_operacion.selected = ["contar"]
+        vista.consulta_calendario.selected = ["gregoriano"]
+        vista.consulta_input.value = "01-01-2026"
+        vista.consulta_dias_input.value = "10"
+        vista.consulta_direccion.selected = ["adelante"]
+        vista.calcular_consulta()
+        self.assertIn("11-01-2026 DC", vista.consulta_resultado.value)
+        self.assertNotIn("Calendario bíblico", vista.consulta_resultado.value)
 
 
 if __name__ == "__main__":

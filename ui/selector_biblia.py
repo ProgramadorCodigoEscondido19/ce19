@@ -2,6 +2,8 @@
 
 import flet as ft
 
+from ui.dialogos import cerrar_dialogo, mostrar_dialogo
+
 
 def clave_capitulo(libro, capitulo):
     return f"{libro}|{int(capitulo)}"
@@ -245,11 +247,7 @@ class SelectorBibliaCuadricula:
     def _cerrar(self, e=None):
         if self.dialogo is None:
             return
-        try:
-            self.page.close(self.dialogo)
-        except (AttributeError, RuntimeError):
-            self.dialogo.open = False
-            self.page.update()
+        cerrar_dialogo(self.page, self.dialogo)
 
     def _confirmar(self, e=None):
         salida = {clave: sorted(valores) for clave, valores in self.seleccion.items()}
@@ -263,7 +261,7 @@ class SelectorBibliaCuadricula:
         ancho = getattr(self.page, "width", None) or 760
         alto = getattr(self.page, "height", None) or 720
         self.dialogo = ft.AlertDialog(
-            modal=True,
+            modal=False,
             title=ft.Text(self.titulo, weight=ft.FontWeight.BOLD),
             content=ft.Container(
                 width=min(680, max(300, ancho - 56)),
@@ -285,11 +283,6 @@ class SelectorBibliaCuadricula:
                 ft.ElevatedButton("Confirmar selección", on_click=self._confirmar),
             ],
         )
-        try:
-            self.page.show_dialog(self.dialogo)
-        except (AttributeError, RuntimeError):
-            self.page.overlay.append(self.dialogo)
-            self.dialogo.open = True
-            self.page.update()
+        mostrar_dialogo(self.page, self.dialogo)
         return self.dialogo
 

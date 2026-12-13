@@ -1,0 +1,607 @@
+{
+  "title": "El contenido de la Biblia",
+  "blocks": [
+    {
+      "type": "title",
+      "title": "EL CONTENIDO DE LA BIBLIA"
+    },
+    {
+      "type": "testament",
+      "title": "ANTIGUO TESTAMENTO"
+    },
+    {
+      "type": "body",
+      "text": "El Antiguo Testamento es un registro de la experiencia de Israel sobre cómo es Dios y cómo debe ser el pueblo que alaba a Dios. Esta primera parte proclama al Señor como creador del mundo y nos dice que Dios bendice a las personas y se relaciona con ellas mediante acuerdos especiales llamados alianzas o pactos. El Antiguo Testamento se puede dividir en cuatro secciones principales: el Pentateuco (también llamado Torá, que es la palabra hebrea para «ley» o «instrucción»); libros históricos; libros de sabiduría y poesía, y libros proféticos (para más información, ver las introducciones más abajo)."
+    },
+    {
+      "type": "section",
+      "title": "El Pentateuco"
+    },
+    {
+      "type": "body",
+      "text": "«Pentateuco» significa «cinco rollos (libros)» y se utiliza para describir los cinco primeros libros tanto de la Biblia hebrea como de la Biblia cristiana. Los judíos generalmente se refieren a estos libros como la «Torá» porque, juntos, contienen las leyes y las instrucciones que Dios dio a Moisés en el monte Sinaí. Estos libros también presentan el importante tema bíblico de la alianza de Dios con Su pueblo."
+    },
+    {
+      "type": "book",
+      "title": "Génesis",
+      "books": [
+        "Génesis"
+      ],
+      "text": "Este libro habla de varios «principios», como la creación del mundo y de los primeros seres humanos. También nos dice que Dios hizo una alianza especial con Abraham y prometió bendecirlo a él y a sus descendientes. El libro de Génesis también incluye historias sobre los descendientes de Abraham: su nieto Jacob, también conocido como Israel, y su bisnieto José, que se convirtió en un importante funcionario de la corte en Egipto."
+    },
+    {
+      "type": "book",
+      "title": "Éxodo",
+      "books": [
+        "Éxodo"
+      ],
+      "text": "Éxodo significa «salida». Este libro cuenta cómo Dios se valió de un hombre llamado Moisés para liberar a los hebreos (israelitas) de la esclavitud en Egipto. Dios guio al pueblo a través del mar Rojo y del desierto de Sinaí. Milagrosamente le dio al pueblo el agua y la comida que necesitaba. Dios hizo una alianza con ellos y le dio la ley a Moisés en el monte Sinaí, para que la gente viviera de acuerdo con la voluntad de Dios."
+    },
+    {
+      "type": "book",
+      "title": "Levítico",
+      "books": [
+        "Levítico"
+      ],
+      "text": "Este libro contiene muchas leyes e instrucciones que Dios le dio a Moisés en el desierto. Presenta descripciones detalladas de las responsabilidades de las familias sacerdotales, como la práctica de sacrificios y ofrendas en favor del pueblo de Israel. Los sacerdotes de la religión israelita debían ser de la tribu de Leví, la misma tribu de Moisés. El primer sumo sacerdote fue Aarón, hermano de Moisés."
+    },
+    {
+      "type": "book",
+      "title": "Números",
+      "books": [
+        "Números"
+      ],
+      "text": "Los israelitas caminaron por el desierto durante cuarenta años antes de entrar en Canaán, la tierra que Dios había prometido a su antepasado Abraham. El nombre del libro proviene de dos censos realizados durante el viaje. El libro incluye instrucciones para la celebración de las fiestas religiosas y para la división de la tierra entre las doce tribus de Israel."
+    },
+    {
+      "type": "book",
+      "title": "Deuteronomio",
+      "books": [
+        "Deuteronomio"
+      ],
+      "text": "Poco antes de su muerte, Moisés dio tres discursos de despedida, en los que repitió las distintas leyes que Dios había dado a los israelitas. De ahí viene el nombre del libro, que significa «segunda ley». Deuteronomio incluye muchos resúmenes breves y bellos del mandamiento de Dios de amarse los unos a los otros y del cuidado de los pobres."
+    },
+    {
+      "type": "section",
+      "title": "Libros Históricos"
+    },
+    {
+      "type": "body",
+      "text": "Los libros de esta sección describen acontecimientos importantes de la entrada del pueblo en Canaán, la tierra que Dios había prometido a Abraham y a sus descendientes; describen el período de los grandes reyes de Israel (Saúl, David y Salomón) y la división de Israel en dos reinos (Israel en el norte y Judá en el sur), que a menudo estaban en conflicto. Este segmento concluye con la narración de la caída de Israel y Judá bajo el dominio de imperios vecinos más poderosos, con el exilio a Babilonia y el posterior regreso a Jerusalén y Judea. En esta sección se incluyen dos libros (Rut y Ester) que no se refieren tanto a la historia de Israel, pero muestran cómo la fe individual (en este caso, la de dos mujeres) puede marcar la diferencia."
+    },
+    {
+      "type": "book",
+      "title": "Josué",
+      "books": [
+        "Josué"
+      ],
+      "text": "Antes de la muerte de Moisés, Josué fue elegido para conducir al pueblo hasta la Tierra Prometida. El libro, que recibe el nombre de este líder carismático, describe varias expediciones militares y muestra cómo Josué guio a los israelitas a la victoria sobre los cananeos. El libro termina con la división de la tierra entre las doce tribus de Israel."
+    },
+    {
+      "type": "book",
+      "title": "Jueces",
+      "books": [
+        "Jueces"
+      ],
+      "text": "Tras la muerte de Josué, los israelitas constantemente desobedecían a Dios. Adoraban dioses falsos y caían en manos de las naciones vecinas y de los pueblos enemigos. Cuando esto sucedía, Dios enviaba líderes especiales llamados «jueces» para liberarlos. Algunos de estos líderes se convirtieron en figuras heroicas como Gedeón, el experto comandante militar, y Sansón, el hombre fuerte. Otros eran personas sabias, como Débora."
+    },
+    {
+      "type": "book",
+      "title": "Rut",
+      "books": [
+        "Rut"
+      ],
+      "text": "Este breve libro presenta una historia simple de amor y devoción entre una joven viuda moabita llamada Rut, y Noemí, su suegra israelita. El libro narra el viaje de ellas al pueblo natal de Noemí en Judá, y cómo Rut encontró un nuevo esposo y tuvo un hijo, que se convertiría en el abuelo de David, el rey más grande que tuvo Israel."
+    },
+    {
+      "type": "book",
+      "title": "1 Y 2 Samuel",
+      "books": [
+        "1 Samuel",
+        "2 Samuel"
+      ],
+      "text": "Los dos libros de Samuel eran originalmente uno solo. A pesar de que reciben el nombre del último juez de Israel, Samuel, su historia ocupa menos de una cuarta parte de ambos libros juntos. El primer libro de Samuel narra que el pueblo de Israel quería un rey, al igual que las naciones vecinas, y Saúl, de la tribu de Benjamín, fue elegido como primer monarca. Pero Dios no estaba contento con Saúl y escogió a un pastor llamado David, de la tribu de Judá, para ocupar el lugar de Saúl. Al principio, David sirvió en el palacio, pero tuvo que huir a causa de la envidia del rey. Después que Saúl murió en batalla, David fue proclamado rey de la tribu de Judá. Tiempo después, lo coronaron rey sobre todo Israel. Dios hizo una alianza especial con David, con la promesa de que uno de sus descendientes siempre sería rey de Israel. El segundo libro de Samuel narra las luchas de David para mantener el control de su reino y de su familia. Gran parte del sufrimiento de David fue un resultado directo de su propio pecado, de su adulterio con Betsabé y del asesinato de Urías, su esposo."
+    },
+    {
+      "type": "book",
+      "title": "1 Y 2 Reyes",
+      "books": [
+        "1 Reyes",
+        "2 Reyes"
+      ],
+      "text": "Estos dos libros continúan la historia de Israel. El primer libro de Reyes comienza con la historia de Salomón, hijo de David, que llegó a ser el rey más sabio de Israel. Tras la muerte de Salomón, el reino se dividió en dos: Israel, en el norte, liderado por varias monarquías; Judá en el sur, encabezado por los descendientes de David y Salomón. En medio de las historias de guerra, se narra la vida de dos grandes profetas del antiguo Israel: Elías y Eliseo. El segundo libro de Reyes habla de la caída de Israel ante el Imperio asirio, en el 722 a.C., y de la conquista de Judá por los babilonios, en el 586 a.C. La caída de Judá y su capital, Jerusalén, marcó el inicio de un nuevo período en la historia de Israel, el exilio (o cautiverio), cuando muchos residentes de Judá fueron deportados a Babilonia. Estos eventos se consideraron como juicio sobre el pueblo por no cumplir los mandamientos de Dios."
+    },
+    {
+      "type": "book",
+      "title": "1 Y 2 Crónicas",
+      "books": [
+        "1 Crónicas",
+        "2 Crónicas"
+      ],
+      "text": "Estos libros repiten gran parte de la historia narrada en Samuel y Reyes, pero desde un punto de vista un poco distinto. Aquí, el rey David es todavía más enaltecido. En 1 Crónicas, David es especialmente honrado por haber hecho de Jerusalén el centro de culto en Israel. La importancia de David es también evidente en 2 Crónicas, donde su hijo y heredero, Salomón, es exaltado en gran medida, mientras que los reyes del reino del norte son prácticamente ignorados. Ezequías y Josías, dos reyes de Judá que compartieron el entusiasmo de David por las prácticas adecuadas de culto, reciben atención especial en 2 Crónicas."
+    },
+    {
+      "type": "book",
+      "title": "Esdras Y Nehemías",
+      "books": [
+        "Esdras",
+        "Nehemías"
+      ],
+      "text": "Estos dos libros, que provienen de una variedad de fuentes, originalmente eran un solo libro. Hablan sobre el período tras el exilio, cuando los reyes persas Ciro y Artajerjes permitieron al pueblo judío regresar a su patria y reconstruir sus ciudades y el templo de Jerusalén. Esdras, cuya historia continúa en el libro de Nehemías, era un escriba y sacerdote que trabajó para restaurar la obediencia a la ley de Moisés. Nehemías, un funcionario de la corte persa, fue nombrado gobernador de Judá, y se aseguró de que los muros alrededor de Jerusalén fueran reconstruidos, de modo que el pueblo estuviera protegido del influjo extranjero y de las amenazas militares. Ver también Hageo y Zacarías para más detalles sobre este período de la historia judía."
+    },
+    {
+      "type": "book",
+      "title": "Ester",
+      "books": [
+        "Ester"
+      ],
+      "text": "Este libro relata la historia de una mujer judía que llegó a ser reina de Persia y logró valerse de su posición para denunciar un plan para destruir al pueblo judío. A través de una estrategia inteligente, la conspiración fue desbaratada y los enemigos de los judíos fueron destruidos. La celebración anual de esta victoria es la fiesta judía de Purim."
+    },
+    {
+      "type": "section",
+      "title": "Libros de Sabiduría y Poesía"
+    },
+    {
+      "type": "body",
+      "text": "Los libros de poesía y sabiduría son muy diferentes en estilo y tema de los libros históricos y del Pentateuco. Los escritos sapienciales plantean preguntas importantes acerca de la vida y dan consejos prácticos, sobre todo en relación con la comunión de unos con otros. Gran parte de los libros de esta sección se valen de la poesía para expresar verdades «inexpresables» sobre la bondad de Dios y las maravillas de la creación. Job, Salmos y Cantares son considerados por muchos el más bello ejemplo de poesía antigua que ha sobrevivido."
+    },
+    {
+      "type": "book",
+      "title": "Job",
+      "books": [
+        "Job"
+      ],
+      "text": "Este libro está compuesto casi en su totalidad por una serie de discursos poéticos sobre el problema del sufrimiento. El personaje principal es un hombre rico que padece una serie de calamidades, hasta al punto de perder todo lo que es importante para él. Sus amigos intentan explicar las razones de su sufrimiento, pero Job insiste que él es un hombre inocente y justo. Al final, Dios le habla a Job y le muestra toda Su majestad y sabiduría."
+    },
+    {
+      "type": "book",
+      "title": "Salmos",
+      "books": [
+        "Salmos"
+      ],
+      "text": "Este libro poético consiste en 150 oraciones e himnos que fueron utilizados por el pueblo judío como parte de su culto público y privado. Algunos son de la época de David, el gran rey de Israel, su probable autor; otros fueron escritos después de la época de David. Ricos en belleza y sabiduría, aún hoy siguen siendo un componente importante del culto judío y cristiano. Los Salmos expresan una amplia variedad de emociones: de la alegría al miedo, de la confianza a la ira, de la esperanza a la desesperación."
+    },
+    {
+      "type": "book",
+      "title": "Proverbios",
+      "books": [
+        "Proverbios"
+      ],
+      "text": "Este libro es una colección de dichos sabios que fueron utilizados en el antiguo Israel para enseñar al pueblo de Dios a vivir correctamente. Una de las principales enseñanzas de Proverbios es que la sabiduría es un don de Dios. Esta sabiduría brinda consejos prácticos para la vida cotidiana."
+    },
+    {
+      "type": "book",
+      "title": "Eclesiastés",
+      "books": [
+        "Eclesiastés"
+      ],
+      "text": "Este libro contiene los pensamientos de una persona muy sabia conocida como «el predicador». Este reflexiona profundamente sobre la naturaleza contradictoria de la vida humana, la misericordia y la justicia de Dios, la fugacidad de la vida, la naturaleza del tiempo y muchas otras cuestiones que siguen siendo parte de la vida actual."
+    },
+    {
+      "type": "book",
+      "title": "Cantar De Los Cantares",
+      "books": [
+        "Cantar de los Cantares"
+      ],
+      "text": "Este libro es una colección de poemas en los que un hombre y una mujer describen la alegría y el placer de una relación mutua. Se ha entendido tanto como una representación del amor de Dios por Israel, del amor de Cristo por la iglesia, y también del amor matrimonial entre los esposos."
+    },
+    {
+      "type": "section",
+      "title": "Libros Proféticos"
+    },
+    {
+      "type": "body",
+      "text": "En la Biblia, un «profeta» es una persona llamada a hablar en lugar de Dios y proclamar el mensaje divino al pueblo. Aquí, los libros proféticos contienen los mensajes de Dios al pueblo de Israel y de Judá, en forma de discursos o sermones, visiones y experiencias de vida de los profetas entre los años 750 y 450 a.C. aproximadamente. Algunos mensajes son de juicio y de advertencia, mientras que otros anuncian perdón y renovación. Los libros de Isaías, Jeremías y Ezequiel se denominan «profetas mayores» debido a su extensión. Los doce libros más breves que concluyen este grupo se conocen como «profetas menores», en contraste con los libros más largos y no porque su mensaje tenga menos importancia."
+    },
+    {
+      "type": "book",
+      "title": "Isaías",
+      "books": [
+        "Isaías"
+      ],
+      "text": "El nombre de este libro proviene del gran profeta Isaías, que vivió en Jerusalén en la segunda mitad del siglo VIII a.C. El libro contiene advertencias respecto al juicio de Dios sobre el pueblo de Judá, a causa de su desobediencia a Dios. Pero Isaías también brinda mensajes de esperanza que apuntan a un futuro rey, descendiente del rey David, que habría de traer una era de bienestar y de paz para todos los pueblos."
+    },
+    {
+      "type": "book",
+      "title": "Jeremías",
+      "books": [
+        "Jeremías"
+      ],
+      "text": "Antes de que los babilonios destruyeran Judá, el profeta Jeremías advirtió a los reyes, a los sacerdotes y al pueblo del inminente juicio de Dios. Si bien muchos de estos mensajes eran duros y perturbadores, Jeremías también señaló una época en que Dios haría una nueva alianza con Su pueblo elegido."
+    },
+    {
+      "type": "book",
+      "title": "Lamentaciones",
+      "books": [
+        "Lamentaciones de Jeremías"
+      ],
+      "text": "Este libro es una colección de cinco poemas que lamentan la destrucción de Jerusalén por los babilonios en el año 586 a.C. Aunque el tono general de este libro sea de tristeza, incluye un mensaje inspirador sobre el amor de Dios."
+    },
+    {
+      "type": "book",
+      "title": "Ezequiel",
+      "books": [
+        "Ezequiel"
+      ],
+      "text": "El profeta y sacerdote Ezequiel vivió en Babilonia antes y después de la caída de Jerusalén en el 586 a.C. Recibió muchos mensajes a través de visiones y tuvo una habilidad especial para transmitirlas en forma dramática y simbólica, tanto a los judíos exiliados en Babilonia como también a quienes vivían en Jerusalén. El libro termina con una elaborada visión del futuro templo de Jerusalén."
+    },
+    {
+      "type": "book",
+      "title": "Daniel",
+      "books": [
+        "Daniel"
+      ],
+      "text": "Daniel era un funcionario judío en la corte de reyes babilonios y persas. La primera parte del libro relata la historia de la fidelidad de Daniel a Dios incluso en medio de las muchas presiones que enfrentó como prisionero en Babilonia. La segunda parte del libro consiste en las visiones proféticas de Daniel acerca de la caída de una serie de opresores paganos y de la victoria final del pueblo de Dios."
+    },
+    {
+      "type": "book",
+      "title": "Oseas",
+      "books": [
+        "Oseas"
+      ],
+      "text": "El profeta Oseas vivió en el reino del norte poco antes de que Israel fuera conquistado por los asirios en el 722 a.C. En lo que se refiere a Dios, Oseas acusa tanto a Israel como a la casa de Judá de comportarse como una esposa infiel con su marido. También asegura al pueblo que el Señor lo ama y está dispuesto a perdonarlo."
+    },
+    {
+      "type": "book",
+      "title": "Joel",
+      "books": [
+        "Joel"
+      ],
+      "text": "Este breve libro retrata a los enemigos de Israel como una plaga de langostas que invaden y destruyen sembrados. Joel habla de un día en el que todos los enemigos de Israel serán juzgados. Joel anima al pueblo a convertirse de sus pecados para no ser destruidos."
+    },
+    {
+      "type": "book",
+      "title": "Amós",
+      "books": [
+        "Amós"
+      ],
+      "text": "Durante un período de prosperidad, este humilde pastor de ovejas de Judá anunció el juicio contra los ricos líderes del reino del norte, Israel. Amós les advirtió que pensaran en los pobres y en los oprimidos en vez de en su propia satisfacción."
+    },
+    {
+      "type": "book",
+      "title": "Abdías",
+      "books": [
+        "Abdías"
+      ],
+      "text": "Abdías profetizó juicio contra Edom, un país situado al sureste de Israel que no brindó ayuda cuando los extranjeros invadían Israel. Debido a esto, el Señor castigaría a los edomitas y daría su tierra al pueblo de Israel."
+    },
+    {
+      "type": "book",
+      "title": "Jonás",
+      "books": [
+        "Jonás"
+      ],
+      "text": "Este libro es una breve historia acerca de un hombre que intentó huir de Dios. Jonás no quiso anunciar las advertencias divinas a la gente de Nínive, como el Señor le había ordenado. Dios usó un gran pez y una planta para enseñar a este renuente profeta acerca de la naturaleza de la misericordia de Dios."
+    },
+    {
+      "type": "book",
+      "title": "Miqueas",
+      "books": [
+        "Miqueas"
+      ],
+      "text": "Miqueas anunció duras palabras a los ricos de Israel y de Judá que explotaban a los pobres. Pero también esperaba ansiosamente que un día la justicia prevaleciera y que la paz fuera restaurada bajo la dirección de un rey incomparable."
+    },
+    {
+      "type": "book",
+      "title": "Nahum",
+      "books": [
+        "Nahúm"
+      ],
+      "text": "Este breve libro es una celebración poética de la caída de Nínive, la capital de uno de los represores más crueles de Israel, el Imperio asirio."
+    },
+    {
+      "type": "book",
+      "title": "Habacuc",
+      "books": [
+        "Habacuc"
+      ],
+      "text": "Este libro presenta un diálogo entre el profeta Habacuc y Dios sobre el sufrimiento y la justicia, y termina con una oración de alabanza al poder y la gloria del Señor."
+    },
+    {
+      "type": "book",
+      "title": "Sofonías",
+      "books": [
+        "Sofonías"
+      ],
+      "text": "Sofonías anunció el «día del Señor», un momento en que Dios juzgaría a Judá y a naciones vecinas. Este día sería de ruina para muchos, pero quienes permanecieran humildes y fieles en Israel y Judá, sobrevivirían para bendecir al mundo entero."
+    },
+    {
+      "type": "book",
+      "title": "Hageo",
+      "books": [
+        "Hageo"
+      ],
+      "text": "Después de haber regresado a Judá del exilio en Babilonia, muchos judíos construyeron para sí viviendas lujosas, pero tuvieron que luchar para permanecer en esa tierra. Hageo dijo al pueblo que si ponían a Dios en primer lugar y reconstruían el templo, Dios los bendeciría ricamente."
+    },
+    {
+      "type": "book",
+      "title": "Zacarías",
+      "books": [
+        "Zacarías"
+      ],
+      "text": "Así como lo hizo Hageo, Zacarías animó a la gente a reconstruir el templo de Jerusalén, asegurándoles la ayuda y las bendiciones de Dios. Como Ezequiel, también Zacarías recibió muchos de sus mensajes en forma de visiones simbólicas. Aunque advirtió que Dios castigaría a Judá y a las naciones vecinas a causa de sus pecados, también anunció que Dios le daría un rey al pueblo y establecería la paz entre las naciones."
+    },
+    {
+      "type": "book",
+      "title": "Malaquías",
+      "books": [
+        "Malaquías"
+      ],
+      "text": "Malaquías hizo serias admoniciones a los judíos que regresaron de Babilonia a Judá. Los acusó, especialmente a los sacerdotes, de ser indiferentes a las leyes e instrucciones que fueron dadas a Moisés en el monte Sinaí."
+    },
+    {
+      "type": "testament",
+      "title": "NUEVO TESTAMENTO"
+    },
+    {
+      "type": "body",
+      "text": "Los libros del Nuevo Testamento fueron escritos por discípulos de Jesucristo. Ellos querían que otros conocieran las buenas noticias sobre Jesús y la posibilidad de una «nueva vida». Esta era posible porque cuando murió en la cruz, Jesús sufrió voluntariamente el castigo por los pecados de ellos. El Nuevo Testamento consta de cuatro «Evangelios», relatos del ministerio, la muerte y la resurrección de Jesús; de una narración histórica sobre la iglesia primitiva (Hechos); de cartas y de otros escritos de líderes de la iglesia a comunidades y a personas que lucharon por ser fieles seguidores de Jesús."
+    },
+    {
+      "type": "section",
+      "title": "Evangelios y Hechos"
+    },
+    {
+      "type": "body",
+      "text": "Los cuatro Evangelios presentan varios relatos de la vida y de las enseñanzas de Jesucristo, y en conjunto constituyen aproximadamente la mitad del Nuevo Testamento. Son llamados «evangelios», una palabra de origen griego que significa «buenas noticias», ya que proclaman las buenas nuevas de Jesucristo y el reino de Dios. El libro de Hechos da un informe detallado de lo sucedido a algunos de los primeros seguidores de Jesús mientras llevaban el mensaje de salvación desde Jerusalén a otras zonas del Imperio romano."
+    },
+    {
+      "type": "book",
+      "title": "Mateo",
+      "books": [
+        "Mateo"
+      ],
+      "text": "Al igual que los otros Evangelios, Mateo habla de las buenas noticias de Jesucristo. La importancia de hacer lo correcto y la obediencia a Dios son temas importantes en Mateo. El Evangelio empieza con el nacimiento de Jesús y termina con Su muerte y resurrección. Varias de las palabras más citadas de Jesús provienen de Su famoso «Sermón del monte» en los capítulos 5-7 de este Evangelio."
+    },
+    {
+      "type": "book",
+      "title": "Marcos",
+      "books": [
+        "Marcos"
+      ],
+      "text": "Marcos es el Evangelio más breve y ofrece una visión general del ministerio de Jesús. Este libro lleno de acción está repleto de milagros que asombraron a la multitud y a los seguidores de Jesús. Pero según Marcos, el milagro más poderoso de Jesús fue Su sufrimiento, muerte y resurrección."
+    },
+    {
+      "type": "book",
+      "title": "Lucas",
+      "books": [
+        "Lucas"
+      ],
+      "text": "Dos cosas se destacan en el Evangelio de Lucas: Dios se preocupa profundamente por los pobres y marginados, y el Espíritu Santo es el gran don que Dios da a quien lo pida. Lucas contiene buena parte del material de Marcos y Mateo, pero también incluye historias (llamadas parábolas) que no aparecen en ningún otro Evangelio, por ejemplo, el buen samaritano (10.25-37) y el hijo pródigo (15.11-32). El autor de Lucas es también autor de Hechos (ver más abajo)."
+    },
+    {
+      "type": "book",
+      "title": "Juan",
+      "books": [
+        "Juan"
+      ],
+      "text": "El Evangelio de Juan es muy diferente de los otros tres. Empieza con un prólogo donde describe a Jesús como el Verbo de la vida. El resto del libro está organizado alrededor de siete señales (milagros) que muestran a Jesús como el Hijo de Dios. Este Evangelio también narra varias largas conversaciones que Jesús tuvo con sus seguidores, donde revelaba quién era Él y cuál era Su misión."
+    },
+    {
+      "type": "book",
+      "title": "Hechos",
+      "books": [
+        "Hechos"
+      ],
+      "text": "Escrito por el autor de Lucas como continuación de ese Evangelio, el libro de Hechos narra la historia de la iglesia primitiva. Después de que Jesús fue llevado al cielo, envió al Espíritu Santo a los discípulos en el día de Pentecostés. Movidos por el Espíritu de Dios, los apóstoles llevan las buenas noticias sobre Jesucristo por todo el mundo mediterráneo. El apóstol Pedro es la figura central en el comienzo de Hechos; Pablo, un fariseo que había perseguido a los discípulos y más tarde se convirtió en seguidor de Jesús, es la figura principal en la segunda mitad del libro."
+    },
+    {
+      "type": "section",
+      "title": "Las cartas de Pablo"
+    },
+    {
+      "type": "body",
+      "text": "A Pablo se lo considera el autor de casi la mitad de los libros del Nuevo Testamento (trece en total) y algunas de sus cartas se hallan sin duda entre los primeros escritos de esa sección de la Biblia. Nueve cartas de Pablo están dirigidas a iglesias situadas en lugares específicos. En dichas cartas, Pablo afirma su derecho de ser considerado apóstol, da orientación sobre cuestiones problemáticas en esas iglesias y enseña a los creyentes que Dios hace que las personas puedan ser justificadas por la muerte y la resurrección de Jesucristo. Las otras cuatro cartas están dirigidas individualmente a cristianos."
+    },
+    {
+      "type": "book",
+      "title": "Romanos",
+      "books": [
+        "Romanos"
+      ],
+      "text": "Las cartas que escribió Pablo para explicar las buenas nuevas sobre Jesucristo son algunos de los escritos más antiguos del Nuevo Testamento. Su carta a la iglesia en Roma es considerada el más grandioso escrito para explicar cómo Dios nos acepta por medio del sacrificio de Jesucristo como perdón por nuestros pecados."
+    },
+    {
+      "type": "book",
+      "title": "1 Y 2 Corintios",
+      "books": [
+        "1 Corintios",
+        "2 Corintios"
+      ],
+      "text": "Pablo ayudó a fundar la iglesia en Corinto, una agitada ciudad portuaria de Grecia. Las cartas del apóstol a esa iglesia son prueba de lo mucho que se preocupaba por cómo los creyentes de allí vivían su fe. En dichos escritos, trata de resolver varias disputas sobre temas religiosos y éticos. Además, explica doctrinas, fomenta la unidad entre los creyentes, defiende su derecho a ser considerado apóstol, advierte contra las enseñanzas de los falsos apóstoles y les pide a los corintios que contribuyan dinero para ayudar a la iglesia en Jerusalén."
+    },
+    {
+      "type": "book",
+      "title": "Gálatas",
+      "books": [
+        "Gálatas"
+      ],
+      "text": "Esta carta está dirigida a varias iglesias en Galacia, una región central de Asia Menor. En ella, Pablo asevera que es un verdadero apóstol de Jesús, que recibió un mensaje directamente de Jesucristo, y que los líderes de las iglesias existentes en Jerusalén, incluyendo a Pedro, habían acordado que Pablo debía llevar a los gentiles (los no judíos) las buenas nuevas sobre Jesús. Pablo habla de la importancia de la fe y de la maravillosa libertad que las personas reciben cuando ponen su confianza en Cristo."
+    },
+    {
+      "type": "book",
+      "title": "Efesios",
+      "books": [
+        "Efesios"
+      ],
+      "text": "Esta carta resume muchas de las enseñanzas en otros escritos de Pablo. Se enfatiza la unidad que debe existir entre los cristianos por causa del sacrificio de Cristo a favor de todos y por la nueva vida que da el Espíritu de Dios"
+    },
+    {
+      "type": "book",
+      "title": "Filipenses",
+      "books": [
+        "Filipenses"
+      ],
+      "text": "Pablo escribió esta carta mientras estaba preso. En ella, el apóstol expresa su afecto por los creyentes de la iglesia de Filipos, una ciudad de Macedonia, y los anima a permanecer fieles a Cristo y a gloriarse en Dios, sin importar cuáles sean las circunstancias."
+    },
+    {
+      "type": "book",
+      "title": "Colosenses",
+      "books": [
+        "Colosenses"
+      ],
+      "text": "Esta carta, escrita a una iglesia gentil (es decir, no judía) en Asia Menor, desafía a los creyentes del lugar a evitar las falsas enseñanzas de un grupo que los animaban a renunciar a ciertos deseos físicos y a adorar a los ángeles y otros poderes espirituales. Pablo les recuerda que el corazón de cada uno debe estar en Cristo, quien está entronizado en el cielo."
+    },
+    {
+      "type": "book",
+      "title": "1 Y 2 Tesalonicenses",
+      "books": [
+        "1 Tesalonicenses",
+        "2 Tesalonicenses"
+      ],
+      "text": "Es probable que 1 Tesalonicenses sea el documento más antiguo del Nuevo Testamento. Aquí Pablo da consejos a los cristianos de Tesalónica respecto al regreso de Cristo y los alienta a estar preparados. En 2 Tesalonicenses Pablo trata sobre temas similares."
+    },
+    {
+      "type": "book",
+      "title": "1 Y 2 Timoteo Y Tito",
+      "books": [
+        "1 Timoteo",
+        "2 Timoteo",
+        "Tito"
+      ],
+      "text": "Estas tres cartas han sido llamadas «cartas pastorales» porque dan consejos sobre lo que los líderes de la iglesia local debían hacer para cuidar de las necesidades espirituales de los creyentes que se hallaban bajo sus cuidados."
+    },
+    {
+      "type": "book",
+      "title": "Filemón",
+      "books": [
+        "Filemón"
+      ],
+      "text": "En esta carta, Pablo le pide a Filemón, un rico líder de la iglesia, que perdone a su esclavo Onésimo por haber huido o cometido algún delito. Onésimo se había convertido en seguidor de Cristo y amigo de Pablo, y este le pide a Filemón que lo acepte como a un hermano en Cristo."
+    },
+    {
+      "type": "section",
+      "title": "Cartas generales y Apocalipsis"
+    },
+    {
+      "type": "body",
+      "text": "Los últimos nueve libros del Nuevo Testamento están escritos en diversos estilos por diferentes escritores. Los libros desde Hebreos hasta Judas a menudo se llaman «cartas generales», aunque algunas (Hebreos y 1 Juan) podrían ser más bien clasificados como sermones. Al igual que las cartas de Pablo, estos libros dan luz sobre cuestiones sociales, históricas y teológicas tratadas por la iglesia primitiva y siguen brindando orientación espiritual a los creyentes de hoy. El último libro de esta sección, Apocalipsis, registra las visiones que tuvo Juan en Patmos y contiene palabras de consuelo a quienes se enfrentan a la persecución y al sufrimiento a causa de su fe."
+    },
+    {
+      "type": "book",
+      "title": "Hebreos",
+      "books": [
+        "Hebreos"
+      ],
+      "text": "Este libro, escrito en forma de carta, es un sermón sobre la superioridad de Jesucristo. Se lo presenta como superior a los ángeles, superior al sacerdocio de Moisés y también a los sacrificios que se hacían en el templo. Jesús es sumo sacerdote y al mismo tiempo el sacrificio que quita los pecados. Hebreos se escribió en una época en que la iglesia era perseguida por las autoridades romanas, y la carta anima a los creyentes a permanecer fieles a Cristo y aprender de Su ejemplo de misericordia y gracia."
+    },
+    {
+      "type": "book",
+      "title": "Santiago",
+      "books": [
+        "Santiago"
+      ],
+      "text": "Este breve libro es una colección de enseñanzas sobre una variedad de temas. El autor aconseja a los cristianos que aprendan a controlar lo que dicen, a no mostrar preferencia por las personas ricas, a atender a los enfermos y los necesitados, y a poner su fe en acción."
+    },
+    {
+      "type": "book",
+      "title": "1 Pedro",
+      "books": [
+        "1 Pedro"
+      ],
+      "text": "Esta carta fue escrita para brindar consuelo y ánimo a los cristianos que eran perseguidos por su fe."
+    },
+    {
+      "type": "book",
+      "title": "2 Pedro",
+      "books": [
+        "2 Pedro"
+      ],
+      "text": "Esta carta, que presenta similitudes con la carta de Judas, advierte a los creyentes acerca de los falsos maestros que tratan de mantenerlos alejados de la verdad. El autor anima a los creyentes a permanecer fieles a Dios y permanecer puros, porque el Señor un día volverá para juzgar al mundo."
+    },
+    {
+      "type": "book",
+      "title": "1, 2 Y 3 Juan",
+      "books": [
+        "1 Juan",
+        "2 Juan",
+        "3 Juan"
+      ],
+      "text": "Primera Juan fue escrita para afirmar que Jesús es el Cristo, para advertir a los creyentes sobre los falsos profetas y para explicar verdades básicas sobre la vida cristiana. Hay un énfasis especial en el mandamiento de amarse unos a otros. Segunda Juan es una carta dirigida «a la señora elegida y a sus hijos», probablemente una iglesia. Advierte contra los falsos maestros. Tercera Juan describe un conflicto entre el autor y un líder de la iglesia llamado Diótrefes. Se estimula a los creyentes a ayudar a otros cristianos a difundir la verdad sobre Jesús."
+    },
+    {
+      "type": "book",
+      "title": "Judas",
+      "books": [
+        "Judas"
+      ],
+      "text": "Esta carta es una advertencia contra la influencia de los impíos e inmorales que pretendían tener autoridad espiritual basada en visiones que habían recibido. Estos falsos maestros estaban alentando a los creyentes a desobedecer a Jesucristo. El autor anima a sus lectores a mantener su fe en Dios y ayudar a quienes tuvieran dudas sobre su fe."
+    },
+    {
+      "type": "book",
+      "title": "Apocalipsis",
+      "books": [
+        "Apocalipsis"
+      ],
+      "text": "Este libro fue escrito para animar a los creyentes perseguidos, mostrando el plan de Dios para la historia, y confirmando la justicia y la misericordia de Dios. A través de visiones, simbolismo y códigos, Apocalipsis proclama que Cristo, a Su debido tiempo, derrotará todas las fuerzas del mal. Promete que aquellos que permanezcan fieles al Señor serán recibidos en un cielo nuevo y una tierra nueva."
+    }
+  ],
+  "books": {
+    "Génesis": "Este libro habla de varios «principios», como la creación del mundo y de los primeros seres humanos. También nos dice que Dios hizo una alianza especial con Abraham y prometió bendecirlo a él y a sus descendientes. El libro de Génesis también incluye historias sobre los descendientes de Abraham: su nieto Jacob, también conocido como Israel, y su bisnieto José, que se convirtió en un importante funcionario de la corte en Egipto.",
+    "Éxodo": "Éxodo significa «salida». Este libro cuenta cómo Dios se valió de un hombre llamado Moisés para liberar a los hebreos (israelitas) de la esclavitud en Egipto. Dios guio al pueblo a través del mar Rojo y del desierto de Sinaí. Milagrosamente le dio al pueblo el agua y la comida que necesitaba. Dios hizo una alianza con ellos y le dio la ley a Moisés en el monte Sinaí, para que la gente viviera de acuerdo con la voluntad de Dios.",
+    "Levítico": "Este libro contiene muchas leyes e instrucciones que Dios le dio a Moisés en el desierto. Presenta descripciones detalladas de las responsabilidades de las familias sacerdotales, como la práctica de sacrificios y ofrendas en favor del pueblo de Israel. Los sacerdotes de la religión israelita debían ser de la tribu de Leví, la misma tribu de Moisés. El primer sumo sacerdote fue Aarón, hermano de Moisés.",
+    "Números": "Los israelitas caminaron por el desierto durante cuarenta años antes de entrar en Canaán, la tierra que Dios había prometido a su antepasado Abraham. El nombre del libro proviene de dos censos realizados durante el viaje. El libro incluye instrucciones para la celebración de las fiestas religiosas y para la división de la tierra entre las doce tribus de Israel.",
+    "Deuteronomio": "Poco antes de su muerte, Moisés dio tres discursos de despedida, en los que repitió las distintas leyes que Dios había dado a los israelitas. De ahí viene el nombre del libro, que significa «segunda ley». Deuteronomio incluye muchos resúmenes breves y bellos del mandamiento de Dios de amarse los unos a los otros y del cuidado de los pobres.",
+    "Josué": "Antes de la muerte de Moisés, Josué fue elegido para conducir al pueblo hasta la Tierra Prometida. El libro, que recibe el nombre de este líder carismático, describe varias expediciones militares y muestra cómo Josué guio a los israelitas a la victoria sobre los cananeos. El libro termina con la división de la tierra entre las doce tribus de Israel.",
+    "Jueces": "Tras la muerte de Josué, los israelitas constantemente desobedecían a Dios. Adoraban dioses falsos y caían en manos de las naciones vecinas y de los pueblos enemigos. Cuando esto sucedía, Dios enviaba líderes especiales llamados «jueces» para liberarlos. Algunos de estos líderes se convirtieron en figuras heroicas como Gedeón, el experto comandante militar, y Sansón, el hombre fuerte. Otros eran personas sabias, como Débora.",
+    "Rut": "Este breve libro presenta una historia simple de amor y devoción entre una joven viuda moabita llamada Rut, y Noemí, su suegra israelita. El libro narra el viaje de ellas al pueblo natal de Noemí en Judá, y cómo Rut encontró un nuevo esposo y tuvo un hijo, que se convertiría en el abuelo de David, el rey más grande que tuvo Israel.",
+    "1 Samuel": "Los dos libros de Samuel eran originalmente uno solo. A pesar de que reciben el nombre del último juez de Israel, Samuel, su historia ocupa menos de una cuarta parte de ambos libros juntos. El primer libro de Samuel narra que el pueblo de Israel quería un rey, al igual que las naciones vecinas, y Saúl, de la tribu de Benjamín, fue elegido como primer monarca. Pero Dios no estaba contento con Saúl y escogió a un pastor llamado David, de la tribu de Judá, para ocupar el lugar de Saúl. Al principio, David sirvió en el palacio, pero tuvo que huir a causa de la envidia del rey. Después que Saúl murió en batalla, David fue proclamado rey de la tribu de Judá. Tiempo después, lo coronaron rey sobre todo Israel. Dios hizo una alianza especial con David, con la promesa de que uno de sus descendientes siempre sería rey de Israel. El segundo libro de Samuel narra las luchas de David para mantener el control de su reino y de su familia. Gran parte del sufrimiento de David fue un resultado directo de su propio pecado, de su adulterio con Betsabé y del asesinato de Urías, su esposo.",
+    "2 Samuel": "Los dos libros de Samuel eran originalmente uno solo. A pesar de que reciben el nombre del último juez de Israel, Samuel, su historia ocupa menos de una cuarta parte de ambos libros juntos. El primer libro de Samuel narra que el pueblo de Israel quería un rey, al igual que las naciones vecinas, y Saúl, de la tribu de Benjamín, fue elegido como primer monarca. Pero Dios no estaba contento con Saúl y escogió a un pastor llamado David, de la tribu de Judá, para ocupar el lugar de Saúl. Al principio, David sirvió en el palacio, pero tuvo que huir a causa de la envidia del rey. Después que Saúl murió en batalla, David fue proclamado rey de la tribu de Judá. Tiempo después, lo coronaron rey sobre todo Israel. Dios hizo una alianza especial con David, con la promesa de que uno de sus descendientes siempre sería rey de Israel. El segundo libro de Samuel narra las luchas de David para mantener el control de su reino y de su familia. Gran parte del sufrimiento de David fue un resultado directo de su propio pecado, de su adulterio con Betsabé y del asesinato de Urías, su esposo.",
+    "1 Reyes": "Estos dos libros continúan la historia de Israel. El primer libro de Reyes comienza con la historia de Salomón, hijo de David, que llegó a ser el rey más sabio de Israel. Tras la muerte de Salomón, el reino se dividió en dos: Israel, en el norte, liderado por varias monarquías; Judá en el sur, encabezado por los descendientes de David y Salomón. En medio de las historias de guerra, se narra la vida de dos grandes profetas del antiguo Israel: Elías y Eliseo. El segundo libro de Reyes habla de la caída de Israel ante el Imperio asirio, en el 722 a.C., y de la conquista de Judá por los babilonios, en el 586 a.C. La caída de Judá y su capital, Jerusalén, marcó el inicio de un nuevo período en la historia de Israel, el exilio (o cautiverio), cuando muchos residentes de Judá fueron deportados a Babilonia. Estos eventos se consideraron como juicio sobre el pueblo por no cumplir los mandamientos de Dios.",
+    "2 Reyes": "Estos dos libros continúan la historia de Israel. El primer libro de Reyes comienza con la historia de Salomón, hijo de David, que llegó a ser el rey más sabio de Israel. Tras la muerte de Salomón, el reino se dividió en dos: Israel, en el norte, liderado por varias monarquías; Judá en el sur, encabezado por los descendientes de David y Salomón. En medio de las historias de guerra, se narra la vida de dos grandes profetas del antiguo Israel: Elías y Eliseo. El segundo libro de Reyes habla de la caída de Israel ante el Imperio asirio, en el 722 a.C., y de la conquista de Judá por los babilonios, en el 586 a.C. La caída de Judá y su capital, Jerusalén, marcó el inicio de un nuevo período en la historia de Israel, el exilio (o cautiverio), cuando muchos residentes de Judá fueron deportados a Babilonia. Estos eventos se consideraron como juicio sobre el pueblo por no cumplir los mandamientos de Dios.",
+    "1 Crónicas": "Estos libros repiten gran parte de la historia narrada en Samuel y Reyes, pero desde un punto de vista un poco distinto. Aquí, el rey David es todavía más enaltecido. En 1 Crónicas, David es especialmente honrado por haber hecho de Jerusalén el centro de culto en Israel. La importancia de David es también evidente en 2 Crónicas, donde su hijo y heredero, Salomón, es exaltado en gran medida, mientras que los reyes del reino del norte son prácticamente ignorados. Ezequías y Josías, dos reyes de Judá que compartieron el entusiasmo de David por las prácticas adecuadas de culto, reciben atención especial en 2 Crónicas.",
+    "2 Crónicas": "Estos libros repiten gran parte de la historia narrada en Samuel y Reyes, pero desde un punto de vista un poco distinto. Aquí, el rey David es todavía más enaltecido. En 1 Crónicas, David es especialmente honrado por haber hecho de Jerusalén el centro de culto en Israel. La importancia de David es también evidente en 2 Crónicas, donde su hijo y heredero, Salomón, es exaltado en gran medida, mientras que los reyes del reino del norte son prácticamente ignorados. Ezequías y Josías, dos reyes de Judá que compartieron el entusiasmo de David por las prácticas adecuadas de culto, reciben atención especial en 2 Crónicas.",
+    "Esdras": "Estos dos libros, que provienen de una variedad de fuentes, originalmente eran un solo libro. Hablan sobre el período tras el exilio, cuando los reyes persas Ciro y Artajerjes permitieron al pueblo judío regresar a su patria y reconstruir sus ciudades y el templo de Jerusalén. Esdras, cuya historia continúa en el libro de Nehemías, era un escriba y sacerdote que trabajó para restaurar la obediencia a la ley de Moisés. Nehemías, un funcionario de la corte persa, fue nombrado gobernador de Judá, y se aseguró de que los muros alrededor de Jerusalén fueran reconstruidos, de modo que el pueblo estuviera protegido del influjo extranjero y de las amenazas militares. Ver también Hageo y Zacarías para más detalles sobre este período de la historia judía.",
+    "Nehemías": "Estos dos libros, que provienen de una variedad de fuentes, originalmente eran un solo libro. Hablan sobre el período tras el exilio, cuando los reyes persas Ciro y Artajerjes permitieron al pueblo judío regresar a su patria y reconstruir sus ciudades y el templo de Jerusalén. Esdras, cuya historia continúa en el libro de Nehemías, era un escriba y sacerdote que trabajó para restaurar la obediencia a la ley de Moisés. Nehemías, un funcionario de la corte persa, fue nombrado gobernador de Judá, y se aseguró de que los muros alrededor de Jerusalén fueran reconstruidos, de modo que el pueblo estuviera protegido del influjo extranjero y de las amenazas militares. Ver también Hageo y Zacarías para más detalles sobre este período de la historia judía.",
+    "Ester": "Este libro relata la historia de una mujer judía que llegó a ser reina de Persia y logró valerse de su posición para denunciar un plan para destruir al pueblo judío. A través de una estrategia inteligente, la conspiración fue desbaratada y los enemigos de los judíos fueron destruidos. La celebración anual de esta victoria es la fiesta judía de Purim.",
+    "Job": "Este libro está compuesto casi en su totalidad por una serie de discursos poéticos sobre el problema del sufrimiento. El personaje principal es un hombre rico que padece una serie de calamidades, hasta al punto de perder todo lo que es importante para él. Sus amigos intentan explicar las razones de su sufrimiento, pero Job insiste que él es un hombre inocente y justo. Al final, Dios le habla a Job y le muestra toda Su majestad y sabiduría.",
+    "Salmos": "Este libro poético consiste en 150 oraciones e himnos que fueron utilizados por el pueblo judío como parte de su culto público y privado. Algunos son de la época de David, el gran rey de Israel, su probable autor; otros fueron escritos después de la época de David. Ricos en belleza y sabiduría, aún hoy siguen siendo un componente importante del culto judío y cristiano. Los Salmos expresan una amplia variedad de emociones: de la alegría al miedo, de la confianza a la ira, de la esperanza a la desesperación.",
+    "Proverbios": "Este libro es una colección de dichos sabios que fueron utilizados en el antiguo Israel para enseñar al pueblo de Dios a vivir correctamente. Una de las principales enseñanzas de Proverbios es que la sabiduría es un don de Dios. Esta sabiduría brinda consejos prácticos para la vida cotidiana.",
+    "Eclesiastés": "Este libro contiene los pensamientos de una persona muy sabia conocida como «el predicador». Este reflexiona profundamente sobre la naturaleza contradictoria de la vida humana, la misericordia y la justicia de Dios, la fugacidad de la vida, la naturaleza del tiempo y muchas otras cuestiones que siguen siendo parte de la vida actual.",
+    "Cantar de los Cantares": "Este libro es una colección de poemas en los que un hombre y una mujer describen la alegría y el placer de una relación mutua. Se ha entendido tanto como una representación del amor de Dios por Israel, del amor de Cristo por la iglesia, y también del amor matrimonial entre los esposos.",
+    "Isaías": "El nombre de este libro proviene del gran profeta Isaías, que vivió en Jerusalén en la segunda mitad del siglo VIII a.C. El libro contiene advertencias respecto al juicio de Dios sobre el pueblo de Judá, a causa de su desobediencia a Dios. Pero Isaías también brinda mensajes de esperanza que apuntan a un futuro rey, descendiente del rey David, que habría de traer una era de bienestar y de paz para todos los pueblos.",
+    "Jeremías": "Antes de que los babilonios destruyeran Judá, el profeta Jeremías advirtió a los reyes, a los sacerdotes y al pueblo del inminente juicio de Dios. Si bien muchos de estos mensajes eran duros y perturbadores, Jeremías también señaló una época en que Dios haría una nueva alianza con Su pueblo elegido.",
+    "Lamentaciones de Jeremías": "Este libro es una colección de cinco poemas que lamentan la destrucción de Jerusalén por los babilonios en el año 586 a.C. Aunque el tono general de este libro sea de tristeza, incluye un mensaje inspirador sobre el amor de Dios.",
+    "Ezequiel": "El profeta y sacerdote Ezequiel vivió en Babilonia antes y después de la caída de Jerusalén en el 586 a.C. Recibió muchos mensajes a través de visiones y tuvo una habilidad especial para transmitirlas en forma dramática y simbólica, tanto a los judíos exiliados en Babilonia como también a quienes vivían en Jerusalén. El libro termina con una elaborada visión del futuro templo de Jerusalén.",
+    "Daniel": "Daniel era un funcionario judío en la corte de reyes babilonios y persas. La primera parte del libro relata la historia de la fidelidad de Daniel a Dios incluso en medio de las muchas presiones que enfrentó como prisionero en Babilonia. La segunda parte del libro consiste en las visiones proféticas de Daniel acerca de la caída de una serie de opresores paganos y de la victoria final del pueblo de Dios.",
+    "Oseas": "El profeta Oseas vivió en el reino del norte poco antes de que Israel fuera conquistado por los asirios en el 722 a.C. En lo que se refiere a Dios, Oseas acusa tanto a Israel como a la casa de Judá de comportarse como una esposa infiel con su marido. También asegura al pueblo que el Señor lo ama y está dispuesto a perdonarlo.",
+    "Joel": "Este breve libro retrata a los enemigos de Israel como una plaga de langostas que invaden y destruyen sembrados. Joel habla de un día en el que todos los enemigos de Israel serán juzgados. Joel anima al pueblo a convertirse de sus pecados para no ser destruidos.",
+    "Amós": "Durante un período de prosperidad, este humilde pastor de ovejas de Judá anunció el juicio contra los ricos líderes del reino del norte, Israel. Amós les advirtió que pensaran en los pobres y en los oprimidos en vez de en su propia satisfacción.",
+    "Abdías": "Abdías profetizó juicio contra Edom, un país situado al sureste de Israel que no brindó ayuda cuando los extranjeros invadían Israel. Debido a esto, el Señor castigaría a los edomitas y daría su tierra al pueblo de Israel.",
+    "Jonás": "Este libro es una breve historia acerca de un hombre que intentó huir de Dios. Jonás no quiso anunciar las advertencias divinas a la gente de Nínive, como el Señor le había ordenado. Dios usó un gran pez y una planta para enseñar a este renuente profeta acerca de la naturaleza de la misericordia de Dios.",
+    "Miqueas": "Miqueas anunció duras palabras a los ricos de Israel y de Judá que explotaban a los pobres. Pero también esperaba ansiosamente que un día la justicia prevaleciera y que la paz fuera restaurada bajo la dirección de un rey incomparable.",
+    "Nahúm": "Este breve libro es una celebración poética de la caída de Nínive, la capital de uno de los represores más crueles de Israel, el Imperio asirio.",
+    "Habacuc": "Este libro presenta un diálogo entre el profeta Habacuc y Dios sobre el sufrimiento y la justicia, y termina con una oración de alabanza al poder y la gloria del Señor.",
+    "Sofonías": "Sofonías anunció el «día del Señor», un momento en que Dios juzgaría a Judá y a naciones vecinas. Este día sería de ruina para muchos, pero quienes permanecieran humildes y fieles en Israel y Judá, sobrevivirían para bendecir al mundo entero.",
+    "Hageo": "Después de haber regresado a Judá del exilio en Babilonia, muchos judíos construyeron para sí viviendas lujosas, pero tuvieron que luchar para permanecer en esa tierra. Hageo dijo al pueblo que si ponían a Dios en primer lugar y reconstruían el templo, Dios los bendeciría ricamente.",
+    "Zacarías": "Así como lo hizo Hageo, Zacarías animó a la gente a reconstruir el templo de Jerusalén, asegurándoles la ayuda y las bendiciones de Dios. Como Ezequiel, también Zacarías recibió muchos de sus mensajes en forma de visiones simbólicas. Aunque advirtió que Dios castigaría a Judá y a las naciones vecinas a causa de sus pecados, también anunció que Dios le daría un rey al pueblo y establecería la paz entre las naciones.",
+    "Malaquías": "Malaquías hizo serias admoniciones a los judíos que regresaron de Babilonia a Judá. Los acusó, especialmente a los sacerdotes, de ser indiferentes a las leyes e instrucciones que fueron dadas a Moisés en el monte Sinaí.",
+    "Mateo": "Al igual que los otros Evangelios, Mateo habla de las buenas noticias de Jesucristo. La importancia de hacer lo correcto y la obediencia a Dios son temas importantes en Mateo. El Evangelio empieza con el nacimiento de Jesús y termina con Su muerte y resurrección. Varias de las palabras más citadas de Jesús provienen de Su famoso «Sermón del monte» en los capítulos 5-7 de este Evangelio.",
+    "Marcos": "Marcos es el Evangelio más breve y ofrece una visión general del ministerio de Jesús. Este libro lleno de acción está repleto de milagros que asombraron a la multitud y a los seguidores de Jesús. Pero según Marcos, el milagro más poderoso de Jesús fue Su sufrimiento, muerte y resurrección.",
+    "Lucas": "Dos cosas se destacan en el Evangelio de Lucas: Dios se preocupa profundamente por los pobres y marginados, y el Espíritu Santo es el gran don que Dios da a quien lo pida. Lucas contiene buena parte del material de Marcos y Mateo, pero también incluye historias (llamadas parábolas) que no aparecen en ningún otro Evangelio, por ejemplo, el buen samaritano (10.25-37) y el hijo pródigo (15.11-32). El autor de Lucas es también autor de Hechos (ver más abajo).",
+    "Juan": "El Evangelio de Juan es muy diferente de los otros tres. Empieza con un prólogo donde describe a Jesús como el Verbo de la vida. El resto del libro está organizado alrededor de siete señales (milagros) que muestran a Jesús como el Hijo de Dios. Este Evangelio también narra varias largas conversaciones que Jesús tuvo con sus seguidores, donde revelaba quién era Él y cuál era Su misión.",
+    "Hechos": "Escrito por el autor de Lucas como continuación de ese Evangelio, el libro de Hechos narra la historia de la iglesia primitiva. Después de que Jesús fue llevado al cielo, envió al Espíritu Santo a los discípulos en el día de Pentecostés. Movidos por el Espíritu de Dios, los apóstoles llevan las buenas noticias sobre Jesucristo por todo el mundo mediterráneo. El apóstol Pedro es la figura central en el comienzo de Hechos; Pablo, un fariseo que había perseguido a los discípulos y más tarde se convirtió en seguidor de Jesús, es la figura principal en la segunda mitad del libro.",
+    "Romanos": "Las cartas que escribió Pablo para explicar las buenas nuevas sobre Jesucristo son algunos de los escritos más antiguos del Nuevo Testamento. Su carta a la iglesia en Roma es considerada el más grandioso escrito para explicar cómo Dios nos acepta por medio del sacrificio de Jesucristo como perdón por nuestros pecados.",
+    "1 Corintios": "Pablo ayudó a fundar la iglesia en Corinto, una agitada ciudad portuaria de Grecia. Las cartas del apóstol a esa iglesia son prueba de lo mucho que se preocupaba por cómo los creyentes de allí vivían su fe. En dichos escritos, trata de resolver varias disputas sobre temas religiosos y éticos. Además, explica doctrinas, fomenta la unidad entre los creyentes, defiende su derecho a ser considerado apóstol, advierte contra las enseñanzas de los falsos apóstoles y les pide a los corintios que contribuyan dinero para ayudar a la iglesia en Jerusalén.",
+    "2 Corintios": "Pablo ayudó a fundar la iglesia en Corinto, una agitada ciudad portuaria de Grecia. Las cartas del apóstol a esa iglesia son prueba de lo mucho que se preocupaba por cómo los creyentes de allí vivían su fe. En dichos escritos, trata de resolver varias disputas sobre temas religiosos y éticos. Además, explica doctrinas, fomenta la unidad entre los creyentes, defiende su derecho a ser considerado apóstol, advierte contra las enseñanzas de los falsos apóstoles y les pide a los corintios que contribuyan dinero para ayudar a la iglesia en Jerusalén.",
+    "Gálatas": "Esta carta está dirigida a varias iglesias en Galacia, una región central de Asia Menor. En ella, Pablo asevera que es un verdadero apóstol de Jesús, que recibió un mensaje directamente de Jesucristo, y que los líderes de las iglesias existentes en Jerusalén, incluyendo a Pedro, habían acordado que Pablo debía llevar a los gentiles (los no judíos) las buenas nuevas sobre Jesús. Pablo habla de la importancia de la fe y de la maravillosa libertad que las personas reciben cuando ponen su confianza en Cristo.",
+    "Efesios": "Esta carta resume muchas de las enseñanzas en otros escritos de Pablo. Se enfatiza la unidad que debe existir entre los cristianos por causa del sacrificio de Cristo a favor de todos y por la nueva vida que da el Espíritu de Dios",
+    "Filipenses": "Pablo escribió esta carta mientras estaba preso. En ella, el apóstol expresa su afecto por los creyentes de la iglesia de Filipos, una ciudad de Macedonia, y los anima a permanecer fieles a Cristo y a gloriarse en Dios, sin importar cuáles sean las circunstancias.",
+    "Colosenses": "Esta carta, escrita a una iglesia gentil (es decir, no judía) en Asia Menor, desafía a los creyentes del lugar a evitar las falsas enseñanzas de un grupo que los animaban a renunciar a ciertos deseos físicos y a adorar a los ángeles y otros poderes espirituales. Pablo les recuerda que el corazón de cada uno debe estar en Cristo, quien está entronizado en el cielo.",
+    "1 Tesalonicenses": "Es probable que 1 Tesalonicenses sea el documento más antiguo del Nuevo Testamento. Aquí Pablo da consejos a los cristianos de Tesalónica respecto al regreso de Cristo y los alienta a estar preparados. En 2 Tesalonicenses Pablo trata sobre temas similares.",
+    "2 Tesalonicenses": "Es probable que 1 Tesalonicenses sea el documento más antiguo del Nuevo Testamento. Aquí Pablo da consejos a los cristianos de Tesalónica respecto al regreso de Cristo y los alienta a estar preparados. En 2 Tesalonicenses Pablo trata sobre temas similares.",
+    "1 Timoteo": "Estas tres cartas han sido llamadas «cartas pastorales» porque dan consejos sobre lo que los líderes de la iglesia local debían hacer para cuidar de las necesidades espirituales de los creyentes que se hallaban bajo sus cuidados.",
+    "2 Timoteo": "Estas tres cartas han sido llamadas «cartas pastorales» porque dan consejos sobre lo que los líderes de la iglesia local debían hacer para cuidar de las necesidades espirituales de los creyentes que se hallaban bajo sus cuidados.",
+    "Tito": "Estas tres cartas han sido llamadas «cartas pastorales» porque dan consejos sobre lo que los líderes de la iglesia local debían hacer para cuidar de las necesidades espirituales de los creyentes que se hallaban bajo sus cuidados.",
+    "Filemón": "En esta carta, Pablo le pide a Filemón, un rico líder de la iglesia, que perdone a su esclavo Onésimo por haber huido o cometido algún delito. Onésimo se había convertido en seguidor de Cristo y amigo de Pablo, y este le pide a Filemón que lo acepte como a un hermano en Cristo.",
+    "Hebreos": "Este libro, escrito en forma de carta, es un sermón sobre la superioridad de Jesucristo. Se lo presenta como superior a los ángeles, superior al sacerdocio de Moisés y también a los sacrificios que se hacían en el templo. Jesús es sumo sacerdote y al mismo tiempo el sacrificio que quita los pecados. Hebreos se escribió en una época en que la iglesia era perseguida por las autoridades romanas, y la carta anima a los creyentes a permanecer fieles a Cristo y aprender de Su ejemplo de misericordia y gracia.",
+    "Santiago": "Este breve libro es una colección de enseñanzas sobre una variedad de temas. El autor aconseja a los cristianos que aprendan a controlar lo que dicen, a no mostrar preferencia por las personas ricas, a atender a los enfermos y los necesitados, y a poner su fe en acción.",
+    "1 Pedro": "Esta carta fue escrita para brindar consuelo y ánimo a los cristianos que eran perseguidos por su fe.",
+    "2 Pedro": "Esta carta, que presenta similitudes con la carta de Judas, advierte a los creyentes acerca de los falsos maestros que tratan de mantenerlos alejados de la verdad. El autor anima a los creyentes a permanecer fieles a Dios y permanecer puros, porque el Señor un día volverá para juzgar al mundo.",
+    "1 Juan": "Primera Juan fue escrita para afirmar que Jesús es el Cristo, para advertir a los creyentes sobre los falsos profetas y para explicar verdades básicas sobre la vida cristiana. Hay un énfasis especial en el mandamiento de amarse unos a otros. Segunda Juan es una carta dirigida «a la señora elegida y a sus hijos», probablemente una iglesia. Advierte contra los falsos maestros. Tercera Juan describe un conflicto entre el autor y un líder de la iglesia llamado Diótrefes. Se estimula a los creyentes a ayudar a otros cristianos a difundir la verdad sobre Jesús.",
+    "2 Juan": "Primera Juan fue escrita para afirmar que Jesús es el Cristo, para advertir a los creyentes sobre los falsos profetas y para explicar verdades básicas sobre la vida cristiana. Hay un énfasis especial en el mandamiento de amarse unos a otros. Segunda Juan es una carta dirigida «a la señora elegida y a sus hijos», probablemente una iglesia. Advierte contra los falsos maestros. Tercera Juan describe un conflicto entre el autor y un líder de la iglesia llamado Diótrefes. Se estimula a los creyentes a ayudar a otros cristianos a difundir la verdad sobre Jesús.",
+    "3 Juan": "Primera Juan fue escrita para afirmar que Jesús es el Cristo, para advertir a los creyentes sobre los falsos profetas y para explicar verdades básicas sobre la vida cristiana. Hay un énfasis especial en el mandamiento de amarse unos a otros. Segunda Juan es una carta dirigida «a la señora elegida y a sus hijos», probablemente una iglesia. Advierte contra los falsos maestros. Tercera Juan describe un conflicto entre el autor y un líder de la iglesia llamado Diótrefes. Se estimula a los creyentes a ayudar a otros cristianos a difundir la verdad sobre Jesús.",
+    "Judas": "Esta carta es una advertencia contra la influencia de los impíos e inmorales que pretendían tener autoridad espiritual basada en visiones que habían recibido. Estos falsos maestros estaban alentando a los creyentes a desobedecer a Jesucristo. El autor anima a sus lectores a mantener su fe en Dios y ayudar a quienes tuvieran dudas sobre su fe.",
+    "Apocalipsis": "Este libro fue escrito para animar a los creyentes perseguidos, mostrando el plan de Dios para la historia, y confirmando la justicia y la misericordia de Dios. A través de visiones, simbolismo y códigos, Apocalipsis proclama que Cristo, a Su debido tiempo, derrotará todas las fuerzas del mal. Promete que aquellos que permanezcan fieles al Señor serán recibidos en un cielo nuevo y una tierra nueva."
+  }
+}

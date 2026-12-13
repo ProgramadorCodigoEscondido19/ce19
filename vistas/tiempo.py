@@ -1,6 +1,6 @@
 import asyncio
 import calendar
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import flet as ft
 
@@ -55,6 +55,7 @@ MESES_GREGORIANOS = (
 )
 FECHA_INICIO_APOPHIS = datetime(2004, 6, 19, 0, 0, 0)
 FECHA_APOPHIS = datetime(2029, 4, 13, 0, 0, 0)
+FECHA_ANIO_2000 = FECHA_APOPHIS - timedelta(days=2)
 COLORES_DIGITOS = {
     "0": "#171717",
     "1": "#B97852",
@@ -69,159 +70,42 @@ COLORES_DIGITOS = {
 }
 
 
-class TarjetaFlip:
+class TarjetaReloj:
     def __init__(self, valor, ancho, alto, tamano_texto, resolver_color):
         self.valor = str(valor)
         self.ancho = ancho
         self.alto = alto
-        self.mitad = alto / 2
         self.tamano_texto = tamano_texto
         self.resolver_color = resolver_color
-        self.texto_superior_base = self._crear_texto(self.valor)
-        self.texto_inferior_base = self._crear_texto(self.valor)
-        self.texto_superior_flip = self._crear_texto(self.valor)
-        self.texto_inferior_flip = self._crear_texto(self.valor)
-        self.superior_base = self._crear_media_cara(
-            self.texto_superior_base, superior=True
-        )
-        self.inferior_base = self._crear_media_cara(
-            self.texto_inferior_base, superior=False
-        )
-        self.superior_flip = self._crear_media_cara(
-            self.texto_superior_flip, superior=True, animada=True
-        )
-        self.inferior_flip = self._crear_media_cara(
-            self.texto_inferior_flip, superior=False, animada=True
-        )
-        self.superior_flip.visible = False
-        self.inferior_flip.visible = False
-        self.superior_flip.animate = ft.Animation(220, ft.AnimationCurve.EASE_IN)
-        self.inferior_flip.animate = ft.Animation(220, ft.AnimationCurve.EASE_OUT)
-        self.superior_flip.transform = self._transformacion(0, superior=True)
-        self.inferior_flip.transform = self._transformacion(-1.54, superior=False)
-        self.control = ft.Stack(
-            width=ancho,
-            height=alto,
-            clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
-            controls=[
-                self.superior_base,
-                self.inferior_base,
-                self.superior_flip,
-                self.inferior_flip,
-            ],
-        )
-
-    def _crear_texto(self, valor):
-        return ft.Text(
-            valor,
+        self.texto = ft.Text(
+            self.valor,
             size=self.tamano_texto,
-            color=self.resolver_color(valor),
             weight=ft.FontWeight.BOLD,
             text_align=ft.TextAlign.CENTER,
         )
-
-    def _crear_media_cara(self, texto, superior, animada=False):
-        radio = (
-            ft.BorderRadius.only(top_left=6, top_right=6)
-            if superior
-            else ft.BorderRadius.only(bottom_left=6, bottom_right=6)
-        )
-        contenido = ft.Container(
-            top=0 if superior else -self.mitad,
-            width=self.ancho,
-            height=self.alto,
+        self.control = ft.Container(
+            width=ancho,
+            height=alto,
             alignment=ft.Alignment(0, 0),
-            content=texto,
+            border_radius=12,
+            content=self.texto,
         )
-        return ft.Container(
-            top=0 if superior else self.mitad,
-            width=self.ancho,
-            height=self.mitad,
-            bgcolor="#6B3C2E" if animada else "#512E24",
-            border=ft.Border.all(1, "#2A1510"),
-            border_radius=radio,
-            clip_behavior=ft.ClipBehavior.HARD_EDGE,
-            shadow=(
-                ft.BoxShadow(
-                    blur_radius=7,
-                    spread_radius=0,
-                    color=ft.Colors.with_opacity(0.42, "#2A1510"),
-                    offset=ft.Offset(0, 4),
-                )
-                if animada
-                else None
-            ),
-            content=ft.Stack(
-                width=self.ancho,
-                height=self.mitad,
-                clip_behavior=ft.ClipBehavior.HARD_EDGE,
-                controls=[
-                    contenido,
-                    ft.Container(
-                        left=0,
-                        top=self.mitad - 2 if superior else 0,
-                        width=self.ancho,
-                        height=2,
-                        bgcolor="#2A1510",
-                    ),
-                ],
-            ),
-        )
-
-    def _transformacion(self, angulo, superior):
-        matriz = ft.Matrix4.identity().set_entry(3, 2, 0.0015).rotate_x(angulo)
-        return ft.Transform(
-            matrix=matriz,
-            alignment=ft.Alignment(0, 1 if superior else -1),
-        )
-
-    def _asignar_texto(self, texto, valor):
-        texto.value = valor
-        texto.color = self.resolver_color(valor)
-
-    def preparar_cambio(self, nuevo_valor):
-        nuevo_valor = str(nuevo_valor)
-        if nuevo_valor == self.valor:
-            return False
-        valor_anterior = self.valor
-        self._asignar_texto(self.texto_superior_base, nuevo_valor)
-        self._asignar_texto(self.texto_inferior_base, valor_anterior)
-        self._asignar_texto(self.texto_superior_flip, valor_anterior)
-        self._asignar_texto(self.texto_inferior_flip, nuevo_valor)
-        self.superior_flip.visible = True
-        self.superior_flip.transform = self._transformacion(0, superior=True)
-        self.inferior_flip.visible = False
-        self.inferior_flip.transform = self._transformacion(-1.54, superior=False)
-        self.valor = nuevo_valor
-        return True
 
     def establecer(self, nuevo_valor):
         nuevo_valor = str(nuevo_valor)
+        if nuevo_valor == self.valor and self.control.bgcolor is not None:
+            return False
         self.valor = nuevo_valor
-        self._asignar_texto(self.texto_superior_base, nuevo_valor)
-        self._asignar_texto(self.texto_inferior_base, nuevo_valor)
-        self.superior_flip.visible = False
-        self.inferior_flip.visible = False
-        self.superior_flip.transform = self._transformacion(0, superior=True)
-        self.inferior_flip.transform = self._transformacion(-1.54, superior=False)
-
-    def iniciar_caida(self):
-        self.superior_flip.transform = self._transformacion(1.54, superior=True)
-
-    def preparar_reverso(self):
-        self.superior_flip.visible = False
-        self.inferior_flip.visible = True
-        self.inferior_flip.transform = self._transformacion(-1.54, superior=False)
-
-    def completar_caida(self):
-        self.inferior_flip.transform = self._transformacion(0, superior=False)
-
-    def terminar_caida(self):
-        self._asignar_texto(self.texto_inferior_base, self.valor)
-        self.superior_flip.visible = False
-        self.inferior_flip.visible = False
-        self.superior_flip.transform = self._transformacion(0, superior=True)
-        self.inferior_flip.transform = self._transformacion(-1.54, superior=False)
+        color = self.resolver_color(nuevo_valor)
+        self.texto.value = nuevo_valor
+        if nuevo_valor.isdigit():
+            self.texto.color = MARRON_RELOJ if nuevo_valor == "9" else ft.Colors.WHITE
+        else:
+            self.texto.color = "#17131D" if color == DORADO else ft.Colors.WHITE
+        borde = "#B8B8B8" if color == "#FFFFFF" else color
+        self.control.bgcolor = color
+        self.control.border = ft.Border.all(1.5, borde)
+        return True
 
 
 class TiempoView:
@@ -239,9 +123,9 @@ class TiempoView:
         self._ancho_ultimo_resize = None
         self._alto_ultimo_resize = None
         self._ajustar_dialogo_activo = None
-        self._tarjetas_flip = {}
-        self.reloj_fecha_flip = ft.Container()
-        self.reloj_hora_flip = ft.Container()
+        self._tarjetas_reloj = {}
+        self.reloj_fecha = ft.Container()
+        self.reloj_hora = ft.Container()
         self.consulta_input = ft.TextField(
             label="Fecha",
             hint_text="DD-MM-AAAA",
@@ -249,6 +133,23 @@ class TiempoView:
             keyboard_type=ft.KeyboardType.DATETIME,
             on_submit=self.calcular_consulta,
             on_tap_outside=lambda e: ocultar_teclado(self.page, e.control),
+        )
+        self.consulta_operacion = ft.SegmentedButton(
+            selected=["convertir"],
+            show_selected_icon=True,
+            segments=[
+                ft.Segment(
+                    value="convertir",
+                    icon=ft.Icons.SWAP_HORIZ,
+                    label="Convertir fecha",
+                ),
+                ft.Segment(
+                    value="contar",
+                    icon=ft.Icons.CALENDAR_VIEW_DAY,
+                    label="Contar días",
+                ),
+            ],
+            on_change=self._cambiar_operacion_consulta,
         )
         self.consulta_calendario = ft.SegmentedButton(
             selected=["biblico"],
@@ -362,6 +263,8 @@ class TiempoView:
             padding=ft.Padding(left=2, top=8, right=2, bottom=2),
             content=self.consulta_resultado,
         )
+        self.consulta_destino_panel = ft.Container()
+        self.consulta_conteo_panel = ft.Container(visible=False)
         self.acciones_consulta = ft.Row(
             visible=False,
             controls=[
@@ -637,7 +540,7 @@ class TiempoView:
         comprobar = getattr(self.router, "tiene_capacidad", None)
         return bool(comprobar(capacidad)) if callable(comprobar) else True
 
-    def _grupo_tarjetas_flip(self, controles, etiqueta, es_movil):
+    def _grupo_tarjetas_reloj(self, controles, etiqueta, es_movil):
         return ft.Column(
             tight=True,
             spacing=5,
@@ -652,13 +555,13 @@ class TiempoView:
                 ft.Text(
                     etiqueta,
                     size=9 if es_movil else 11,
-                    color=ft.Colors.WHITE70,
+                    color=TEXTO_SECUNDARIO,
                     weight=ft.FontWeight.BOLD,
                 ),
             ],
         )
 
-    def _configurar_relojes_flip(self, es_movil, bajo=False):
+    def _configurar_relojes(self, es_movil, bajo=False):
         datos = self.datos_actuales
         muy_estrecho = es_movil and self._ancho_pantalla_actual() < 300
         if muy_estrecho:
@@ -674,17 +577,18 @@ class TiempoView:
             ancho_digito, alto_tarjeta, tamano_digito = 48, 72, 44
             ancho_mes, tamano_mes = 100, 34
 
-        self._tarjetas_flip = {}
+        self._tarjetas_reloj = {}
 
         def tarjeta(clave, valor, ancho=None, tamano=None, resolver=None):
-            control = TarjetaFlip(
+            control = TarjetaReloj(
                 valor,
                 ancho or ancho_digito,
                 alto_tarjeta,
                 tamano or tamano_digito,
                 resolver or (lambda texto: COLORES_DIGITOS.get(texto[-1:], BLANCO)),
             )
-            self._tarjetas_flip[clave] = control
+            self._tarjetas_reloj[clave] = control
+            control.establecer(valor)
             return control.control
 
         dia = f"{datos['dia_mes']:02d}"
@@ -694,12 +598,12 @@ class TiempoView:
         segundo = f"{datos['segundo']:02d}"
         mes = datos["mes"][:3].upper()
 
-        grupo_dia = self._grupo_tarjetas_flip(
+        grupo_dia = self._grupo_tarjetas_reloj(
             [tarjeta(f"dia_{indice}", valor) for indice, valor in enumerate(dia)],
             "DÍA",
             es_movil,
         )
-        grupo_mes = self._grupo_tarjetas_flip(
+        grupo_mes = self._grupo_tarjetas_reloj(
             [
                 tarjeta(
                     "mes",
@@ -712,22 +616,22 @@ class TiempoView:
             "MES",
             es_movil,
         )
-        grupo_anio = self._grupo_tarjetas_flip(
+        grupo_anio = self._grupo_tarjetas_reloj(
             [tarjeta(f"anio_{indice}", valor) for indice, valor in enumerate(anio)],
             "AÑO",
             es_movil,
         )
-        grupo_hora = self._grupo_tarjetas_flip(
+        grupo_hora = self._grupo_tarjetas_reloj(
             [tarjeta(f"hora_{indice}", valor) for indice, valor in enumerate(hora)],
             "HORA",
             es_movil,
         )
-        grupo_minuto = self._grupo_tarjetas_flip(
+        grupo_minuto = self._grupo_tarjetas_reloj(
             [tarjeta(f"minuto_{indice}", valor) for indice, valor in enumerate(minuto)],
             "MINUTO",
             es_movil,
         )
-        grupo_segundo = self._grupo_tarjetas_flip(
+        grupo_segundo = self._grupo_tarjetas_reloj(
             [tarjeta(f"segundo_{indice}", valor) for indice, valor in enumerate(segundo)],
             "SEGUNDO",
             es_movil,
@@ -738,7 +642,7 @@ class TiempoView:
             content=ft.Text(
                 ":",
                 size=24 if es_movil else 34,
-                color=ft.Colors.WHITE70,
+                color=MARRON_RELOJ_MEDIO,
                 weight=ft.FontWeight.BOLD,
             ),
         )
@@ -746,15 +650,9 @@ class TiempoView:
         def panel_reloj(titulo, icono, grupos):
             return ft.Container(
                 padding=8 if muy_estrecho else (10 if es_movil else 14),
-                bgcolor="#43261E",
-                border=ft.Border.all(1, "#754638"),
-                border_radius=8,
-                shadow=ft.BoxShadow(
-                    blur_radius=12,
-                    spread_radius=0,
-                    color=ft.Colors.with_opacity(0.24, "#2A1510"),
-                    offset=ft.Offset(0, 4),
-                ),
+                bgcolor=SUPERFICIE_PERLADA,
+                border=ft.Border.all(1.5, DORADO),
+                border_radius=16,
                 content=ft.Column(
                     tight=True,
                     spacing=9 if es_movil else 12,
@@ -769,7 +667,7 @@ class TiempoView:
                                 ft.Text(
                                     titulo,
                                     size=11 if es_movil else 13,
-                                    color=ft.Colors.WHITE,
+                                    color=TEXTO_PRINCIPAL,
                                     weight=ft.FontWeight.BOLD,
                                 ),
                             ],
@@ -786,12 +684,12 @@ class TiempoView:
                 ),
             )
 
-        self.reloj_fecha_flip = panel_reloj(
+        self.reloj_fecha = panel_reloj(
             "FECHA BÍBLICA",
             ft.Icons.CALENDAR_MONTH,
             [grupo_dia, grupo_mes, grupo_anio],
         )
-        self.reloj_hora_flip = panel_reloj(
+        self.reloj_hora = panel_reloj(
             "HORA BÍBLICA",
             ft.Icons.SCHEDULE,
             [
@@ -814,18 +712,31 @@ class TiempoView:
         )
         bajo = alto < 680
         self.datos_actuales = calcular_calendario_360(base_real=self.base_real)
-        self._configurar_relojes_flip(es_movil, bajo)
-        self._actualizar_textos(animar=False)
+        self._configurar_relojes(es_movil, bajo)
         self._iniciar_timer()
-        contenido = ft.Column(
-            expand=True,
-            spacing=8 if es_movil else 10,
-            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-            controls=[
-                self._herramientas_reloj(es_movil),
-                ft.Container(expand=True, content=self._panel_reloj(es_movil)),
-            ],
-        )
+        herramientas = self._herramientas_reloj(es_movil)
+        panel_reloj = self._panel_reloj(es_movil)
+        cuentas = self._panel_cuentas_dias(es_movil)
+        if es_movil:
+            # Una sola superficie desplazable evita que un panel expandido
+            # absorba el alto disponible y oculte los contadores inferiores.
+            contenido = ft.ListView(
+                expand=True,
+                spacing=8,
+                padding=0,
+                controls=[herramientas, panel_reloj, cuentas],
+            )
+        else:
+            contenido = ft.Column(
+                expand=True,
+                spacing=10,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[
+                    herramientas,
+                    ft.Container(expand=True, content=panel_reloj),
+                    cuentas,
+                ],
+            )
 
         return ft.Container(
             expand=True,
@@ -838,10 +749,9 @@ class TiempoView:
         if es_movil:
             contenido = ft.Column(
                 tight=True,
-                scroll=ft.ScrollMode.AUTO,
                 spacing=10,
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                controls=[self.reloj_fecha_flip, self.reloj_hora_flip],
+                controls=[self.reloj_fecha, self.reloj_hora],
             )
         else:
             contenido = ft.Row(
@@ -850,10 +760,10 @@ class TiempoView:
                 run_spacing=12,
                 alignment=ft.MainAxisAlignment.CENTER,
                 vertical_alignment=ft.CrossAxisAlignment.START,
-                controls=[self.reloj_fecha_flip, self.reloj_hora_flip],
+                controls=[self.reloj_fecha, self.reloj_hora],
             )
         return ft.Container(
-            expand=not es_movil,
+            expand=False if es_movil else True,
             bgcolor=ft.Colors.TRANSPARENT,
             padding=0,
             alignment=ft.Alignment(0, 0),
@@ -861,19 +771,123 @@ class TiempoView:
         )
 
     def _boton_herramienta_reloj(self, texto, icono, on_click, es_movil):
-        return ft.OutlinedButton(
-            texto,
-            icon=icono,
-            icon_color=DORADO,
-            width=134 if es_movil else 164,
-            height=34 if es_movil else 36,
-            style=ft.ButtonStyle(
-                color=ft.Colors.WHITE,
-                side=ft.BorderSide(1, ft.Colors.with_opacity(0.54, DORADO)),
-                padding=ft.Padding(8, 0, 8, 0),
-                text_style=ft.TextStyle(size=11 if es_movil else 12),
+        return ft.GestureDetector(
+            mouse_cursor=ft.MouseCursor.CLICK,
+            tooltip=texto,
+            on_tap=on_click,
+            content=ft.Container(
+                width=132 if es_movil else 158,
+                height=78 if es_movil else 88,
+                padding=8,
+                alignment=ft.Alignment(0, 0),
+                bgcolor=SUPERFICIE_PERLADA,
+                border=ft.Border.all(1.5, DORADO),
+                border_radius=14,
+                content=ft.Column(
+                    tight=True,
+                    spacing=6,
+                    alignment=ft.MainAxisAlignment.CENTER,
+                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=[
+                        ft.Icon(icono, size=25 if es_movil else 28, color=MARRON_RELOJ_MEDIO),
+                        ft.Text(
+                            texto,
+                            size=11 if es_movil else 12,
+                            weight=ft.FontWeight.BOLD,
+                            color=TEXTO_PRINCIPAL,
+                            text_align=ft.TextAlign.CENTER,
+                            max_lines=2,
+                        ),
+                    ],
+                ),
             ),
-            on_click=on_click,
+        )
+
+    def _tarjeta_cuenta_dias(self, titulo, fecha, icono, es_movil):
+        diferencia = (fecha.date() - datetime.now().date()).days
+        if diferencia > 0:
+            estado = "días restantes"
+            cantidad = diferencia
+        elif diferencia < 0:
+            estado = "días transcurridos"
+            cantidad = abs(diferencia)
+        else:
+            estado = "es hoy"
+            cantidad = 0
+        return ft.Container(
+            expand=not es_movil,
+            height=126,
+            padding=12,
+            alignment=ft.Alignment(0, 0),
+            bgcolor=SUPERFICIE_PERLADA,
+            border=ft.Border.all(1.5, DORADO),
+            border_radius=14,
+            content=ft.Column(
+                tight=True,
+                spacing=5,
+                alignment=ft.MainAxisAlignment.CENTER,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[
+                    ft.Row(
+                        tight=True,
+                        spacing=6,
+                        alignment=ft.MainAxisAlignment.CENTER,
+                        controls=[
+                            ft.Icon(icono, color=MARRON_RELOJ_MEDIO, size=20),
+                            ft.Text(
+                                titulo,
+                                expand=es_movil,
+                                size=12 if es_movil else 14,
+                                weight=ft.FontWeight.BOLD,
+                                color=TEXTO_PRINCIPAL,
+                                text_align=ft.TextAlign.CENTER,
+                                max_lines=2 if es_movil else 1,
+                                overflow=ft.TextOverflow.ELLIPSIS,
+                            ),
+                        ],
+                    ),
+                    ft.Text(
+                        f"{cantidad:,}".replace(",", "."),
+                        size=28 if es_movil else 34,
+                        weight=ft.FontWeight.BOLD,
+                        color=MARRON_RELOJ_MEDIO,
+                    ),
+                    ft.Text(
+                        estado,
+                        size=11,
+                        color=TEXTO_SECUNDARIO,
+                        text_align=ft.TextAlign.CENTER,
+                    ),
+                ],
+            ),
+        )
+
+    def _panel_cuentas_dias(self, es_movil):
+        tarjetas = [
+            self._tarjeta_cuenta_dias(
+                "Año 2000 bíblico · fecha estimada cercana al 11/04/2029",
+                FECHA_ANIO_2000,
+                ft.Icons.EVENT,
+                es_movil,
+            ),
+            self._tarjeta_cuenta_dias(
+                "Apofis · 13/04/2029",
+                FECHA_APOPHIS,
+                ft.Icons.TRACK_CHANGES,
+                es_movil,
+            ),
+        ]
+        if es_movil:
+            return ft.Column(
+                tight=True,
+                spacing=8,
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+                controls=tarjetas,
+            )
+        return ft.Row(
+            spacing=8,
+            alignment=ft.MainAxisAlignment.CENTER,
+            controls=tarjetas,
         )
 
     def _herramientas_reloj(self, es_movil):
@@ -882,12 +896,6 @@ class TiempoView:
                 "Almanaque",
                 ft.Icons.CALENDAR_MONTH,
                 self.abrir_almanaque,
-                es_movil,
-            ),
-            self._boton_herramienta_reloj(
-                "Lineas del Tiempo",
-                ft.Icons.TIMELINE,
-                self.abrir_lineas_tiempo,
                 es_movil,
             ),
             self._boton_herramienta_reloj(
@@ -908,9 +916,9 @@ class TiempoView:
             )
         if es_movil:
             return ft.Container(
-                padding=ft.Padding(8, 6, 8, 6),
+                padding=ft.Padding(8, 8, 8, 8),
                 border_radius=12,
-                bgcolor=ft.Colors.with_opacity(0.78, MARRON_RELOJ),
+                bgcolor=ft.Colors.TRANSPARENT,
                 content=ft.Row(
                     wrap=True,
                     spacing=6,
@@ -920,9 +928,9 @@ class TiempoView:
                 ),
             )
         return ft.Container(
-            padding=ft.Padding(10, 7, 10, 7),
+            padding=ft.Padding(10, 8, 10, 8),
             border_radius=14,
-            bgcolor=ft.Colors.with_opacity(0.78, MARRON_RELOJ),
+            bgcolor=ft.Colors.TRANSPARENT,
             content=ft.Row(
                 wrap=True,
                 spacing=8,
@@ -970,8 +978,57 @@ class TiempoView:
             ),
         )
         mostrar_dialogo(self.page, dialog)
+    def _tarjeta_paso_consulta(self, numero, titulo, contenido):
+        return ft.Container(
+            padding=12,
+            bgcolor=SUPERFICIE_PERLADA,
+            border=ft.Border.all(1, PERLA_BORDE),
+            border_radius=14,
+            content=ft.Column(
+                tight=True,
+                spacing=10,
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+                controls=[
+                    ft.Row(
+                        spacing=8,
+                        controls=[
+                            ft.Container(
+                                width=28,
+                                height=28,
+                                alignment=ft.Alignment(0, 0),
+                                bgcolor=MARRON_RELOJ_MEDIO,
+                                border_radius=14,
+                                content=ft.Text(
+                                    str(numero),
+                                    color=BLANCO,
+                                    weight=ft.FontWeight.BOLD,
+                                ),
+                            ),
+                            ft.Text(
+                                titulo,
+                                expand=True,
+                                weight=ft.FontWeight.BOLD,
+                                color=TEXTO_PRINCIPAL,
+                            ),
+                        ],
+                    ),
+                    contenido,
+                ],
+            ),
+        )
+
     def _panel_consulta(self, es_movil):
         self._actualizar_resultado_consulta_visible()
+        self.consulta_destino_panel.content = self._tarjeta_paso_consulta(
+            4,
+            "Calendario de destino",
+            self.consulta_calendario_destino,
+        )
+        self.consulta_conteo_panel.content = self._tarjeta_paso_consulta(
+            4,
+            "Cantidad y dirección",
+            self.consulta_desplazamiento,
+        )
         contenido = ft.Column(
             scroll=ft.ScrollMode.AUTO,
             spacing=14,
@@ -994,25 +1051,36 @@ class TiempoView:
                         ),
                     ],
                 ),
-                ft.Text(
-                    "Calendario de la fecha ingresada",
-                    size=12,
-                    color=TEXTO_SECUNDARIO,
-                    weight=ft.FontWeight.BOLD,
+                self._tarjeta_paso_consulta(
+                    1,
+                    "Seleccionar operación",
+                    self.consulta_operacion,
                 ),
-                self.consulta_calendario,
-                self.consulta_input,
-                ft.Text("Desplazar la fecha (opcional)", size=12, color=TEXTO_SECUNDARIO, weight=ft.FontWeight.BOLD),
-                self.consulta_desplazamiento,
-                ft.Text("Calendario de destino", size=12, color=TEXTO_SECUNDARIO, weight=ft.FontWeight.BOLD),
-                self.consulta_calendario_destino,
+                self._tarjeta_paso_consulta(
+                    2,
+                    "Calendario de inicio",
+                    self.consulta_calendario,
+                ),
+                self._tarjeta_paso_consulta(
+                    3,
+                    "Ingresar fecha",
+                    ft.Column(
+                        tight=True,
+                        spacing=10,
+                        controls=[
+                            self.consulta_input,
+                            self.consulta_opciones_biblicas,
+                            self.consulta_opciones_gregorianas,
+                        ],
+                    ),
+                ),
+                self.consulta_destino_panel,
+                self.consulta_conteo_panel,
                 ft.Text(
                     "Se usan variantes de cálculo documentadas. El calendario Hijri tabular puede diferir de la observación lunar local.",
                     size=11,
                     color=TEXTO_SECUNDARIO,
                 ),
-                self.consulta_opciones_biblicas,
-                self.consulta_opciones_gregorianas,
                 ft.Row(
                     spacing=8,
                     alignment=ft.MainAxisAlignment.START,
@@ -1030,6 +1098,7 @@ class TiempoView:
                 self.acciones_consulta,
             ],
         )
+        self._cambiar_operacion_consulta(actualizar=False)
         return panel_moderno(contenido, padding=14 if es_movil else 18, expand=True)
 
     def _ancho_dialogo_fecha(self, es_movil):
@@ -1052,6 +1121,20 @@ class TiempoView:
         seleccion = getattr(control, "selected", None) or []
         return seleccion[0] if seleccion else predeterminado
 
+    def _cambiar_operacion_consulta(self, e=None, actualizar=True):
+        convertir = self._valor_segmentado(
+            self.consulta_operacion, "convertir"
+        ) == "convertir"
+        self.consulta_destino_panel.visible = convertir
+        self.consulta_conteo_panel.visible = not convertir
+        self.consulta_resultado.value = ""
+        self._actualizar_resultado_consulta_visible()
+        if actualizar:
+            try:
+                self.page.update()
+            except (RuntimeError, AssertionError):
+                pass
+
     def _cambiar_tipo_consulta(self, e=None):
         es_biblico = (
             self._valor_segmentado(self.consulta_calendario, "biblico")
@@ -1059,6 +1142,12 @@ class TiempoView:
         )
         self.consulta_opciones_biblicas.visible = False
         self.consulta_opciones_gregorianas.visible = not es_biblico
+        self.consulta_input.label = "Fecha bíblica" if es_biblico else "Fecha gregoriana"
+        self.consulta_input.hint_text = (
+            "DD-MM-AAAA · días 1-30"
+            if es_biblico
+            else "DD-MM-AAAA"
+        )
         destino_equivalente = "gregoriano" if es_biblico else "biblico"
         opciones_destino = [
             ft.dropdown.Option(destino_equivalente, "Gregoriano" if es_biblico else "Bíblico"),
@@ -1110,7 +1199,7 @@ class TiempoView:
         )
         self.page.snack_bar.open = True
 
-    def _actualizar_textos(self, animar=True):
+    def _actualizar_textos(self):
         self.datos_actuales = calcular_calendario_360(base_real=self.base_real)
         datos = self.datos_actuales
         valores = {
@@ -1128,14 +1217,11 @@ class TiempoView:
 
         cambiadas = []
         for clave, valor in valores.items():
-            tarjeta = self._tarjetas_flip.get(clave)
+            tarjeta = self._tarjetas_reloj.get(clave)
             if tarjeta is None:
                 continue
-            if animar:
-                if tarjeta.preparar_cambio(valor):
-                    cambiadas.append(tarjeta)
-            else:
-                tarjeta.establecer(valor)
+            if tarjeta.establecer(valor):
+                cambiadas.append(tarjeta)
         return cambiadas
 
     def _iniciar_timer(self):
@@ -1147,6 +1233,8 @@ class TiempoView:
 
     def _anexar_conversion_destino(self, fecha, resultado):
         if not self._consulta_historica_activa:
+            return resultado
+        if self._valor_segmentado(self.consulta_operacion, "convertir") != "convertir":
             return resultado
         destino = self.consulta_calendario_destino.value or "gregoriano"
         nombres = {
@@ -1173,49 +1261,17 @@ class TiempoView:
             conversion = convertir_calendario_historico(fecha, destino)
         return f"{resultado}\n\n{nombres[destino]}:\n{conversion}"
 
-    def _refrescar_tarjetas_flip(self, tarjetas):
+    def _refrescar_tarjetas_reloj(self, tarjetas):
         controles = [tarjeta.control for tarjeta in tarjetas]
         if controles:
             self.page.update(*controles)
 
     async def _ciclo_reloj(self):
         while self.router.activo == "tiempo":
-            cambiadas = self._actualizar_textos(animar=True)
+            cambiadas = self._actualizar_textos()
             if cambiadas:
                 try:
-                    self._refrescar_tarjetas_flip(cambiadas)
-                except (RuntimeError, AssertionError):
-                    self._timer_activo = False
-                    return
-                await asyncio.sleep(0.025)
-                for tarjeta in cambiadas:
-                    tarjeta.iniciar_caida()
-                try:
-                    self._refrescar_tarjetas_flip(cambiadas)
-                except (RuntimeError, AssertionError):
-                    self._timer_activo = False
-                    return
-                await asyncio.sleep(0.24)
-                for tarjeta in cambiadas:
-                    tarjeta.preparar_reverso()
-                try:
-                    self._refrescar_tarjetas_flip(cambiadas)
-                except (RuntimeError, AssertionError):
-                    self._timer_activo = False
-                    return
-                await asyncio.sleep(0.025)
-                for tarjeta in cambiadas:
-                    tarjeta.completar_caida()
-                try:
-                    self._refrescar_tarjetas_flip(cambiadas)
-                except (RuntimeError, AssertionError):
-                    self._timer_activo = False
-                    return
-                await asyncio.sleep(0.24)
-                for tarjeta in cambiadas:
-                    tarjeta.terminar_caida()
-                try:
-                    self._refrescar_tarjetas_flip(cambiadas)
+                    self._refrescar_tarjetas_reloj(cambiadas)
                 except (RuntimeError, AssertionError):
                     self._timer_activo = False
                     return
@@ -1230,10 +1286,15 @@ class TiempoView:
             ocultar_teclado(self.page, e.control)
         try:
             dia, mes, anio = self._partes_fecha_consulta()
+            operacion = self._valor_segmentado(self.consulta_operacion, "convertir")
             try:
-                cantidad_dias = int((self.consulta_dias_input.value or "0").strip())
+                cantidad_dias = (
+                    int((self.consulta_dias_input.value or "0").strip())
+                    if operacion == "contar"
+                    else 0
+                )
             except ValueError as error:
-                raise ValueError("Ingrese una cantidad entera de días para desplazar la fecha.") from error
+                raise ValueError("Ingrese una cantidad entera de días para contar.") from error
             if cantidad_dias < 0:
                 raise ValueError("La cantidad de días debe ser 0 o mayor; elija la dirección aparte.")
             direccion = self._valor_segmentado(self.consulta_direccion, "adelante")
@@ -1265,7 +1326,8 @@ class TiempoView:
                     base_real=self.base_real,
                 )
                 self.consulta_resultado.value = (
-                    f"Fecha bíblica desplazada: {self._texto_fecha_biblica(anio, mes, dia)}"
+                    f"Fecha bíblica {'resultante' if operacion == 'contar' else 'de inicio'}: "
+                    f"{self._texto_fecha_biblica(anio, mes, dia)}"
                 )
                 self.consulta_resultado.value = self._anexar_conversion_destino(
                     fecha_exacta, self.consulta_resultado.value
@@ -1297,6 +1359,8 @@ class TiempoView:
                 alcance = self._valor_segmentado(
                     self.consulta_alcance, "exacta"
                 )
+                if operacion == "contar":
+                    alcance = "exacta"
                 if alcance == "edades":
                     posicion = ((datos["anio"] - 1) % 2000) + 1
                     edades = (
@@ -1313,7 +1377,8 @@ class TiempoView:
                     self.consulta_resultado.value = "\n".join(lineas)
                 else:
                     self.consulta_resultado.value = (
-                        f"Fecha gregoriana desplazada: {fecha_dia:02d}-{fecha_mes:02d}-{fecha_anio:04d} {fecha_era}"
+                        f"Fecha gregoriana {'resultante' if operacion == 'contar' else 'de inicio'}: "
+                        f"{fecha_dia:02d}-{fecha_mes:02d}-{fecha_anio:04d} {fecha_era}"
                     )
                 self.consulta_resultado.value = self._anexar_conversion_destino(
                     fecha, self.consulta_resultado.value
@@ -1333,6 +1398,7 @@ class TiempoView:
         self.consulta_calendario.selected = ["gregoriano"]
         self.consulta_era.selected = ["DC"]
         self.consulta_dias_input.value = "0"
+        self.consulta_operacion.selected = ["convertir"]
         self._cambiar_tipo_consulta()
         self.calcular_consulta()
 

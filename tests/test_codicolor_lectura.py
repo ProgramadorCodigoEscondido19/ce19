@@ -21,6 +21,7 @@ from pathlib import Path
 from router import Router
 from vistas.analizador_colores import AnalizadorColoresView
 from vistas.biblia import BibliaView
+from services.contenido_biblia_service import ContenidoBibliaService
 
 
 def pagina(ancho=390):
@@ -138,8 +139,28 @@ class CodicolorTest(unittest.TestCase):
                 encabezado = seccion.controls[0].content.controls[0].value
                 self.assertIn(resultado["diccionario_nombre"], encabezado)
                 self.assertEqual(len(seccion.controls), 8)
-                self.assertEqual(seccion.controls[4].content.controls[0].value, "Cantidad de colores en las palabras")
-                self.assertEqual(seccion.controls[5].content.controls[0].value, "Cantidad del texto")
+                titulos_desplegables = [
+                    seccion.controls[indice].content.title.value
+                    for indice in range(2, 6)
+                ]
+                self.assertEqual(
+                    titulos_desplegables,
+                    [
+                        "Detalle y estadísticas",
+                        "Análisis primario",
+                        "Análisis secundario",
+                        "Análisis terciario",
+                    ],
+                )
+                self.assertTrue(
+                    all(not seccion.controls[indice].content.expanded for indice in range(2, 6))
+                )
+                # El contenido pesado no se crea hasta abrir la sección.
+                detalle = seccion.controls[2].content
+                self.assertIsNone(detalle.controls[0].content)
+                detalle.expanded = True
+                detalle.on_change(SimpleNamespace(control=detalle, data="true"))
+                self.assertIsNotNone(detalle.controls[0].content)
                 for indice, metodo in enumerate(("guardar_resultado", "abrir_opciones_pdf", "abrir_opciones_copiado")):
                     with patch.object(vista, metodo) as accion:
                         seccion.controls[6].controls[indice].on_click(None)
@@ -165,6 +186,61 @@ class CodicolorTest(unittest.TestCase):
         for texto, valores, esperado in (("אב 19", {"א": 10, "ב": 20}, 40),
                                          ("άλφα", {"Α": 5, "Λ": 10, "Φ": 20}, 40)):
             self.assertEqual(analizar_codigo_visual(texto, valores)["total_codigo"], esperado)
+
+    def test_contenido_y_mapas_biblicos_estan_disponibles(self):
+        mapas = ContenidoBibliaService.mapas()
+        self.assertEqual(len(mapas), 12)
+        self.assertTrue(all(Path(mapa["ruta"]).is_file() for mapa in mapas))
+        self.assertEqual(len(ContenidoBibliaService.bloques()), 75)
+        self.assertIn("Mois", ContenidoBibliaService.detalle_libro("Éxodo"))
+        self.assertEqual(
+            ContenidoBibliaService.detalle_libro("1 Samuel"),
+            ContenidoBibliaService.detalle_libro("2 Samuel"),
+        )
+        page = pagina(1280)
+        vista = BibliaView(page, Router(page, 4))
+        vista.testamento_actual = "antiguo"
+        vista.grupo_actual = "TA"
+        tarjeta = vista._tarjeta_libro(vista.libros[0])
+        self.assertIsNotNone(tarjeta.tooltip)
+        self.assertIn(vista.libros[0]["nombre"], tarjeta.tooltip.message)
+        vista.panel_lectura = ft.Column()
+        vista._render_mapas_biblia()
+        self.assertEqual(len(vista.panel_lectura.controls), 2)
+        self.assertEqual(len(vista.panel_lectura.controls[1].controls), 12)
+
+    def test_pagina_de_libros_construye_sus_tarjetas(self):
+        page = pagina(1280)
+        vista = BibliaView(page, Router(page, 4))
+        vista.testamento_actual = "antiguo"
+        vista.grupo_actual = "TA"
+        vista.panel_lectura = ft.Column()
+
+        vista._render_libros()
+
+        self.assertEqual(len(vista.panel_lectura.controls), 2)
+        fila = vista.panel_lectura.controls[1]
+        self.assertIsInstance(fila, ft.Row)
+        self.assertEqual(len(fila.controls), len(vista._libros_grupo_actual()))
+        self.assertGreater(len(fila.controls), 0)
+
+    def test_navegacion_movil_solo_reaparece_junto_al_titulo(self):
+        page = pagina(390)
+        vista = BibliaView(page, Router(page, 4))
+        vista._barra_ruta_control = ft.Container(visible=True)
+        vista._riel_lectura_control = ft.Container(visible=True)
+
+        vista._al_desplazar_lectura_movil(SimpleNamespace(pixels=240, event_type="end"))
+        self.assertFalse(vista._barra_ruta_control.visible)
+        self.assertFalse(vista._riel_lectura_control.visible)
+
+        vista._al_desplazar_lectura_movil(SimpleNamespace(pixels=90, event_type="end"))
+        self.assertFalse(vista._barra_ruta_control.visible)
+        self.assertFalse(vista._riel_lectura_control.visible)
+
+        vista._al_desplazar_lectura_movil(SimpleNamespace(pixels=20, event_type="end"))
+        self.assertTrue(vista._barra_ruta_control.visible)
+        self.assertTrue(vista._riel_lectura_control.visible)
 
     def test_comparar_personalizados_y_copiado(self):
         page = pagina()

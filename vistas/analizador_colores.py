@@ -22,6 +22,7 @@ from ui.dialogos import cerrar_dialogo, mostrar_dialogo
 from ui.responsive import Responsive
 from ui.teclado import ocultar_teclado
 from ui.sonidos import reproducir_resultado_8
+from ui.selector_biblia import SelectorBibliaCuadricula, expandir_seleccion_biblica
 from ui.tema import (
     BLANCO,
     MARRON,
@@ -91,14 +92,17 @@ class AnalizadorColoresView:
         self.resultados_comparacion = []
         self.diccionarios_seleccionados = [AlfabetosService.obtener()["id"]]
         self.ultimo_archivo_tarjeta = None
-        self.escala_vista = 0.86
+        self.tamano_vista = 12
+        self.escala_vista = self.tamano_vista / 14
         self.dialogo_importar = None
         self.file_picker_pdf = None
         self._version_analisis = 0
         self._limites_detalle = {}
+        self.mostrar_desarrollo = True
+        self._selector_importacion = None
 
-        self.libros = BibliaService.nombres_libros()
-        libro_inicial = self.libros[0] if self.libros else ""
+        self.libros_datos = BibliaService.libros()
+        self.libros = [str(libro.get("nombre") or "") for libro in self.libros_datos]
 
         self.texto = ft.TextField(
             label="Texto",
@@ -114,68 +118,12 @@ class AnalizadorColoresView:
             on_tap_outside=lambda e: ocultar_teclado(self.page, e.control),
         )
 
-        self.origen_biblia = ft.Dropdown(
-            label="Importar",
-            value="Texto escrito",
-            dense=True,
-            options=[
-                ft.dropdown.Option("Texto escrito"),
-                ft.dropdown.Option("Biblia completa"),
-                ft.dropdown.Option("Libro"),
-                ft.dropdown.Option("Capitulo", text="Capítulo"),
-                ft.dropdown.Option("Versiculos", text="Versículos"),
-            ],
-            on_select=self._actualizar_importador,
-        )
-        self.libro_biblia = ft.Dropdown(
-            label="Libro desde",
-            value=libro_inicial,
-            dense=True,
-            options=[ft.dropdown.Option(nombre) for nombre in self.libros],
-            on_select=self._actualizar_importador,
-        )
-        self.libro_hasta_biblia = ft.Dropdown(
-            label="Libro hasta",
-            value=libro_inicial,
-            dense=True,
-            options=[ft.dropdown.Option(nombre) for nombre in self.libros],
-            on_select=self._actualizar_importador,
-        )
-        self.capitulo_biblia = ft.Dropdown(
-            label="Capítulo desde",
-            value="1",
-            dense=True,
-            options=[],
-            on_select=self._actualizar_importador,
-        )
-        self.capitulo_hasta_biblia = ft.Dropdown(
-            label="Capítulo hasta",
-            value="1",
-            dense=True,
-            options=[],
-            on_select=self._actualizar_importador,
-        )
-        self.versiculo_desde = ft.Dropdown(
-            label="Desde",
-            value="1",
-            dense=True,
-            options=[],
-            on_select=self._actualizar_importador,
-        )
-        self.versiculo_hasta = ft.Dropdown(
-            label="Hasta",
-            value="1",
-            dense=True,
-            options=[],
-        )
-
         self.panel_resultado = ft.Column(
             expand=True,
             spacing=10,
             scroll=ft.ScrollMode.AUTO,
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
         )
-        self._actualizar_importador()
 
     def _on_resize(self, e):
         self.router.refrescar()
@@ -207,86 +155,82 @@ class AnalizadorColoresView:
         )
 
     def _contenido(self):
-        entrada = self._panel_entrada()
         salida = self._panel_salida()
-
-        if self.responsive.is_mobile():
-            return ft.Column(
-                expand=True,
-                spacing=6,
-                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
-                controls=[entrada, salida],
-            )
-
-        if self.responsive.is_desktop():
-            return ft.Column(
-                expand=True,
-                spacing=6,
-                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
-                controls=[
-                    entrada,
-                    ft.Container(expand=True, content=salida),
-                ],
-            )
-
-        return ft.Column(
+        return ft.Stack(
             expand=True,
-            spacing=6,
-            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
             controls=[
-                entrada,
-                ft.Container(expand=True, content=salida),
+                ft.Container(
+                    expand=True,
+                    padding=ft.Padding(left=0, top=58, right=0, bottom=0),
+                    content=salida,
+                ),
+                ft.Container(right=6, top=4, content=self._panel_entrada()),
             ],
         )
 
     def _panel_entrada(self):
+        def flotante(control):
+            return ft.Container(
+                width=46,
+                height=46,
+                alignment=ft.Alignment(0, 0),
+                bgcolor=ft.Colors.with_opacity(0.82, BLANCO),
+                border=ft.Border.all(1, BORDE_SUAVE),
+                border_radius=12,
+                shadow=sombra_suave(0.06, 12, 0, 3),
+                content=control,
+            )
+
         controles = ft.Row(
-            wrap=True,
-            spacing=8,
-            run_spacing=8,
+            tight=True,
+            spacing=6,
             alignment=ft.MainAxisAlignment.END,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
             controls=[
-                ft.ElevatedButton("Texto", icon=ft.Icons.TEXT_FIELDS, on_click=self.abrir_texto),
-                ft.OutlinedButton("Importar", icon=ft.Icons.DOWNLOAD, on_click=self.abrir_importar),
-                ft.OutlinedButton("Diccionarios / Comparar", icon=ft.Icons.COMPARE_ARROWS, on_click=self.abrir_diccionarios),
-                ft.IconButton(icon=ft.Icons.CLEAR, tooltip="Limpiar análisis", on_click=self.limpiar),
-                ft.IconButton(icon=ft.Icons.ZOOM_OUT, tooltip="Achicar vista", on_click=lambda e: self._cambiar_escala(-0.08)),
-                ft.Text(f"{int(self.escala_vista * 100)}%", size=12, weight=ft.FontWeight.BOLD, color=TEXTO_SECUNDARIO),
-                ft.IconButton(icon=ft.Icons.ZOOM_IN, tooltip="Agrandar vista", on_click=lambda e: self._cambiar_escala(0.08)),
+                flotante(
+                    ft.IconButton(
+                        icon=ft.Icons.TEXT_FIELDS,
+                        icon_color=PURPURA_IOS,
+                        tooltip="Ingresar texto",
+                        on_click=self.abrir_texto,
+                    )
+                ),
+                flotante(
+                    ft.IconButton(
+                        icon=ft.Icons.DELETE_OUTLINE,
+                        icon_color=ft.Colors.RED_700,
+                        tooltip="Borrar texto y análisis",
+                        on_click=self.limpiar,
+                    )
+                ),
+                flotante(
+                    ft.PopupMenuButton(
+                        icon=ft.Icons.HANDYMAN_OUTLINED,
+                        tooltip="Herramientas de CODICOLOR",
+                        icon_color=PURPURA_IOS,
+                        items=[
+                            ft.PopupMenuItem(
+                                "Comparar diccionarios",
+                                icon=ft.Icons.COMPARE_ARROWS,
+                                on_click=self.abrir_diccionarios,
+                            ),
+                            ft.PopupMenuItem(
+                                "Tamaño de visualización",
+                                icon=ft.Icons.ZOOM_IN,
+                                on_click=self.dialog_tamano_vista,
+                            ),
+                            ft.PopupMenuItem(
+                                "Mostrar desarrollo al codificar",
+                                icon=ft.Icons.UNFOLD_MORE,
+                                checked=self.mostrar_desarrollo,
+                                on_click=self._alternar_desarrollo,
+                            ),
+                        ],
+                    )
+                ),
             ],
         )
-
-        return self._card(
-            ft.Row(
-                wrap=True,
-                spacing=12,
-                run_spacing=8,
-                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                controls=[
-                    ft.Row(
-                        tight=True,
-                        spacing=10,
-                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                        controls=[
-                            ft.Container(
-                                width=40,
-                                height=40,
-                                border_radius=14,
-                                bgcolor=PERLA_PURPURA,
-                                alignment=ft.Alignment(0, 0),
-                                content=ft.Icon(ft.Icons.COLOR_LENS, color=PURPURA_IOS, size=22),
-                            ),
-                            ft.Text("Codicolor", size=24, weight=ft.FontWeight.BOLD, color=TEXTO_PRINCIPAL),
-                        ],
-                    ),
-                    controles,
-                ],
-            ),
-            padding=10,
-            expand=False,
-        )
+        return controles
 
     def abrir_texto(self, e=None):
         ancho = min(760, max(320, int((self.responsive.width() or 760) * 0.72)))
@@ -314,76 +258,161 @@ class AnalizadorColoresView:
             cerrar()
             self.analizar()
 
+        def importar(ev=None):
+            self.texto.value = entrada.value or ""
+            cerrar()
+            self.abrir_importar()
+
         dialog = ft.AlertDialog(
-            modal=True,
+            modal=False,
             title=ft.Text("Texto a analizar"),
             content=ft.Container(width=ancho, height=alto, content=entrada),
             actions=[
                 ft.TextButton("Cancelar", on_click=cerrar),
+                ft.OutlinedButton(
+                    "Importar Biblia",
+                    icon=ft.Icons.DOWNLOAD,
+                    on_click=importar,
+                ),
                 ft.ElevatedButton("Aceptar", icon=ft.Icons.CHECK, on_click=aceptar),
             ],
             actions_alignment=ft.MainAxisAlignment.END,
         )
-        mostrar_dialogo(self.page, dialog, cerrar_al_tocar_fuera=False)
+        mostrar_dialogo(self.page, dialog)
 
     def abrir_importar(self, e=None):
-        ancho = min(860, max(330, int((self.responsive.width() or 860) * 0.78)))
-
-        def cerrar(ev=None):
-            self.dialogo_importar = None
-            cerrar_dialogo(self.page, dialog)
-
-        dialog = ft.AlertDialog(
-            modal=True,
-            title=ft.Text("Importar segmentos de Biblia"),
-            content=ft.Container(width=ancho, content=self._panel_importar_biblia()),
-            actions=[ft.TextButton("Cerrar", on_click=cerrar)],
-            actions_alignment=ft.MainAxisAlignment.END,
-            scrollable=True,
+        self._selector_importacion = SelectorBibliaCuadricula(
+            self.page,
+            self.libros_datos,
+            self._importar_seleccion_cuadricula,
+            titulo="Importar fragmentos de Biblia",
+            alcances=("versiculos", "capitulos", "libros"),
+            alcance_inicial="versiculos",
         )
-        self.dialogo_importar = dialog
-        mostrar_dialogo(self.page, dialog, cerrar_al_tocar_fuera=False)
+        self._selector_importacion.abrir()
 
-    def _cambiar_escala(self, delta):
-        self.escala_vista = max(0.42, min(1.18, self.escala_vista + delta))
+    def _importar_seleccion_cuadricula(self, seleccion):
+        claves = expandir_seleccion_biblica(self.libros_datos, seleccion)
+        textos = []
+        for clave in claves:
+            try:
+                libro, capitulo, versiculo = clave.rsplit("|", 2)
+                capitulo = int(capitulo)
+                versiculo = int(versiculo)
+                contenido = BibliaService.obtener_capitulo(libro, capitulo)
+                if 0 < versiculo <= len(contenido):
+                    textos.append(str(contenido[versiculo - 1]))
+            except (TypeError, ValueError, IndexError):
+                continue
+        if not textos:
+            self._snack("La selección no contiene versículos para importar.")
+            return
+        self.texto.value = " ".join(textos)
+        self.texto.label = f"Fragmentos de Biblia · {len(claves)} versículos"
+        self.analizar()
+
+    def _alternar_desarrollo(self, e=None):
+        self.mostrar_desarrollo = not self.mostrar_desarrollo
+        try:
+            if e is not None and getattr(e, "control", None) is not None:
+                e.control.checked = self.mostrar_desarrollo
+                e.control.update()
+        except (RuntimeError, AssertionError, AttributeError):
+            pass
         if self.resultado:
             self._render_resultado()
         else:
             self.router.refrescar()
+
+    def _establecer_tamano_vista(self, valor):
+        tamano = max(8, min(22, int(round(float(valor)))))
+        if tamano == self.tamano_vista:
+            return
+        self.tamano_vista = tamano
+        self.escala_vista = tamano / 14
+        if self.resultado:
+            self._render_resultado()
+
+    def dialog_tamano_vista(self, e=None):
+        valor_actual = ft.Text(
+            str(self.tamano_vista),
+            size=20,
+            weight=ft.FontWeight.BOLD,
+            color=PURPURA_IOS,
+            text_align=ft.TextAlign.CENTER,
+        )
+        muestra = ft.Text(
+            "Vista de CODICOLOR",
+            size=self.tamano_vista,
+            weight=ft.FontWeight.BOLD,
+            color=TEXTO_PRINCIPAL,
+            text_align=ft.TextAlign.CENTER,
+        )
+
+        def previsualizar(evento):
+            valor = max(8, min(22, int(round(float(evento.control.value)))))
+            valor_actual.value = str(valor)
+            muestra.size = valor
+            try:
+                self.page.update(valor_actual, muestra)
+            except (RuntimeError, AssertionError, AttributeError):
+                pass
+
+        def aplicar(evento=None):
+            control = getattr(evento, "control", None)
+            valor = getattr(control, "value", barra.value)
+            self._establecer_tamano_vista(valor)
+
+        def cerrar(evento=None):
+            self._establecer_tamano_vista(barra.value)
+            cerrar_dialogo(self.page, dialog)
+
+        barra = ft.Slider(
+            min=8,
+            max=22,
+            divisions=14,
+            value=self.tamano_vista,
+            label="{value:.0f}",
+            active_color=PURPURA_IOS,
+            mouse_cursor=ft.MouseCursor.CLICK,
+            on_change=previsualizar,
+            on_change_end=aplicar,
+        )
+        dialog = ft.AlertDialog(
+            modal=False,
+            title=ft.Text("Tamaño de visualización"),
+            content=ft.Container(
+                width=340 if self.responsive.is_mobile() else 460,
+                content=ft.Column(
+                    tight=True,
+                    spacing=14,
+                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=[
+                        muestra,
+                        ft.Row(
+                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                            controls=[
+                                ft.Text("8", color=TEXTO_SECUNDARIO),
+                                ft.Container(expand=True, content=barra),
+                                ft.Text("22", color=TEXTO_SECUNDARIO),
+                            ],
+                        ),
+                        valor_actual,
+                    ],
+                ),
+            ),
+            actions=[ft.TextButton("Cerrar", on_click=cerrar)],
+        )
+        mostrar_dialogo(self.page, dialog)
+
+    def _cambiar_escala(self, delta):
+        self._establecer_tamano_vista(self.tamano_vista + delta)
 
     def _tam(self, valor, minimo=None):
         ajustado = int(round(valor * self.escala_vista))
         if minimo is not None:
             return max(minimo, ajustado)
         return ajustado
-
-    def _panel_importar_biblia(self):
-        controles = [
-            ft.Text("Importar segmentos de Biblia", size=13, weight=ft.FontWeight.BOLD, color=TEXTO_PRINCIPAL),
-            ft.Row(
-                wrap=True,
-                spacing=8,
-                run_spacing=8,
-                controls=[
-                    ft.Container(width=150, content=self.origen_biblia),
-                    ft.Container(width=170, content=self.libro_biblia),
-                    ft.Container(width=170, content=self.libro_hasta_biblia),
-                    ft.Container(width=112, content=self.capitulo_biblia),
-                    ft.Container(width=112, content=self.capitulo_hasta_biblia),
-                    ft.Container(width=96, content=self.versiculo_desde),
-                    ft.Container(width=96, content=self.versiculo_hasta),
-                    ft.ElevatedButton("Importar", icon=ft.Icons.DOWNLOAD, on_click=self.importar_biblia),
-                ],
-            ),
-        ]
-        return ft.Container(
-            padding=10,
-            bgcolor=ft.Colors.with_opacity(0.90, BLANCO),
-            border=ft.Border.all(1, PERLA_BORDE),
-            border_radius=18,
-            shadow=sombra_suave(0.035, 12, 0, 4),
-            content=ft.Column(tight=True, spacing=8, controls=controles),
-        )
 
     def _panel_salida(self):
         if not self.resultado:
@@ -422,118 +451,6 @@ class AnalizadorColoresView:
             except ValueError:
                 pass
         return NEGRO
-
-    def _actualizar_importador(self, e=None):
-        libro = self.libro_biblia.value or (self.libros[0] if self.libros else "")
-        if not self.libro_hasta_biblia.value:
-            self.libro_hasta_biblia.value = libro
-        cantidad_capitulos = BibliaService.cantidad_capitulos(libro) or 1
-        self.capitulo_biblia.options = [ft.dropdown.Option(str(i)) for i in range(1, cantidad_capitulos + 1)]
-        self.capitulo_hasta_biblia.options = [ft.dropdown.Option(str(i)) for i in range(1, cantidad_capitulos + 1)]
-        if not self.capitulo_biblia.value or int(self.capitulo_biblia.value) > cantidad_capitulos:
-            self.capitulo_biblia.value = "1"
-        if not self.capitulo_hasta_biblia.value or int(self.capitulo_hasta_biblia.value) > cantidad_capitulos:
-            self.capitulo_hasta_biblia.value = self.capitulo_biblia.value
-
-        capitulo = int(self.capitulo_biblia.value or 1)
-        cantidad_versiculos = len(BibliaService.obtener_capitulo(libro, capitulo)) or 1
-        opciones_versiculos = [ft.dropdown.Option(str(i)) for i in range(1, cantidad_versiculos + 1)]
-        self.versiculo_desde.options = opciones_versiculos
-        self.versiculo_hasta.options = [ft.dropdown.Option(str(i)) for i in range(1, cantidad_versiculos + 1)]
-        if not self.versiculo_desde.value or int(self.versiculo_desde.value) > cantidad_versiculos:
-            self.versiculo_desde.value = "1"
-        if not self.versiculo_hasta.value or int(self.versiculo_hasta.value) > cantidad_versiculos:
-            self.versiculo_hasta.value = self.versiculo_desde.value
-
-        modo = self.origen_biblia.value
-        self.libro_biblia.visible = modo in ("Libro", "Capitulo", "Versiculos")
-        self.libro_hasta_biblia.visible = modo == "Libro"
-        self.capitulo_biblia.visible = modo in ("Capitulo", "Versiculos")
-        self.capitulo_hasta_biblia.visible = modo == "Capitulo"
-        self.versiculo_desde.visible = modo == "Versiculos"
-        self.versiculo_hasta.visible = modo == "Versiculos"
-
-        try:
-            for control in (
-                self.libro_biblia,
-                self.libro_hasta_biblia,
-                self.capitulo_biblia,
-                self.capitulo_hasta_biblia,
-                self.versiculo_desde,
-                self.versiculo_hasta,
-            ):
-                control.update()
-        except (RuntimeError, AssertionError):
-            pass
-
-    def importar_biblia(self, e=None):
-        modo = self.origen_biblia.value
-        libro = self.libro_biblia.value or (self.libros[0] if self.libros else "")
-        libro_hasta = self.libro_hasta_biblia.value or libro
-        capitulo = int(self.capitulo_biblia.value or 1)
-        capitulo_hasta = int(self.capitulo_hasta_biblia.value or capitulo)
-
-        if modo == "Texto escrito":
-            self._snack("Selecciona Biblia completa, Libro, Capítulo o Versículos.")
-            return
-
-        if modo == "Biblia completa":
-            partes = []
-            for item_libro in BibliaService.libros():
-                for cap in item_libro.get("capitulos", []):
-                    partes.extend(str(v) for v in cap)
-            referencia = "Biblia completa"
-            texto = " ".join(partes)
-        elif modo == "Libro":
-            nombres = self._rango_libros(libro, libro_hasta)
-            partes = []
-            for nombre_libro in nombres:
-                item = BibliaService.libro_por_nombre(nombre_libro)
-                for cap in (item or {}).get("capitulos", []):
-                    partes.extend(str(v) for v in cap)
-            referencia = libro if libro == libro_hasta else f"{libro} - {libro_hasta}"
-            texto = " ".join(partes)
-        elif modo == "Capitulo":
-            if capitulo_hasta < capitulo:
-                capitulo, capitulo_hasta = capitulo_hasta, capitulo
-            partes = []
-            for numero_capitulo in range(capitulo, capitulo_hasta + 1):
-                partes.extend(str(v) for v in BibliaService.obtener_capitulo(libro, numero_capitulo))
-            referencia = f"{libro} {capitulo}" if capitulo == capitulo_hasta else f"{libro} {capitulo}-{capitulo_hasta}"
-            texto = " ".join(partes)
-        else:
-            desde = int(self.versiculo_desde.value or 1)
-            hasta = int(self.versiculo_hasta.value or desde)
-            if hasta < desde:
-                desde, hasta = hasta, desde
-            cap = BibliaService.obtener_capitulo(libro, capitulo)
-            textos = [str(cap[i - 1]) for i in range(desde, min(hasta, len(cap)) + 1)]
-            referencia = f"{libro} {capitulo}:{desde}" if desde == hasta else f"{libro} {capitulo}:{desde}-{hasta}"
-            texto = " ".join(textos)
-
-        self.texto.value = texto
-        self.texto.label = referencia
-        if self.dialogo_importar:
-            dialogo = self.dialogo_importar
-            self.dialogo_importar = None
-            cerrar_dialogo(self.page, dialogo)
-        self.page.update()
-        self.analizar()
-
-    def _rango_libros(self, desde, hasta):
-        if not self.libros:
-            return []
-        try:
-            inicio = self.libros.index(desde)
-        except ValueError:
-            inicio = 0
-        try:
-            fin = self.libros.index(hasta)
-        except ValueError:
-            fin = inicio
-        if fin < inicio:
-            inicio, fin = fin, inicio
-        return self.libros[inicio:fin + 1]
 
     def limpiar(self, e=None):
         self.resultados_comparacion = []
@@ -695,11 +612,43 @@ class AnalizadorColoresView:
                         horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
                         controls=[
                             self._encabezado_resultado(),
-                            self._bloques_caracteres(),
-                            self._resumen_codigo(),
-                            self._panel_suma_resultados(),
-                            self._panel_cantidad_colores(),
-                            self._panel_contador_texto(),
+                            self._resumen_resultados_compacto(),
+                            self._seccion_desplegable(
+                                "Detalle y estadísticas",
+                                f"{self.resultado.get('total_letras', 0)} caracteres · {self.resultado.get('cantidad_palabras', 0)} palabras",
+                                lambda: ft.Column(
+                                    tight=True,
+                                    spacing=8,
+                                    controls=[
+                                        self._bloques_caracteres(),
+                                        self._panel_cantidad_colores(),
+                                        self._panel_contador_texto(),
+                                    ],
+                                ),
+                                ft.Icons.TEXT_FORMAT,
+                                resultado,
+                            ),
+                            self._seccion_desplegable(
+                                "Análisis primario",
+                                f"Resultado: {self.resultado.get('resultado_final', 0)}",
+                                self._panel_analisis_primario,
+                                ft.Icons.FILTER_1,
+                                resultado,
+                            ),
+                            self._seccion_desplegable(
+                                "Análisis secundario",
+                                f"Resultado sin reducir: {sum(valores_terciarios_colores(self.resultado))}",
+                                self._panel_analisis_secundario,
+                                ft.Icons.FILTER_2,
+                                resultado,
+                            ),
+                            self._seccion_desplegable(
+                                "Análisis terciario",
+                                f"Resultado sin reducir: {sum(valores_secundarios_colores(self.resultado))}",
+                                self._panel_analisis_terciario,
+                                ft.Icons.FILTER_3,
+                                resultado,
+                            ),
                             self._acciones_resultado(resultado),
                             ft.Divider(height=self._tam(24, 12), color=PERLA_BORDE),
                         ],
@@ -708,6 +657,88 @@ class AnalizadorColoresView:
         finally:
             self.resultado = resultado_activo
         self.page.update()
+
+    def _seccion_desplegable(self, titulo, subtitulo, constructor, icono, resultado):
+        contenido = ft.Container()
+        estado = {"cargado": False}
+
+        def al_cambiar(evento):
+            expandido = bool(getattr(evento.control, "expanded", False))
+            dato_evento = str(getattr(evento, "data", "")).lower()
+            expandido = expandido or dato_evento in ("true", "1", "open")
+            if not expandido or estado["cargado"]:
+                return
+            resultado_anterior = self.resultado
+            try:
+                self.resultado = resultado
+                contenido.content = constructor()
+                estado["cargado"] = True
+            finally:
+                self.resultado = resultado_anterior
+            try:
+                contenido.update()
+            except (RuntimeError, AssertionError, AttributeError):
+                pass
+
+        return ft.Container(
+            visible=self.mostrar_desarrollo,
+            bgcolor=ft.Colors.WHITE,
+            border=ft.Border.all(1, PERLA_BORDE),
+            border_radius=12,
+            clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
+            content=ft.ExpansionTile(
+                title=ft.Text(titulo, weight=ft.FontWeight.BOLD, color=TEXTO_PRINCIPAL),
+                subtitle=ft.Text(subtitulo, size=12, color=TEXTO_SECUNDARIO),
+                leading=icono,
+                # Los cálculos ya están completos; los controles pesados se
+                # construyen únicamente al abrir cada sección.
+                expanded=False,
+                maintain_state=True,
+                on_change=al_cambiar,
+                controls_padding=ft.Padding(left=8, top=0, right=8, bottom=10),
+                controls=[contenido],
+            ),
+        )
+
+    def _resumen_resultados_compacto(self):
+        primario = int(self.resultado.get("resultado_final", 0) or 0)
+        secundario = sum(valores_terciarios_colores(self.resultado))
+        terciario = sum(valores_secundarios_colores(self.resultado))
+        suma = suma_resultados_colores(self.resultado)
+
+        def tarjeta(etiqueta, valor, destacada=False):
+            return ft.Container(
+                width=150 if not self.responsive.is_mobile() else 132,
+                padding=10,
+                bgcolor=PERLA_PURPURA if destacada else ft.Colors.WHITE,
+                border=ft.Border.all(1.5 if destacada else 1, PURPURA_IOS if destacada else PERLA_BORDE),
+                border_radius=10,
+                content=ft.Column(
+                    tight=True,
+                    spacing=3,
+                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=[
+                        ft.Text(etiqueta, size=11, color=TEXTO_SECUNDARIO, text_align=ft.TextAlign.CENTER),
+                        ft.Text(str(valor), size=self._tam(25, 17), weight=ft.FontWeight.BOLD, color=TEXTO_PRINCIPAL),
+                    ],
+                ),
+            )
+
+        return self._card(
+            ft.Row(
+                wrap=True,
+                alignment=ft.MainAxisAlignment.CENTER,
+                spacing=8,
+                run_spacing=8,
+                controls=[
+                    tarjeta("Primario", primario),
+                    tarjeta("Secundario", secundario),
+                    tarjeta("Terciario", terciario),
+                    tarjeta("Suma de resultados", suma, destacada=True),
+                ],
+            ),
+            padding=10,
+        )
 
     def _panel_comparacion(self):
         return self._panel_analisis("COMPARACIÓN DE DICCIONARIOS", [

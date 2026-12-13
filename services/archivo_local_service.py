@@ -66,10 +66,19 @@ class ArchivoLocalService:
         titulo,
     ):
         picker = cls._picker(page)
+        plataforma = getattr(page, "platform", None)
+        es_movil = plataforma in (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS)
+        # Android agrega la extensión canónica del JPEG al nombre recibido.
+        # Si enviamos también ".jpg", algunos proveedores crean ".jpg.jpeg".
+        nombre_selector = (
+            Path(nombre_archivo).stem
+            if es_movil and extension in {"jpg", "jpeg"}
+            else nombre_archivo
+        )
         try:
             destino = await picker.save_file(
                 dialog_title=titulo,
-                file_name=nombre_archivo,
+                file_name=nombre_selector,
                 file_type=ft.FilePickerFileType.CUSTOM,
                 allowed_extensions=[extension],
                 src_bytes=datos,
@@ -77,9 +86,6 @@ class ArchivoLocalService:
         except Exception as error:
             cls._avisar(page, f"No se pudo guardar el archivo: {error}", error=True)
             return
-
-        plataforma = getattr(page, "platform", None)
-        es_movil = plataforma in (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS)
 
         if destino and not es_movil:
             ruta = Path(destino)

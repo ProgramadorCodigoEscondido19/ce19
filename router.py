@@ -297,24 +297,30 @@ class Router:
                     ]
                 )
             else:
-                capas_movil.append(
-                    ft.Container(
-                        left=8,
-                        top=8,
-                        width=44,
-                        height=44,
-                        bgcolor=opacidad(0.96, BLANCO),
-                        border=ft.Border.all(1, opacidad(0.78, PERLA_BORDE)),
-                        border_radius=14,
-                        shadow=sombra_suave(0.08, 12, 0, 3),
-                        content=ft.IconButton(
-                            icon=ft.Icons.MENU,
-                            tooltip="Abrir menú",
-                            icon_color=PURPURA_IOS,
-                            on_click=self._alternar_menu_lateral,
-                        ),
-                    )
+                vista_actual = self.vistas.get(self.ruta_actual)
+                menu_integrado_biblia = (
+                    self.ruta_actual == "biblia"
+                    and getattr(vista_actual, "modo_vista", "Portada") != "Portada"
                 )
+                if not menu_integrado_biblia:
+                    capas_movil.append(
+                        ft.Container(
+                            left=8,
+                            top=8,
+                            width=44,
+                            height=44,
+                            bgcolor=opacidad(0.96, BLANCO),
+                            border=ft.Border.all(1, opacidad(0.78, PERLA_BORDE)),
+                            border_radius=14,
+                            shadow=sombra_suave(0.08, 12, 0, 3),
+                            content=ft.IconButton(
+                                icon=ft.Icons.MENU,
+                                tooltip="Abrir menú",
+                                icon_color=PURPURA_IOS,
+                                on_click=self._alternar_menu_lateral,
+                            ),
+                        )
+                    )
             contenido_responsivo = ft.Stack(expand=True, controls=capas_movil)
         else:
             contenido_responsivo = ft.Row(
@@ -519,6 +525,10 @@ class Router:
     def _alternar_menu_lateral(self, e=None):
         self.menu_lateral_abierto = not self.menu_lateral_abierto
         self.refrescar()
+
+    def alternar_menu_lateral(self, e=None):
+        """Acción pública para vistas que integran el botón del menú."""
+        self._alternar_menu_lateral(e)
 
     def _actualizar_barra_inferior(self):
         # La barra lateral reemplaza la navegación inferior en todas las vistas.

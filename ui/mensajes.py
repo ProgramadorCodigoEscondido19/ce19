@@ -4,7 +4,7 @@ Centralizar estos mensajes evita variaciones pequeñas de tono entre vistas y
 facilita corregir acentos o fórmulas de acción en un solo lugar.
 """
 
-COPIADO_CORRECTAMENTE = "Copiado correctamente"
+COPIADO_CORRECTAMENTE = "Se ha copiado correctamente."
 RUTA_COPIADA = "Ruta copiada."
 
 NO_SE_PUDO_ABRIR_COMPARTIR = "No se pudo abrir el panel de compartir."

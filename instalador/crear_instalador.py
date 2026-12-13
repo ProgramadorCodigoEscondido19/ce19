@@ -94,6 +94,21 @@ EXCLUSIONES_PAQUETE = [
     "datos/resaltados_biblia.json",
     "datos/ultima_lectura_biblia.json",
 ]
+RECURSOS_CONTENIDO_BIBLIA = [
+    "assets/contenido_biblia.json",
+    "assets/mapas_biblia/division-de-las-tribus-de-israel.jpg",
+    "assets/mapas_biblia/division-de-los-reinos-de-israel-y-juda-654x1024.jpg",
+    "assets/mapas_biblia/el-imperio-romano-1024x652.jpg",
+    "assets/mapas_biblia/el-templo-en-tiempos-de-jesus-1024x628.jpg",
+    "assets/mapas_biblia/jerusalen-antiguo-testamento-752x1024.jpg",
+    "assets/mapas_biblia/jerusalen-tiempos-de-jesus.jpg",
+    "assets/mapas_biblia/palestina-en-tiempos-de-jesus-1-751x1024.jpg",
+    "assets/mapas_biblia/primer-viaje-misionero-de-pablo-2-1024x793.jpg",
+    "assets/mapas_biblia/ruta-del-exodo-2-792x1024.jpg",
+    "assets/mapas_biblia/segundo-viaje-misionero-de-pablo-1024x798.jpg",
+    "assets/mapas_biblia/tercer-viaje-misionero-de-pablo-1024x798.jpg",
+    "assets/mapas_biblia/viaje-de-pablo-a-roma-1024x714.jpg",
+]
 ARCHIVOS_REQUERIDOS_APP_ZIP = [
     "main.py",
     "core/__init__.py",
@@ -109,8 +124,10 @@ ARCHIVOS_REQUERIDOS_APP_ZIP = [
     "logica/calendarios_historicos.py",
     "services/circulo_biblico_service.py",
     "services/exportador_circulo_biblico.py",
+    "services/contenido_biblia_service.py",
     "ui/leyenda_colores.py",
     "ui/selector_pdf_arcoiris.py",
+    *RECURSOS_CONTENIDO_BIBLIA,
 ]
 ARCHIVOS_REQUERIDOS_WINDOWS_APP_ZIP = [
     "main.pyc",
@@ -127,10 +144,12 @@ ARCHIVOS_REQUERIDOS_WINDOWS_APP_ZIP = [
     "logica/calendarios_historicos.pyc",
     "services/circulo_biblico_service.pyc",
     "services/exportador_circulo_biblico.pyc",
+    "services/contenido_biblia_service.pyc",
     "ui/leyenda_colores.pyc",
     "ui/selector_pdf_arcoiris.pyc",
     "datos/biblia_rvr1960.json.gz",
     "assets/icon.png",
+    *RECURSOS_CONTENIDO_BIBLIA,
 ]
 ARCHIVOS_REQUERIDOS_ANDROID_APP_ZIP = [
     "main.pyc",
@@ -147,10 +166,12 @@ ARCHIVOS_REQUERIDOS_ANDROID_APP_ZIP = [
     "logica/calendarios_historicos.pyc",
     "services/circulo_biblico_service.pyc",
     "services/exportador_circulo_biblico.pyc",
+    "services/contenido_biblia_service.pyc",
     "ui/leyenda_colores.pyc",
     "ui/selector_pdf_arcoiris.pyc",
     "datos/biblia_rvr1960.json.gz",
     "assets/icon.png",
+    *RECURSOS_CONTENIDO_BIBLIA,
 ]
 MARCADORES_REQUERIDOS_APP_ZIP = {
     "logica/analizador_colores.py": [

@@ -1,6 +1,8 @@
 import asyncio
+import mimetypes
 import os
 import shutil
+import tempfile
 import time
 from pathlib import Path
 
@@ -165,6 +167,29 @@ async def _servicio_compartir_texto_async(page, texto, titulo):
         return False
 
 
+async def _servicio_compartir_archivo_async(page, archivo, titulo, texto):
+    ruta = Path(archivo)
+    try:
+        tipo_mime = mimetypes.guess_type(ruta.name)[0] or "application/octet-stream"
+        servicio = ft.Share()
+        page.services.append(servicio)
+        page.update()
+        await servicio.share_files(
+            [ft.ShareFile(path=str(ruta), mime_type=tipo_mime)],
+            title=titulo,
+            text=texto or None,
+        )
+        return True
+    except Exception:
+        _snack(page, NO_SE_PUDO_ABRIR_COMPARTIR)
+        return False
+    finally:
+        try:
+            ruta.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 
 
 
@@ -172,6 +197,31 @@ async def _servicio_compartir_texto_async(page, texto, titulo):
 def compartir_texto(page, texto, titulo="Compartir"):
     texto = str(texto)
     return _programar(page, _servicio_compartir_texto_async, page, texto, titulo)
+
+
+def compartir_archivo(page, archivo, titulo="Compartir", texto=None):
+    """Abre el panel nativo para elegir WhatsApp u otra aplicación."""
+    ruta = Path(archivo)
+    if not ruta.exists():
+        _snack(page, NO_SE_ENCONTRO_ARCHIVO_DESCARGAR)
+        return False
+    try:
+        carpeta_temporal = Path(tempfile.gettempdir()) / "codigo_escondido_19_compartir"
+        carpeta_temporal.mkdir(parents=True, exist_ok=True)
+        nombre_temporal = f"imagen_versiculo_{time.time_ns()}{ruta.suffix.lower()}"
+        ruta_temporal = carpeta_temporal / nombre_temporal
+        shutil.copy2(ruta, ruta_temporal)
+    except OSError:
+        _snack(page, NO_SE_ENCONTRO_ARCHIVO_DESCARGAR)
+        return False
+    return _programar(
+        page,
+        _servicio_compartir_archivo_async,
+        page,
+        ruta_temporal,
+        titulo,
+        texto,
+    )
 
 
 def _mostrar_exportado(page, ruta, titulo="Archivo listo"):
