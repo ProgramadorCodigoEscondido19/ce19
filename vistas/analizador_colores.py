@@ -1121,13 +1121,7 @@ class AnalizadorColoresView:
                 tap_to_dismiss=True,
                 trigger_mode=ft.TooltipTriggerMode.TAP if movil else None,
             )
-            if movil:
-                control.on_click = (
-                    lambda e, objetivo=control: self._activar_detalle_palabra(
-                        objetivo, alternar=True
-                    )
-                )
-            else:
+            if not movil:
                 def al_hover(e, objetivo=control):
                     entrando = str(getattr(e, "data", "")).lower() in ("true", "1", "enter")
                     if entrando:

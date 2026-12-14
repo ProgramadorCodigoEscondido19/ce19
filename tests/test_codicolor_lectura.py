@@ -52,16 +52,10 @@ class CodicolorTest(unittest.TestCase):
         self.assertIsNone(segmentos[0].height)
         self.assertEqual(palabra.tooltip.message, "9 + 18 + 13 + 1 = 41")
         self.assertEqual(palabra.tooltip.trigger_mode, ft.TooltipTriggerMode.TAP)
+        # El toque queda reservado al Tooltip; un on_click adicional impide
+        # que Flet abra el detalle en Android.
+        self.assertIsNone(palabra.on_click)
         self.assertFalse(hasattr(vista, "_bloque_caracter"))
-
-        palabra.on_click(None)
-        self.assertEqual(palabra.bgcolor, "#EEE6FB")
-        palabra.on_click(None)
-        self.assertIsNone(palabra.bgcolor)
-
-        palabra.on_click(None)
-        vista.panel_resultado.on_scroll(None)
-        self.assertIsNone(palabra.bgcolor)
 
     def test_codicolor_cursor_abre_y_cierra_detalle_sin_click(self):
         page = pagina(1280)
