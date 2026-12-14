@@ -402,6 +402,93 @@ def _pdf_texto(comandos, texto, x, y, tamano=10, color="#17131D", negrita=False,
     )
 
 
+def _pdf_texto_coloreado(comandos, texto, x, y, tamano, color, borde=None):
+    fuente = b"F2"
+    partes = [
+        b"BT /" + fuente + f" {tamano} Tf ".encode("ascii"),
+        _pdf_color(color),
+    ]
+    if borde:
+        partes.extend(
+            [
+                b" ",
+                _pdf_color(borde, "RG"),
+                b" 0.70 w 2 Tr",
+            ]
+        )
+    partes.extend(
+        [
+            f" 1 0 0 1 {x:.2f} {y:.2f} Tm ".encode("ascii"),
+            b"(" + _pdf_escape(texto) + b") Tj",
+            b" 0 Tr" if borde else b"",
+            b" ET",
+        ]
+    )
+    comandos.append(b"".join(partes))
+
+
+def _grupos_texto_coloreado(resultado):
+    resultado = resultado or {}
+    detalle = resultado.get("detalle_visual", [])
+    texto = resultado.get("texto_limpio", "")
+    valores = resultado.get("diccionario_valores")
+    grupos = []
+    indice = 0
+    for palabra in str(texto).split():
+        cantidad = len(tokenizar(palabra, valores))
+        items = detalle[indice:indice + cantidad]
+        indice += cantidad
+        grupos.append((palabra, items))
+    return grupos
+
+
+def _pdf_lineas_texto_coloreado(resultado, ancho_maximo, tamano):
+    lineas = []
+    actual = []
+    ancho_actual = 0.0
+    ancho_espacio = _pdf_text_width(" ", tamano)
+    for palabra, items in _grupos_texto_coloreado(resultado):
+        texto_visible = "".join(str(item.get("letra", "")) for item in items) or palabra
+        ancho_palabra = sum(
+            _pdf_text_width(str(item.get("letra", "")), tamano)
+            for item in items
+        ) or _pdf_text_width(texto_visible, tamano)
+        incremento = ancho_palabra + (ancho_espacio if actual else 0)
+        if actual and ancho_actual + incremento > ancho_maximo:
+            lineas.append(actual)
+            actual = []
+            ancho_actual = 0.0
+            incremento = ancho_palabra
+        actual.append((texto_visible, items))
+        ancho_actual += incremento
+    if actual:
+        lineas.append(actual)
+    return lineas or [[("Sin texto", [])]]
+
+
+def _pdf_dibujar_linea_coloreada(comandos, linea, x, y, tamano):
+    cursor = float(x)
+    for texto_visible, items in linea:
+        if items:
+            for item in items:
+                letra = str(item.get("letra", ""))
+                reducido = int(item.get("reducido", 0) or 0)
+                _pdf_texto_coloreado(
+                    comandos,
+                    letra,
+                    cursor,
+                    y,
+                    tamano,
+                    item.get("hex", "#FFFFFF"),
+                    "#795548" if reducido == 9 else None,
+                )
+                cursor += _pdf_text_width(letra, tamano)
+        else:
+            _pdf_texto(comandos, texto_visible, cursor, y, tamano, "#6F6677", True)
+            cursor += _pdf_text_width(texto_visible, tamano)
+        cursor += _pdf_text_width(" ", tamano)
+
+
 def _pdf_rect(comandos, x, y, ancho, alto, relleno="#FFFFFF", borde="#EFD7DB", grosor=1):
     comandos.append(
         b"q "
@@ -605,7 +692,7 @@ def _pdf_paginas_resumen(resultado, titulo):
         comandos = _pdf_pagina_base_pc(titulo)
         cursor = 510
 
-    lineas = _pdf_wrap(resultado.get("texto_limpio", ""), 112) or ["Sin texto"]
+    lineas = _pdf_lineas_texto_coloreado(resultado, 748, 10)
     indice = 0
     while indice < len(lineas):
         max_lineas = max(1, int((cursor - 58) // 13))
@@ -617,7 +704,13 @@ def _pdf_paginas_resumen(resultado, titulo):
         inferior = cursor - altura
         _pdf_rect(comandos, 32, inferior, 778, altura, "#FFFEFC", "#EFD7DB")
         for posicion, linea in enumerate(bloque):
-            _pdf_texto(comandos, linea or "Sin texto", 46, cursor - 18 - posicion * 13, 10, "#17131D", indice == 0 and posicion == 0)
+            _pdf_dibujar_linea_coloreada(
+                comandos,
+                linea,
+                46,
+                cursor - 18 - posicion * 13,
+                10,
+            )
         cursor = inferior - 14
         indice += len(bloque)
 
@@ -671,8 +764,8 @@ def _pdf_encabezado_celular(comandos, titulo, seccion):
         _pdf_texto(comandos, linea, 210, 668 - indice * 13, 9, "#6F6677", False, True)
 
 
-def _pdf_paginas_texto_celular(texto, titulo):
-    lineas = _pdf_wrap(texto, 57)
+def _pdf_paginas_texto_celular(resultado, titulo):
+    lineas = _pdf_lineas_texto_coloreado(resultado, 350, 9)
     paginas = []
     fondo = b"0.988 0.980 1.000 rg 0 0 420 744 re f"
     por_pagina = 36
@@ -684,7 +777,13 @@ def _pdf_paginas_texto_celular(texto, titulo):
         superior = 632
         _pdf_rect(comandos, 20, superior - altura, 380, altura, "#FFFEFC", "#EFD7DB")
         for indice, linea in enumerate(bloque):
-            _pdf_texto(comandos, linea or "Sin texto", 32, superior - 20 - indice * 14, 9, "#17131D", inicio == 0 and indice == 0)
+            _pdf_dibujar_linea_coloreada(
+                comandos,
+                linea,
+                32,
+                superior - 20 - indice * 14,
+                9,
+            )
         paginas.append(comandos)
     return paginas
 
@@ -692,11 +791,10 @@ def _pdf_paginas_texto_celular(texto, titulo):
 def _pdf_paginas_resumen_celular(resultado, titulo):
     paginas = []
     fondo = b"0.988 0.980 1.000 rg 0 0 420 744 re f"
-    texto = resultado.get("texto_limpio", "")
-    lineas_texto = _pdf_wrap(texto, 57)
+    lineas_texto = _pdf_lineas_texto_coloreado(resultado, 350, 9)
     texto_en_paginas = len(lineas_texto) > 3
     if texto_en_paginas:
-        paginas.extend(_pdf_paginas_texto_celular(texto, titulo))
+        paginas.extend(_pdf_paginas_texto_celular(resultado, titulo))
     total = resultado.get("total_codigo", 0)
     pasos = resultado.get("pasos_reduccion", [])
     final = resultado.get("resultado_final", 0)
@@ -707,7 +805,24 @@ def _pdf_paginas_resumen_celular(resultado, titulo):
     _pdf_rect(comandos, 20, 580, 380, 62, "#FFFEFC", "#EFD7DB")
     lineas_primario = ["Texto completo en las páginas anteriores."] if texto_en_paginas else lineas_texto
     for indice, linea in enumerate(lineas_primario[:3]):
-        _pdf_texto(comandos, linea or "Sin texto", 32, 616 - indice * 14, 9, "#17131D", indice == 0)
+        if texto_en_paginas:
+            _pdf_texto(
+                comandos,
+                str(linea),
+                32,
+                616 - indice * 14,
+                9,
+                "#17131D",
+                indice == 0,
+            )
+        else:
+            _pdf_dibujar_linea_coloreada(
+                comandos,
+                linea,
+                32,
+                616 - indice * 14,
+                9,
+            )
 
     _pdf_texto(comandos, "TOTAL DE CÓDIGOS", 210, 550, 10, "#17131D", True, True)
     y = _pdf_fila_digitos_envuelta(

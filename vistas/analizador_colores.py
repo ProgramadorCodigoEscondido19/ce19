@@ -9,6 +9,7 @@ from logica.analizador_colores import (
     conteo_colores_palabras,
     exportar_pdf_colores,
     guardar_historial,
+    reducir_numero,
     suma_resultados_colores,
     tokenizar,
     valores_secundarios_colores,
@@ -97,8 +98,8 @@ class AnalizadorColoresView:
         self.dialogo_importar = None
         self.file_picker_pdf = None
         self._version_analisis = 0
-        self._limites_detalle = {}
-        self.mostrar_desarrollo = True
+        self._detalle_palabra_activo = None
+        self._estilos_letra_coloreada = {}
         self._selector_importacion = None
 
         self.libros_datos = BibliaService.libros()
@@ -122,6 +123,8 @@ class AnalizadorColoresView:
             expand=True,
             spacing=10,
             scroll=ft.ScrollMode.AUTO,
+            scroll_interval=80,
+            on_scroll=self._cerrar_detalle_palabra,
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
         )
 
@@ -192,7 +195,7 @@ class AnalizadorColoresView:
                         icon=ft.Icons.TEXT_FIELDS,
                         icon_color=PURPURA_IOS,
                         tooltip="Ingresar texto",
-                        on_click=self.abrir_texto,
+                        on_click=self._mostrar_pantalla_entrada,
                     )
                 ),
                 flotante(
@@ -219,12 +222,6 @@ class AnalizadorColoresView:
                                 icon=ft.Icons.ZOOM_IN,
                                 on_click=self.dialog_tamano_vista,
                             ),
-                            ft.PopupMenuItem(
-                                "Mostrar desarrollo al codificar",
-                                icon=ft.Icons.UNFOLD_MORE,
-                                checked=self.mostrar_desarrollo,
-                                on_click=self._alternar_desarrollo,
-                            ),
                         ],
                     )
                 ),
@@ -233,52 +230,7 @@ class AnalizadorColoresView:
         return controles
 
     def abrir_texto(self, e=None):
-        ancho = min(760, max(320, int((self.responsive.width() or 760) * 0.72)))
-        alto = 360 if self.responsive.is_mobile() else 420
-        entrada = ft.TextField(
-            label="Texto",
-            value=self.texto.value or "",
-            multiline=True,
-            min_lines=10,
-            max_lines=18,
-            border_radius=14,
-            filled=True,
-            autofocus=True,
-            bgcolor="#FCFAFF",
-            border_color=PERLA_BORDE,
-            focused_border_color=PURPURA_IOS,
-        )
-
-        def cerrar(ev=None):
-            cerrar_dialogo(self.page, dialog)
-
-        def aceptar(ev=None):
-            self.texto.value = entrada.value or ""
-            self.texto.label = "Texto"
-            cerrar()
-            self.analizar()
-
-        def importar(ev=None):
-            self.texto.value = entrada.value or ""
-            cerrar()
-            self.abrir_importar()
-
-        dialog = ft.AlertDialog(
-            modal=False,
-            title=ft.Text("Texto a analizar"),
-            content=ft.Container(width=ancho, height=alto, content=entrada),
-            actions=[
-                ft.TextButton("Cancelar", on_click=cerrar),
-                ft.OutlinedButton(
-                    "Importar Biblia",
-                    icon=ft.Icons.DOWNLOAD,
-                    on_click=importar,
-                ),
-                ft.ElevatedButton("Aceptar", icon=ft.Icons.CHECK, on_click=aceptar),
-            ],
-            actions_alignment=ft.MainAxisAlignment.END,
-        )
-        mostrar_dialogo(self.page, dialog)
+        self._mostrar_pantalla_entrada()
 
     def abrir_importar(self, e=None):
         self._selector_importacion = SelectorBibliaCuadricula(
@@ -309,20 +261,8 @@ class AnalizadorColoresView:
             return
         self.texto.value = " ".join(textos)
         self.texto.label = f"Fragmentos de Biblia · {len(claves)} versículos"
-        self.analizar()
-
-    def _alternar_desarrollo(self, e=None):
-        self.mostrar_desarrollo = not self.mostrar_desarrollo
-        try:
-            if e is not None and getattr(e, "control", None) is not None:
-                e.control.checked = self.mostrar_desarrollo
-                e.control.update()
-        except (RuntimeError, AssertionError, AttributeError):
-            pass
-        if self.resultado:
-            self._render_resultado()
-        else:
-            self.router.refrescar()
+        self._mostrar_pantalla_entrada()
+        self._snack("El texto bíblico se importó correctamente.")
 
     def _establecer_tamano_vista(self, valor):
         tamano = max(8, min(22, int(round(float(valor)))))
@@ -428,24 +368,116 @@ class AnalizadorColoresView:
         )
 
     def _mostrar_estado_inicial(self):
-        self.panel_resultado.controls = [
-            self._card(
-                ft.Column(
-                    tight=True,
-                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                    spacing=12,
-                    controls=[
-                        ft.Icon(ft.Icons.AUTO_AWESOME, size=40, color=PURPURA_IOS),
-                        ft.Text(
-                            "Ingrese texto o importe Biblia y presione Analizar.",
-                            text_align=ft.TextAlign.CENTER,
-                            color=TEXTO_SECUNDARIO,
-                        ),
-                    ],
-                ),
-                expand=False,
+        self._mostrar_pantalla_entrada(actualizar=False)
+
+    def _actualizar_panel(self, controles, actualizar=True):
+        self._cerrar_detalle_palabra(actualizar=False)
+        self.panel_resultado.controls = controles
+        self.panel_resultado.spacing = self._tam(12, 7)
+        self.panel_resultado.horizontal_alignment = ft.CrossAxisAlignment.STRETCH
+        if actualizar:
+            try:
+                self.page.update(self.panel_resultado)
+            except (RuntimeError, AssertionError, AttributeError):
+                self.page.update()
+
+    def _barra_ventana(self, titulo, volver=None, icono=ft.Icons.PALETTE_OUTLINED):
+        controles = []
+        if volver is not None:
+            controles.append(
+                ft.Container(
+                    width=self._tam(38, 34),
+                    height=self._tam(38, 34),
+                    alignment=ft.Alignment(0, 0),
+                    bgcolor=PERLA_PURPURA,
+                    border_radius=10,
+                    content=ft.IconButton(
+                        icon=ft.Icons.ARROW_BACK,
+                        icon_size=self._tam(20, 17),
+                        tooltip="Volver",
+                        on_click=volver,
+                    ),
+                )
             )
-        ]
+        controles.extend(
+            [
+                ft.Container(
+                    width=self._tam(38, 34),
+                    height=self._tam(38, 34),
+                    alignment=ft.Alignment(0, 0),
+                    bgcolor=ft.Colors.with_opacity(0.10, PURPURA_IOS),
+                    border_radius=10,
+                    content=ft.Icon(icono, color=PURPURA_IOS, size=self._tam(21, 18)),
+                ),
+                ft.Text(
+                    titulo,
+                    expand=True,
+                    size=self._tam(19, 16),
+                    weight=ft.FontWeight.BOLD,
+                    color=TEXTO_PRINCIPAL,
+                ),
+            ]
+        )
+        return ft.Row(
+            spacing=8,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            controls=controles,
+        )
+
+    def _panel_ventana(self, titulo, contenido, volver=None, icono=ft.Icons.PALETTE_OUTLINED):
+        return self._card(
+            ft.Column(
+                tight=True,
+                spacing=self._tam(12, 8),
+                controls=[
+                    self._barra_ventana(titulo, volver=volver, icono=icono),
+                    ft.Divider(height=1, color=PERLA_BORDE),
+                    contenido,
+                ],
+            ),
+            padding=self._tam(14, 9),
+        )
+
+    def _mostrar_pantalla_entrada(self, e=None, actualizar=True):
+        self._actualizar_panel(
+            [
+                self._panel_ventana(
+                    "Ingresar texto",
+                    ft.Column(
+                        tight=True,
+                        spacing=self._tam(16, 10),
+                        controls=[
+                            ft.Text(
+                                "Escriba el texto o impórtelo desde la Santa Biblia.",
+                                color=TEXTO_SECUNDARIO,
+                                text_align=ft.TextAlign.CENTER,
+                            ),
+                            self.texto,
+                            ft.Row(
+                                wrap=True,
+                                alignment=ft.MainAxisAlignment.END,
+                                spacing=10,
+                                run_spacing=8,
+                                controls=[
+                                    ft.OutlinedButton(
+                                        "Importar Biblia",
+                                        icon=ft.Icons.MENU_BOOK_OUTLINED,
+                                        on_click=self.abrir_importar,
+                                    ),
+                                    ft.ElevatedButton(
+                                        "Analizar",
+                                        icon=ft.Icons.ARROW_FORWARD,
+                                        on_click=self.analizar,
+                                    ),
+                                ],
+                            ),
+                        ],
+                    ),
+                    icono=ft.Icons.TEXT_FIELDS,
+                ),
+            ],
+            actualizar=actualizar,
+        )
 
 
     def _texto_contraste(self, hex_color):
@@ -468,12 +500,8 @@ class AnalizadorColoresView:
         self.texto.label = "Texto"
         self.resultado = None
         self.ultimo_archivo_tarjeta = None
-        self._limites_detalle.clear()
-        self._mostrar_estado_inicial()
-        try:
-            self.page.update(self.panel_resultado)
-        except (RuntimeError, AssertionError, AttributeError):
-            self.page.update()
+        self._cerrar_detalle_palabra(actualizar=False)
+        self._mostrar_pantalla_entrada()
 
     def abrir_diccionarios(self, e=None):
         disponibles = AlfabetosService.listar()
@@ -521,9 +549,7 @@ class AnalizadorColoresView:
             return
         self._version_analisis = getattr(self, "_version_analisis", 0) + 1
         version = self._version_analisis
-        if not hasattr(self, "_limites_detalle"):
-            self._limites_detalle = {}
-        self._limites_detalle.clear()
+        self._cerrar_detalle_palabra(actualizar=False)
         # En textos largos el cálculo completo continúa, pero fuera del hilo
         # visual para que la aplicación siga respondiendo.
         if len(texto) > 1500 or (len(seleccionados) > 1 and len(texto) > 800):
@@ -607,139 +633,235 @@ class AnalizadorColoresView:
             pass
 
     def _render_resultado(self):
-        self.panel_resultado.controls.clear()
-        self.panel_resultado.spacing = self._tam(10, 5)
-        self.panel_resultado.horizontal_alignment = ft.CrossAxisAlignment.STRETCH
         if not self.resultado:
-            self.page.update()
+            self._mostrar_pantalla_entrada()
             return
 
-        if len(self.resultados_comparacion) > 1:
-            self.panel_resultado.controls.append(self._panel_comparacion())
         resultado_activo = self.resultado
+        resultados = self.resultados_comparacion or [resultado_activo]
+        tarjetas_resultado = []
         try:
-            for resultado in self.resultados_comparacion or [resultado_activo]:
+            for resultado in resultados:
                 self.resultado = resultado
-                self.panel_resultado.controls.append(
-                    ft.Column(
-                        spacing=self._tam(10, 5),
-                        horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
-                        controls=[
-                            self._encabezado_resultado(),
-                            self._resumen_resultados_compacto(),
-                            self._seccion_desplegable(
-                                "Detalle y estadísticas",
-                                f"{self.resultado.get('total_letras', 0)} caracteres · {self.resultado.get('cantidad_palabras', 0)} palabras",
-                                lambda: ft.Column(
-                                    tight=True,
+                nombre = resultado.get("diccionario_nombre", "ABC Bíblico")
+                tarjetas_resultado.append(
+                    ft.Container(
+                        padding=self._tam(14, 9),
+                        bgcolor=PERLA_PANEL,
+                        border=ft.Border.all(1, PERLA_BORDE),
+                        border_radius=14,
+                        content=ft.Column(
+                            tight=True,
+                            spacing=self._tam(14, 8),
+                            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+                            controls=[
+                                ft.Text(
+                                    nombre,
+                                    size=self._tam(18, 14),
+                                    weight=ft.FontWeight.BOLD,
+                                    color=TEXTO_PRINCIPAL,
+                                    text_align=ft.TextAlign.CENTER,
+                                ),
+                                self._resumen_resultados_compacto(resultado),
+                                ft.Row(
+                                    wrap=True,
+                                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                                     spacing=8,
+                                    run_spacing=8,
                                     controls=[
-                                        self._bloques_caracteres(),
-                                        self._panel_cantidad_colores(),
-                                        self._panel_contador_texto(),
+                                        self._acciones_resultado(resultado),
+                                        ft.ElevatedButton(
+                                            "Ver detalles",
+                                            icon=ft.Icons.ARROW_FORWARD,
+                                            on_click=lambda e, r=resultado: self._mostrar_menu_detalles(r),
+                                        ),
                                     ],
                                 ),
-                                ft.Icons.TEXT_FORMAT,
-                                resultado,
-                            ),
-                            self._seccion_desplegable(
-                                "Análisis primario",
-                                f"Resultado: {self.resultado.get('resultado_final', 0)}",
-                                self._panel_analisis_primario,
-                                ft.Icons.FILTER_1,
-                                resultado,
-                            ),
-                            self._seccion_desplegable(
-                                "Análisis secundario",
-                                f"Resultado sin reducir: {sum(valores_terciarios_colores(self.resultado))}",
-                                self._panel_analisis_secundario,
-                                ft.Icons.FILTER_2,
-                                resultado,
-                            ),
-                            self._seccion_desplegable(
-                                "Análisis terciario",
-                                f"Resultado sin reducir: {sum(valores_secundarios_colores(self.resultado))}",
-                                self._panel_analisis_terciario,
-                                ft.Icons.FILTER_3,
-                                resultado,
-                            ),
-                            self._acciones_resultado(resultado),
-                            ft.Divider(height=self._tam(24, 12), color=PERLA_BORDE),
-                        ],
+                            ],
+                        ),
                     )
                 )
         finally:
             self.resultado = resultado_activo
-        self.page.update()
+        self._actualizar_panel(
+            [
+                self._panel_ventana(
+                    "Resultados",
+                    ft.Column(
+                        tight=True,
+                        spacing=self._tam(12, 8),
+                        controls=tarjetas_resultado,
+                    ),
+                    volver=self._mostrar_pantalla_entrada,
+                    icono=ft.Icons.AUTO_GRAPH,
+                )
+            ]
+        )
 
-    def _seccion_desplegable(self, titulo, subtitulo, constructor, icono, resultado):
-        contenido = ft.Container()
-        estado = {"cargado": False}
-
-        def al_cambiar(evento):
-            expandido = bool(getattr(evento.control, "expanded", False))
-            dato_evento = str(getattr(evento, "data", "")).lower()
-            expandido = expandido or dato_evento in ("true", "1", "open")
-            if not expandido or estado["cargado"]:
-                return
-            resultado_anterior = self.resultado
-            try:
-                self.resultado = resultado
-                contenido.content = constructor()
-                estado["cargado"] = True
-            finally:
-                self.resultado = resultado_anterior
-            try:
-                contenido.update()
-            except (RuntimeError, AssertionError, AttributeError):
-                pass
-
+    def _caja_navegacion_detalle(self, titulo, subtitulo, icono, accion):
         return ft.Container(
-            visible=self.mostrar_desarrollo,
-            bgcolor=ft.Colors.WHITE,
+            width=self._tam(220 if not self.responsive.is_mobile() else 154, 138),
+            height=self._tam(116 if not self.responsive.is_mobile() else 104, 90),
+            padding=self._tam(12, 8),
+            bgcolor=PERLA_PANEL,
             border=ft.Border.all(1, PERLA_BORDE),
-            border_radius=12,
-            clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
-            content=ft.ExpansionTile(
-                title=ft.Text(titulo, weight=ft.FontWeight.BOLD, color=TEXTO_PRINCIPAL),
-                subtitle=ft.Text(subtitulo, size=12, color=TEXTO_SECUNDARIO),
-                leading=icono,
-                # Los cálculos ya están completos; los controles pesados se
-                # construyen únicamente al abrir cada sección.
-                expanded=False,
-                maintain_state=True,
-                on_change=al_cambiar,
-                controls_padding=ft.Padding(left=8, top=0, right=8, bottom=10),
-                controls=[contenido],
+            border_radius=14,
+            ink=True,
+            on_click=accion,
+            content=ft.Column(
+                tight=True,
+                alignment=ft.MainAxisAlignment.CENTER,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                spacing=6,
+                controls=[
+                    ft.Container(
+                        width=self._tam(38, 32),
+                        height=self._tam(38, 32),
+                        alignment=ft.Alignment(0, 0),
+                        bgcolor=ft.Colors.with_opacity(0.10, PURPURA_IOS),
+                        border_radius=10,
+                        content=ft.Icon(icono, color=PURPURA_IOS, size=self._tam(21, 18)),
+                    ),
+                    ft.Text(
+                        titulo,
+                        weight=ft.FontWeight.BOLD,
+                        color=TEXTO_PRINCIPAL,
+                        text_align=ft.TextAlign.CENTER,
+                    ),
+                    ft.Text(
+                        subtitulo,
+                        size=self._tam(11, 9),
+                        color=TEXTO_SECUNDARIO,
+                        text_align=ft.TextAlign.CENTER,
+                        max_lines=2,
+                        overflow=ft.TextOverflow.ELLIPSIS,
+                    ),
+                ],
             ),
         )
 
-    def _resumen_resultados_compacto(self):
-        primario = int(self.resultado.get("resultado_final", 0) or 0)
-        secundario = sum(valores_terciarios_colores(self.resultado))
-        terciario = sum(valores_secundarios_colores(self.resultado))
-        suma = suma_resultados_colores(self.resultado)
+    def _mostrar_menu_detalles(self, resultado):
+        self.resultado = resultado
+        opciones = [
+            ("Texto coloreado", "Lectura y suma por palabra", ft.Icons.TEXT_FORMAT, "texto"),
+            ("Estadísticas", "Colores, palabras y letras", ft.Icons.QUERY_STATS, "estadisticas"),
+            ("Análisis primario", "Códigos y reducción", ft.Icons.FILTER_1, "primario"),
+            ("Análisis secundario", "Suma del análisis primario", ft.Icons.FILTER_2, "secundario"),
+            ("Análisis terciario", "Resultados en un dígito", ft.Icons.FILTER_3, "terciario"),
+        ]
+        cajas = [
+            self._caja_navegacion_detalle(
+                titulo,
+                subtitulo,
+                icono,
+                lambda e, tipo=tipo, r=resultado: self._mostrar_detalle(r, tipo),
+            )
+            for titulo, subtitulo, icono, tipo in opciones
+        ]
+        self._actualizar_panel(
+            [
+                self._panel_ventana(
+                    "Detalles",
+                    ft.Column(
+                        tight=True,
+                        spacing=14,
+                        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                        controls=[
+                            ft.Text(
+                                resultado.get("diccionario_nombre", "ABC Bíblico"),
+                                weight=ft.FontWeight.BOLD,
+                                color=TEXTO_SECUNDARIO,
+                            ),
+                            ft.Row(
+                                wrap=True,
+                                alignment=ft.MainAxisAlignment.CENTER,
+                                spacing=12,
+                                run_spacing=12,
+                                controls=cajas,
+                            ),
+                        ],
+                    ),
+                    volver=lambda e: self._render_resultado(),
+                    icono=ft.Icons.DASHBOARD_OUTLINED,
+                ),
+            ]
+        )
 
-        def tarjeta(etiqueta, valor, destacada=False):
+    def _mostrar_detalle(self, resultado, tipo):
+        self.resultado = resultado
+        detalles = {
+            "texto": ("Texto coloreado", ft.Icons.TEXT_FORMAT, self._bloques_caracteres),
+            "estadisticas": (
+                "Estadísticas",
+                ft.Icons.QUERY_STATS,
+                lambda: ft.Column(
+                    tight=True,
+                    spacing=8,
+                    controls=[self._panel_cantidad_colores(), self._panel_contador_texto()],
+                ),
+            ),
+            "primario": ("Análisis primario", ft.Icons.FILTER_1, self._panel_analisis_primario),
+            "secundario": ("Análisis secundario", ft.Icons.FILTER_2, self._panel_analisis_secundario),
+            "terciario": ("Análisis terciario", ft.Icons.FILTER_3, self._panel_analisis_terciario),
+        }
+        titulo, icono, constructor = detalles[tipo]
+        self._actualizar_panel(
+            [
+                self._panel_ventana(
+                    titulo,
+                    constructor(),
+                    volver=lambda e, r=resultado: self._mostrar_menu_detalles(r),
+                    icono=icono,
+                ),
+            ]
+        )
+
+    def _resumen_resultados_compacto(self, resultado=None):
+        resultado = self.resultado if resultado is None else resultado
+        primario = int(resultado.get("resultado_final", 0) or 0)
+        secundario = sum(valores_terciarios_colores(resultado))
+        terciario = sum(valores_secundarios_colores(resultado))
+        suma = suma_resultados_colores(resultado)
+
+        def tarjeta(etiqueta, valor):
+            reducido = reducir_numero(abs(int(valor or 0)))
+            color = DIGITO_COLORES.get(reducido, DIGITO_COLORES[0])["hex"]
             return ft.Container(
                 width=150 if not self.responsive.is_mobile() else 132,
+                height=self._tam(92, 72),
                 padding=10,
-                bgcolor=PERLA_PURPURA if destacada else ft.Colors.WHITE,
-                border=ft.Border.all(1.5 if destacada else 1, PURPURA_IOS if destacada else PERLA_BORDE),
+                bgcolor=color,
+                border=ft.Border.all(2, MARRON) if reducido == 9 else ft.Border.all(1, color),
                 border_radius=10,
+                data={"etiqueta": etiqueta, "valor": valor, "reducido": reducido},
                 content=ft.Column(
                     tight=True,
-                    spacing=3,
+                    alignment=ft.MainAxisAlignment.CENTER,
+                    spacing=4,
                     horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                     controls=[
-                        ft.Text(etiqueta, size=11, color=TEXTO_SECUNDARIO, text_align=ft.TextAlign.CENTER),
-                        ft.Text(str(valor), size=self._tam(25, 17), weight=ft.FontWeight.BOLD, color=TEXTO_PRINCIPAL),
+                        ft.Text(
+                            str(valor),
+                            size=self._tam(29, 20),
+                            weight=ft.FontWeight.BOLD,
+                            color=self._texto_contraste(color),
+                        ),
+                        ft.Text(
+                            etiqueta,
+                            size=self._tam(11, 9),
+                            color=self._texto_contraste(color),
+                            text_align=ft.TextAlign.CENTER,
+                        ),
                     ],
                 ),
             )
 
-        return self._card(
-            ft.Row(
+        return ft.Container(
+            padding=10,
+            bgcolor=ft.Colors.WHITE,
+            border=ft.Border.all(1, PERLA_BORDE),
+            border_radius=14,
+            content=ft.Row(
                 wrap=True,
                 alignment=ft.MainAxisAlignment.CENTER,
                 spacing=8,
@@ -748,38 +870,10 @@ class AnalizadorColoresView:
                     tarjeta("Primario", primario),
                     tarjeta("Secundario", secundario),
                     tarjeta("Terciario", terciario),
-                    tarjeta("Suma de resultados", suma, destacada=True),
+                    tarjeta("Total", suma),
                 ],
             ),
-            padding=10,
         )
-
-    def _panel_comparacion(self):
-        return self._panel_analisis("COMPARACIÓN DE DICCIONARIOS", [
-            ft.Row(wrap=True, controls=[
-                ft.Container(width=240, padding=12, border=ft.Border.all(1, PERLA_BORDE),
-                    border_radius=10, content=ft.Column(tight=True, controls=[
-                        ft.Text(resultado["diccionario_nombre"], weight=ft.FontWeight.BOLD),
-                        ft.Text(f"Total de códigos: {resultado['total_codigo']}"),
-                        ft.Text(f"Final primario: {resultado['resultado_final']}"),
-                        ft.Text(f"Secundario sin reducir: {sum(valores_terciarios_colores(resultado))}"),
-                        ft.Text(f"Terciario sin reducir: {sum(valores_secundarios_colores(resultado))}"),
-                        ft.Text(f"Suma de Resultados: {suma_resultados_colores(resultado)}", weight=ft.FontWeight.BOLD),
-                        ft.Text(f"Caracteres analizados: {resultado['total_letras']}"),
-                    ])) for resultado in self.resultados_comparacion
-            ]),
-        ])
-
-    def _panel_suma_resultados(self):
-        final = self.resultado.get("resultado_final", 0)
-        secundario = sum(valores_terciarios_colores(self.resultado))
-        terciario = sum(valores_secundarios_colores(self.resultado))
-        return self._panel_analisis("Suma de Resultados", [
-            ft.Text("Final del Primario + Secundario sin reducir + Terciario sin reducir",
-                    text_align=ft.TextAlign.CENTER, color=TEXTO_SECUNDARIO),
-            ft.Text(f"{final} + {secundario} + {terciario} = {suma_resultados_colores(self.resultado)}",
-                    size=self._tam(24, 16), weight=ft.FontWeight.BOLD, selectable=True),
-        ])
 
     def _panel_cantidad_colores(self):
         conteos = self.resultado.get("conteo_colores_palabras")
@@ -903,215 +997,178 @@ class AnalizadorColoresView:
             ],
         )
 
-    def _encabezado_resultado(self):
-        texto_limpio = self.resultado.get("texto_limpio", "")
-        vista = texto_limpio if len(texto_limpio) <= 220 else texto_limpio[:217] + "..."
-        return ft.Container(
-            padding=self._tam(12, 7),
-            bgcolor=PERLA_PANEL,
-            border=ft.Border.all(1, PERLA_BORDE),
-            border_radius=12,
-            content=ft.Column(
-                tight=True,
-                spacing=self._tam(6, 3),
-                controls=[
-                    ft.Text(f"Texto · {self.resultado.get('diccionario_nombre', 'ABC Biblico')}", size=self._tam(13, 10), weight=ft.FontWeight.BOLD, color=TEXTO_SECUNDARIO),
-                    ft.Text(vista or "Sin texto", size=self._tam(18, 12), weight=ft.FontWeight.BOLD, color=TEXTO_PRINCIPAL, selectable=True),
-                ],
-            ),
-        )
-
     def _bloques_caracteres(self):
-        detalle = self.resultado.get("detalle_visual", [])
-        limite_base = 90 if self.responsive.is_mobile() else 220 if self.responsive.is_tablet() else 420
-        clave_resultado = str(self.resultado.get("diccionario_id") or id(self.resultado))
-        limite_inicial = int(limite_base / max(0.62, self.escala_vista))
-        limite = self._limites_detalle.get(clave_resultado, limite_inicial)
-        grupos, cantidad_visible = self._grupos_palabras_visibles(detalle, limite)
-        controles = [self._bloque_palabra(palabra, items) for palabra, items in grupos]
-
-        if cantidad_visible < len(detalle):
-            controles.append(
-                ft.Container(
-                    padding=self._tam(12, 7),
-                    border_radius=12,
-                    bgcolor=PERLA_PURPURA,
-                    content=ft.Column(
-                        tight=True,
-                        spacing=8,
-                        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                        controls=[
-                            ft.Text(
-                                f"Vista resumida: se muestran {cantidad_visible} de {len(detalle)} caracteres. El total se calcula completo.",
-                                size=self._tam(12, 9),
-                                color=TEXTO_SECUNDARIO,
-                                text_align=ft.TextAlign.CENTER,
-                            ),
-                            ft.OutlinedButton(
-                                "Mostrar más",
-                                icon=ft.Icons.EXPAND_MORE,
-                                on_click=lambda e, clave=clave_resultado, paso=limite_inicial: self._ampliar_detalle(
-                                    clave, paso
-                                ),
-                            ),
-                        ],
-                    ),
+        grupos = self._grupos_palabras_detalle()
+        controles_texto = []
+        palabras_por_bloque = 180 if self.responsive.is_mobile() else 260
+        for inicio in range(0, len(grupos), palabras_por_bloque):
+            palabras = [
+                self._control_palabra_coloreada(palabra, items)
+                for palabra, items in grupos[inicio:inicio + palabras_por_bloque]
+            ]
+            controles_texto.append(
+                ft.Row(
+                    wrap=True,
+                    spacing=self._tam(7, 4),
+                    run_spacing=self._tam(8, 4),
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=palabras,
                 )
             )
 
+        if not controles_texto:
+            controles_texto.append(ft.Text("Sin texto analizable.", color=TEXTO_SECUNDARIO))
         return ft.Container(
-            padding=self._tam(10, 6),
+            padding=self._tam(14, 8),
             bgcolor="#FFFFFF",
             border=ft.Border.all(1, PERLA_BORDE),
             border_radius=10,
-            content=ft.Row(
-                wrap=True,
+            content=ft.Column(
+                tight=True,
                 spacing=self._tam(8, 4),
-                run_spacing=self._tam(10, 5),
-                vertical_alignment=ft.CrossAxisAlignment.START,
-                controls=controles,
+                controls=controles_texto,
             ),
         )
 
-    def _ampliar_detalle(self, clave_resultado, incremento):
-        actual = self._limites_detalle.get(clave_resultado, incremento)
-        self._limites_detalle[clave_resultado] = actual + incremento
-        self._render_resultado()
-
-    def _grupos_palabras_visibles(self, detalle, limite):
+    def _grupos_palabras_detalle(self):
+        detalle = self.resultado.get("detalle_visual", [])
         texto = self.resultado.get("texto_limpio", "")
         grupos = []
         indice = 0
-        cantidad_visible = 0
 
         for palabra in texto.split():
             cantidad = len(tokenizar(palabra, self.resultado.get("diccionario_valores")))
-            if not cantidad:
-                continue
-
             items = detalle[indice:indice + cantidad]
             indice += cantidad
-            if not items:
-                continue
-
-            if grupos and cantidad_visible + len(items) > limite:
-                break
-
             grupos.append((palabra, items))
-            cantidad_visible += len(items)
+        return grupos
 
-            if cantidad_visible >= limite:
-                break
+    def _estilo_letra_coloreada(self, item):
+        color = item.get("hex", "#FFFFFF")
+        reducido = int(item.get("reducido", 0) or 0)
+        clave = (color, reducido)
+        cache = getattr(self, "_estilos_letra_coloreada", None)
+        if cache is None:
+            cache = {}
+            self._estilos_letra_coloreada = cache
+        if clave in cache:
+            return cache[clave]
+        sombras = None
+        if reducido == 9:
+            sombras = [
+                ft.BoxShadow(blur_radius=0, color=MARRON, offset=ft.Offset(x, y))
+                for x, y in ((-0.8, 0), (0.8, 0), (0, -0.8), (0, 0.8))
+            ]
+        estilo = ft.TextStyle(color=color, weight=ft.FontWeight.BOLD, shadow=sombras)
+        cache[clave] = estilo
+        return estilo
 
-        if not grupos and detalle:
-            grupos.append((texto or "Texto", detalle[:limite]))
-            cantidad_visible = len(grupos[0][1])
+    def _control_palabra_coloreada(self, palabra, items):
+        valores = [int(item.get("valor", 0) or 0) for item in items]
+        formula_base = " + ".join(str(valor) for valor in valores)
+        formula = f"{formula_base} = {sum(valores)}" if formula_base else ""
+        tamano_texto = self._tam(21, 14)
+        segmentos = []
+        for item in items:
+            estilo = self._estilo_letra_coloreada(item)
+            letra = str(item.get("letra", ""))
+            if segmentos and segmentos[-1][0] is estilo:
+                segmentos[-1] = (estilo, segmentos[-1][1] + letra)
+            else:
+                segmentos.append((estilo, letra))
+        if not segmentos:
+            segmentos = [(ft.TextStyle(color=TEXTO_SECUNDARIO), palabra)]
 
-        return grupos, cantidad_visible
-
-    def _bloque_palabra(self, palabra, items):
-        es_movil = self.responsive.is_mobile()
-        ancho_caracter = self._tam(74 if es_movil else 84, 48)
-        separacion = self._tam(8, 4)
-        ancho_maximo_base = 310 if es_movil else 620 if self.responsive.is_tablet() else 980
-        ancho_maximo = ancho_maximo_base
-        ancho_contenido = len(items) * ancho_caracter + max(0, len(items) - 1) * separacion + 18
-        ancho_grupo = min(ancho_maximo, max(self._tam(112, 84), ancho_contenido))
-
-        return ft.Container(
-            width=ancho_grupo,
-            padding=self._tam(8, 5),
-            bgcolor="#FCFAFF",
-            border=ft.Border.all(1, PERLA_BORDE),
-            border_radius=10,
-            content=ft.Column(
-                tight=True,
-                spacing=self._tam(7, 3),
-                controls=[
-                    ft.Text(
-                        palabra,
-                        size=self._tam(13, 9),
-                        weight=ft.FontWeight.BOLD,
-                        color=PURPURA_IOS,
-                        no_wrap=True,
-                        overflow=ft.TextOverflow.ELLIPSIS,
-                        tooltip=palabra,
-                    ),
-                    ft.Container(
-                        height=self._tam(142, 92),
-                        content=ft.Row(
-                            tight=True,
-                            scroll=ft.ScrollMode.AUTO,
-                            spacing=separacion,
-                            vertical_alignment=ft.CrossAxisAlignment.START,
-                            controls=[self._bloque_caracter(item) for item in items],
-                        ),
-                    ),
-                ],
-            ),
+        # TextSpan no se pinta de forma confiable en Flet 0.85. Cada tramo
+        # contiguo usa un Text normal con valor real y tamaño intrinseco.
+        texto = ft.Row(
+            tight=True,
+            spacing=0,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            controls=[
+                ft.Text(
+                    value=contenido,
+                    size=tamano_texto,
+                    no_wrap=True,
+                    selectable=False,
+                    color=estilo.color,
+                    weight=ft.FontWeight.BOLD,
+                    style=(estilo if estilo.shadow else None),
+                )
+                for estilo, contenido in segmentos
+            ],
         )
-
-    def _bloque_caracter(self, item):
-        color_hex = item.get("hex", "#FFFFFF")
-        reducido = item.get("reducido", "")
-        digitos = item.get("digitos_colores", [])
-        tiene_reduccion = len(digitos) > 1
-        ancho = self._tam(74 if self.responsive.is_mobile() else 84, 48)
-
-        return ft.Container(
-            width=ancho,
-            padding=self._tam(5, 3),
-            bgcolor="#FCFAFF",
-            border=ft.Border.all(1, PERLA_BORDE),
-            border_radius=8,
-            content=ft.Column(
-                tight=True,
-                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                spacing=self._tam(3, 1),
-                controls=[
-                    ft.Container(
-                        width=self._tam(50, 32),
-                        height=self._tam(34, 23),
-                        alignment=ft.Alignment(0, 0),
-                        bgcolor=color_hex,
-                        border=ft.Border.all(1.5, MARRON) if reducido == 9 else ft.Border.all(1, ft.Colors.WHITE),
-                        border_radius=5,
-                        content=ft.Text(item.get("letra", ""), size=self._tam(15, 10), weight=ft.FontWeight.BOLD, color=self._texto_contraste(color_hex)),
-                    ),
-                    ft.Text(str(item.get("valor", "")), size=self._tam(12, 8), weight=ft.FontWeight.BOLD),
-                    ft.Row(
-                        alignment=ft.MainAxisAlignment.CENTER,
-                        spacing=2,
-                        controls=[
-                            ft.Text(str(d["digito"]), size=self._tam(11, 8), weight=ft.FontWeight.BOLD)
-                            for d in digitos
-                        ],
-                    ),
-                    ft.Row(
-                        alignment=ft.MainAxisAlignment.CENTER,
-                        spacing=2,
-                        controls=[
-                            ft.Container(
-                                width=self._tam(19, 12),
-                                height=self._tam(19, 12),
-                                bgcolor=d["hex"],
-                                border=ft.Border.all(1.4, MARRON) if d["digito"] == 9 else ft.Border.all(1, ft.Colors.GREY_400),
-                            )
-                            for d in digitos
-                        ],
-                    ),
-                    ft.Container(
-                        width=self._tam(28, 18),
-                        height=self._tam(24, 16),
-                        visible=tiene_reduccion,
-                        alignment=ft.Alignment(0, 0),
-                        bgcolor=color_hex,
-                        border=ft.Border.all(1.4, MARRON) if reducido == 9 else ft.Border.all(1, ft.Colors.GREY_400),
-                        content=ft.Text(str(reducido), size=self._tam(12, 8), weight=ft.FontWeight.BOLD, color=self._texto_contraste(color_hex)),
-                    ),
-                ],
-            ),
+        control = ft.Container(
+            padding=ft.Padding(left=2, top=1, right=2, bottom=1),
+            border_radius=6,
+            content=texto,
         )
+        movil = self.responsive.is_mobile()
+
+        if formula:
+            control.tooltip = ft.Tooltip(
+                message=formula,
+                prefer_below=False,
+                bgcolor="#FFF8F1",
+                text_style=ft.TextStyle(
+                    color=MARRON,
+                    weight=ft.FontWeight.BOLD,
+                    size=self._tam(14, 11),
+                ),
+                padding=ft.Padding(left=12, top=8, right=12, bottom=8),
+                wait_duration=0,
+                show_duration=600000,
+                tap_to_dismiss=True,
+                trigger_mode=ft.TooltipTriggerMode.TAP if movil else None,
+            )
+            if movil:
+                control.on_click = (
+                    lambda e, objetivo=control: self._activar_detalle_palabra(
+                        objetivo, alternar=True
+                    )
+                )
+            else:
+                def al_hover(e, objetivo=control):
+                    entrando = str(getattr(e, "data", "")).lower() in ("true", "1", "enter")
+                    if entrando:
+                        self._activar_detalle_palabra(objetivo, alternar=False)
+                    else:
+                        self._cerrar_detalle_palabra(objetivo=objetivo)
+
+                control.on_hover = al_hover
+        return control
+
+    def _activar_detalle_palabra(self, span, alternar=False):
+        activo = getattr(self, "_detalle_palabra_activo", None)
+        if alternar and activo and activo.get("span") is span:
+            self._cerrar_detalle_palabra()
+            return
+        self._cerrar_detalle_palabra(actualizar=False)
+        span.bgcolor = PERLA_PURPURA
+        span.border = ft.Border.all(1, PURPURA_IOS)
+        self._detalle_palabra_activo = {"span": span}
+        self._actualizar_detalle_palabra(span)
+
+    def _cerrar_detalle_palabra(self, e=None, objetivo=None, actualizar=True):
+        activo = getattr(self, "_detalle_palabra_activo", None)
+        if not activo or (objetivo is not None and activo.get("span") is not objetivo):
+            return
+        span = activo.get("span")
+        if span:
+            span.bgcolor = None
+            span.border = None
+        self._detalle_palabra_activo = None
+        if actualizar:
+            self._actualizar_detalle_palabra(span)
+
+    def _actualizar_detalle_palabra(self, *controles):
+        for control in controles:
+            if control is None:
+                continue
+            try:
+                control.update()
+            except (RuntimeError, AssertionError, AttributeError):
+                pass
 
     def _resumen_codigo(self):
         controles = [
@@ -1346,7 +1403,6 @@ class AnalizadorColoresView:
             spacing=8,
             run_spacing=8,
             controls=[
-                ft.ElevatedButton("Guardar", icon=ft.Icons.SAVE_ALT, on_click=lambda e: ejecutar(self.guardar_resultado, e)),
                 ft.OutlinedButton("PDF", icon=ft.Icons.PICTURE_AS_PDF, on_click=lambda e: ejecutar(self.abrir_opciones_pdf, e)),
                 ft.OutlinedButton("Copiar", icon=ft.Icons.CONTENT_COPY, on_click=lambda e: ejecutar(self.abrir_opciones_copiado, e)),
             ],

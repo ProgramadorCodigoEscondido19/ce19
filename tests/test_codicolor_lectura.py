@@ -11,6 +11,7 @@ os.environ["FLET_APP_STORAGE_DATA"] = _storage.name
 
 import flet as ft
 from logica.analizador_colores import (
+    DIGITO_COLORES,
     analizar_codigo_visual,
     conteo_colores_palabras,
     exportar_pdf_colores,
@@ -33,6 +34,76 @@ def pagina(ancho=390):
 
 
 class CodicolorTest(unittest.TestCase):
+    def test_codicolor_muestra_texto_coloreado_y_detalle_por_palabra(self):
+        valores = {"H": 9, "O": 18, "L": 13, "A": 1}
+        page = pagina(390)
+        vista = AnalizadorColoresView(page, Router(page, 4))
+        vista.resultado = analizar_codigo_visual("HOLA", valores)
+
+        control = vista._bloques_caracteres()
+        palabra = control.content.controls[0].controls[0]
+        segmentos = palabra.content.controls
+
+        self.assertEqual("".join(segmento.value for segmento in segmentos), "HOLA")
+        self.assertIsNone(palabra.width)
+        self.assertIsNone(palabra.height)
+        self.assertEqual(segmentos[0].color, "#FFFFFF")
+        self.assertEqual(len(segmentos[0].style.shadow), 4)
+        self.assertIsNone(segmentos[0].height)
+        self.assertEqual(palabra.tooltip.message, "9 + 18 + 13 + 1 = 41")
+        self.assertEqual(palabra.tooltip.trigger_mode, ft.TooltipTriggerMode.TAP)
+        self.assertFalse(hasattr(vista, "_bloque_caracter"))
+
+        palabra.on_click(None)
+        self.assertEqual(palabra.bgcolor, "#EEE6FB")
+        palabra.on_click(None)
+        self.assertIsNone(palabra.bgcolor)
+
+        palabra.on_click(None)
+        vista.panel_resultado.on_scroll(None)
+        self.assertIsNone(palabra.bgcolor)
+
+    def test_codicolor_cursor_abre_y_cierra_detalle_sin_click(self):
+        page = pagina(1280)
+        vista = AnalizadorColoresView(page, Router(page, 4))
+        vista.resultado = analizar_codigo_visual("AB", {"A": 1, "B": 2})
+        control = vista._bloques_caracteres()
+        palabra = control.content.controls[0].controls[0]
+
+        self.assertIsNone(palabra.on_click)
+        self.assertEqual(palabra.tooltip.message, "1 + 2 = 3")
+        self.assertIsNone(palabra.tooltip.trigger_mode)
+        palabra.on_hover(SimpleNamespace(data="true"))
+        self.assertEqual(palabra.bgcolor, "#EEE6FB")
+        palabra.on_hover(SimpleNamespace(data="false"))
+        self.assertIsNone(palabra.bgcolor)
+
+    def test_codicolor_texto_largo_muestra_suma_en_cada_palabra(self):
+        page = pagina(390)
+        vista = AnalizadorColoresView(page, Router(page, 4))
+        vista.resultado = analizar_codigo_visual(" ".join(["AB"] * 400), {"A": 1, "B": 2})
+
+        control = vista._bloques_caracteres()
+        bloques = control.content.controls
+
+        self.assertGreater(len(bloques), 1)
+        self.assertEqual(bloques[0].controls[0].tooltip.message, "1 + 2 = 3")
+        self.assertEqual(bloques[-1].controls[-1].tooltip.message, "1 + 2 = 3")
+
+    def test_pdf_codicolor_usa_letras_coloreadas_y_borde_marron_para_blanco(self):
+        resultado = analizar_codigo_visual(
+            "HOLA",
+            {"H": 9, "O": 18, "L": 13, "A": 1},
+        )
+        with tempfile.TemporaryDirectory() as carpeta:
+            for formato in ("pc", "celular"):
+                ruta = Path(carpeta) / f"coloreado_{formato}.pdf"
+                exportar_pdf_colores(resultado, archivo=ruta, formato=formato)
+                contenido = ruta.read_bytes()
+                self.assertIn(b"0.992 0.847 0.208 rg", contenido)
+                self.assertIn(b"0.475 0.333 0.282 RG", contenido)
+                self.assertIn(b"2 Tr", contenido)
+
     def test_contador_respeta_caracteres_del_diccionario(self):
         self.assertEqual(analizar_codigo_visual("hola matias")["cantidad_letras"], 10)
         self.assertEqual(analizar_codigo_visual("hola matias")["cantidad_palabras"], 2)
@@ -121,7 +192,7 @@ class CodicolorTest(unittest.TestCase):
             self.assertIsNotNone(paginas)
             self.assertGreater(int(paginas.group(1)), 2)
 
-    def test_analisis_apilados_y_acciones_por_diccionario(self):
+    def test_navegacion_por_ventanas_y_acciones_por_diccionario(self):
         for ancho in (390, 1280):
             page = pagina(ancho)
             vista = AnalizadorColoresView(page, Router(page, 4))
@@ -133,42 +204,66 @@ class CodicolorTest(unittest.TestCase):
             vista.resultados_comparacion = resultados
             vista.resultado = resultados[0]
             vista._render_resultado()
-            secciones = vista.panel_resultado.controls[1:]
+            ventana_resultados = vista.panel_resultado.controls[0].content
+            secciones = ventana_resultados.controls[2].controls
             self.assertEqual(len(secciones), 3)
             for seccion, resultado in zip(secciones, resultados):
-                encabezado = seccion.controls[0].content.controls[0].value
-                self.assertIn(resultado["diccionario_nombre"], encabezado)
-                self.assertEqual(len(seccion.controls), 8)
-                titulos_desplegables = [
-                    seccion.controls[indice].content.title.value
-                    for indice in range(2, 6)
-                ]
+                columna = seccion.content
+                self.assertEqual(columna.controls[0].value, resultado["diccionario_nombre"])
+                tarjetas = columna.controls[1].content.controls
+                self.assertEqual(len(tarjetas), 4)
                 self.assertEqual(
-                    titulos_desplegables,
-                    [
-                        "Detalle y estadísticas",
-                        "Análisis primario",
-                        "Análisis secundario",
-                        "Análisis terciario",
-                    ],
+                    [tarjeta.data["etiqueta"] for tarjeta in tarjetas],
+                    ["Primario", "Secundario", "Terciario", "Total"],
                 )
-                self.assertTrue(
-                    all(not seccion.controls[indice].content.expanded for indice in range(2, 6))
-                )
-                # El contenido pesado no se crea hasta abrir la sección.
-                detalle = seccion.controls[2].content
-                self.assertIsNone(detalle.controls[0].content)
-                detalle.expanded = True
-                detalle.on_change(SimpleNamespace(control=detalle, data="true"))
-                self.assertIsNotNone(detalle.controls[0].content)
-                for indice, metodo in enumerate(("guardar_resultado", "abrir_opciones_pdf", "abrir_opciones_copiado")):
+                for tarjeta in tarjetas:
+                    esperado = DIGITO_COLORES[tarjeta.data["reducido"]]["hex"]
+                    self.assertEqual(tarjeta.bgcolor, esperado)
+
+                acciones_y_detalles = columna.controls[2]
+                acciones = acciones_y_detalles.controls[0]
+                self.assertEqual(len(acciones.controls), 2)
+                for indice, metodo in enumerate(("abrir_opciones_pdf", "abrir_opciones_copiado")):
                     with patch.object(vista, metodo) as accion:
-                        seccion.controls[6].controls[indice].on_click(None)
+                        acciones.controls[indice].on_click(None)
                         accion.assert_called_once_with(None)
                         self.assertIs(vista.resultado, resultado)
-            # Cambiar la escala o refrescar conserva todos los analisis.
+
+            # El botón abre una ventana intermedia con cinco cajas.
+            primera = secciones[0].content
+            primera.controls[2].controls[1].on_click(None)
+            menu = vista.panel_resultado.controls[0].content.controls[2]
+            cajas = menu.controls[1].controls
+            self.assertEqual(len(cajas), 5)
+            titulos_desplegables = [caja.content.controls[1].value for caja in cajas]
+            self.assertEqual(
+                titulos_desplegables,
+                [
+                    "Texto coloreado",
+                    "Estadísticas",
+                    "Análisis primario",
+                    "Análisis secundario",
+                    "Análisis terciario",
+                ],
+            )
+
+            # Cada caja abre una pantalla individual y permite regresar.
+            cajas[0].on_click(None)
+            self.assertEqual(
+                vista.panel_resultado.controls[0].content.controls[0].controls[-1].value,
+                "Texto coloreado",
+            )
+            vista.panel_resultado.controls[0].content.controls[0].controls[0].content.on_click(None)
+            menu = vista.panel_resultado.controls[0].content.controls[2]
+            self.assertEqual(len(menu.controls[1].controls), 5)
+
+            # Cambiar la escala o refrescar conserva todos los resultados.
             vista._render_resultado()
-            self.assertEqual(len(vista.panel_resultado.controls), 4)
+            self.assertEqual(len(vista.panel_resultado.controls), 1)
+            self.assertEqual(
+                len(vista.panel_resultado.controls[0].content.controls[2].controls),
+                3,
+            )
 
     def test_suma_confirmada(self):
         resultado = analizar_codigo_visual("AB", {"A": 10, "B": 20})
@@ -400,8 +495,11 @@ class CodicolorTest(unittest.TestCase):
         self.assertEqual(vista.resultados_comparacion, [])
         self.assertEqual(vista._version_analisis, version_antes + 1)
         self.assertEqual(len(vista.panel_resultado.controls), 1)
-        mensaje = vista.panel_resultado.controls[0].content.controls[1].value
-        self.assertIn("Ingrese texto", mensaje)
+        ventana = vista.panel_resultado.controls[0].content
+        titulo = ventana.controls[0].controls[-1].value
+        self.assertEqual(titulo, "Ingresar texto")
+        mensaje = ventana.controls[2].controls[0].value
+        self.assertIn("Escriba el texto", mensaje)
 
 
 if __name__ == "__main__":
