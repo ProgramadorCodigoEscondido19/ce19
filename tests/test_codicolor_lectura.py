@@ -250,7 +250,7 @@ class CodicolorTest(unittest.TestCase):
         contenido_capitulos = vista._contenido()
         self.assertIsInstance(contenido_capitulos, ft.Column)
         self.assertIsNone(vista.panel_lectura.on_scroll)
-        self.assertEqual(vista.panel_lectura.controls[-1].height, 188)
+        self.assertEqual(vista.panel_lectura.controls[-1].height, 74)
         self.assertIs(contenido_capitulos.controls[0], vista._barra_ruta_control)
         fila_ruta = vista._barra_ruta_control.content
         self.assertEqual(len(fila_ruta.controls), 4)
@@ -268,20 +268,22 @@ class CodicolorTest(unittest.TestCase):
         self.assertIsInstance(area, ft.Stack)
         self.assertIsNone(area.controls[0].padding)
         botones = area.controls[1].content.controls
-        self.assertEqual(len(botones), 3)
-        self.assertEqual(botones[0].content.icon, ft.Icons.HANDYMAN_OUTLINED)
-        self.assertEqual(botones[1].content.icon, ft.Icons.MENU)
-        self.assertEqual(botones[2].content.icon, ft.Icons.NOTE_ALT_OUTLINED)
+        self.assertEqual(len(botones), 1)
+        self.assertEqual(botones[0].content.icon, ft.Icons.MENU)
         self.assertTrue(all(boton.bgcolor == ft.Colors.WHITE for boton in botones))
 
         vista.modo_vista = "Versiculos"
         contenido_versiculos = vista._contenido()
         self.assertIsInstance(contenido_versiculos, ft.Column)
         self.assertIsNone(vista.panel_lectura.on_scroll)
-        self.assertEqual(vista.panel_lectura.controls[-1].height, 188)
+        self.assertEqual(vista.panel_lectura.controls[-1].height, 132)
+        botones_lectura = contenido_versiculos.controls[1].controls[1].content.controls
+        self.assertEqual(len(botones_lectura), 2)
+        self.assertEqual(botones_lectura[0].content.icon, ft.Icons.HANDYMAN_OUTLINED)
+        self.assertEqual(botones_lectura[1].content.icon, ft.Icons.MENU)
 
         herramientas = vista._menu_herramientas_biblia()
-        self.assertEqual(herramientas.items[0].content, "Notas de la Biblia")
+        self.assertNotIn("Notas de la Biblia", [item.content for item in herramientas.items])
 
     def test_pc_no_muestra_flecha_volver_lateral(self):
         page = pagina(1280)
@@ -300,6 +302,10 @@ class CodicolorTest(unittest.TestCase):
             fila.controls[1].content.controls[0].icon,
             ft.Icons.HANDYMAN_OUTLINED,
         )
+
+        vista.modo_vista = "Capitulos"
+        contenido_capitulos = vista._contenido()
+        self.assertEqual(len(contenido_capitulos.controls[1].controls), 1)
 
         barra = vista._barra_ruta()
         ruta = barra.content.controls[0]

@@ -1899,9 +1899,11 @@ class BibliaView:
         except ValueError:
             pass
         if self.responsive.width() < 820:
-            # Reserva el alto de Herramientas, menú y Notas para que los
-            # accesos flotantes no tapen el final del contenido.
-            self._espaciador_final_lectura.height = 188
+            # Herramientas solo acompaña la lectura del capítulo. En las demás
+            # vistas se reserva únicamente el alto del menú lateral.
+            self._espaciador_final_lectura.height = (
+                132 if self.modo_vista == "Versiculos" else 74
+            )
             if self._espaciador_final_lectura.height:
                 self.panel_lectura.controls.append(self._espaciador_final_lectura)
 
@@ -1935,6 +1937,9 @@ class BibliaView:
             )
 
         self.panel_lectura.on_scroll = None
+        controles_escritorio = [ft.Container(expand=True, content=lectura)]
+        if self.modo_vista == "Versiculos":
+            controles_escritorio.append(self._riel_lateral_resaltado())
         return ft.Column(
             expand=True,
             spacing=8,
@@ -1944,10 +1949,7 @@ class BibliaView:
                     expand=True,
                     spacing=8,
                     vertical_alignment=ft.CrossAxisAlignment.START,
-                    controls=[
-                        ft.Container(expand=True, content=lectura),
-                        self._riel_lateral_resaltado(),
-                    ],
+                    controls=controles_escritorio,
                 ),
             ],
         )
@@ -1971,19 +1973,14 @@ class BibliaView:
 
     def _barra_compacta_lectura(self):
         botones = [
-            self._menu_herramientas_biblia(),
             self._boton_lateral(
                 ft.Icons.MENU,
                 "Abrir menú lateral",
                 lambda e: self.router.alternar_menu_lateral(e),
             ),
-            self._boton_lateral(
-                ft.Icons.NOTE_ALT_OUTLINED,
-                "Notas de la Biblia",
-                self.dialog_notas_biblia,
-                color=MARRON_ACENTO,
-            ),
         ]
+        if self.modo_vista == "Versiculos":
+            botones.insert(0, self._menu_herramientas_biblia())
         if self.responsive.width() < 820:
             return ft.Column(
                 tight=True,
@@ -2152,12 +2149,6 @@ class BibliaView:
 
     def _menu_herramientas_biblia(self):
         opciones = [
-            ft.PopupMenuItem(
-                "Notas de la Biblia",
-                icon=ft.Icons.NOTE_ALT_OUTLINED,
-                mouse_cursor=ft.MouseCursor.CLICK,
-                on_click=self.dialog_notas_biblia,
-            ),
             ft.PopupMenuItem(
                 f"Tamaño y fondo ({self.tamano_fuente_lectura})",
                 icon=ft.Icons.TEXT_FIELDS,
@@ -3398,6 +3389,19 @@ class BibliaView:
                                     self.abrir_contenido_biblia,
                                 ),
                             ],
+                        ),
+                        ft.Container(
+                            margin=ft.Margin(top=8),
+                            content=ft.Row(
+                                alignment=ft.MainAxisAlignment.CENTER,
+                                controls=[
+                                    self._boton_recurso_portada(
+                                        "NOTAS",
+                                        ft.Icons.NOTE_ALT_OUTLINED,
+                                        self.dialog_notas_biblia,
+                                    ),
+                                ],
+                            ),
                         ),
                     ],
                 ),

@@ -138,18 +138,6 @@ class InicioView:
         )
         self.actualizar_alfabeto(actualizar_pantalla=False)
 
-        self.ayuda_modo = ft.Container(
-            padding=ft.Padding(left=12, top=6, right=12, bottom=6),
-            bgcolor="#EEE8FF",
-            border_radius=10,
-            content=ft.Text(
-                "Texto normal: Hola → 9 + 18 + 13 + 1",
-                size=12,
-                color=TEXTO_SECUNDARIO,
-                italic=True,
-            ),
-        )
-
         self.boton = ft.ElevatedButton(
             "CODIFICAR",
             width=200,
@@ -299,32 +287,6 @@ class InicioView:
                         controls=[
                             self._alfabeto_wrapper,
                             self._modo_cod_wrapper,
-                        ],
-                    ),
-                    # Ayuda
-                    self.ayuda_modo,
-                    # Badge Código 19
-                    ft.Row(
-                        controls=[
-                            ft.Container(
-                                padding=ft.Padding(left=14, top=7, right=14, bottom=7),
-                                bgcolor=PERLA_PURPURA,
-                                border=ft.Border.all(1, PERLA_BORDE),
-                                border_radius=99,
-                                content=ft.Row(
-                                    tight=True,
-                                    spacing=6,
-                                    controls=[
-                                        ft.Icon(ft.Icons.STAR_ROUNDED, size=14, color=PURPURA_IOS),
-                                        ft.Text(
-                                            "Código 19",
-                                            size=12,
-                                            color=PURPURA_IOS,
-                                            weight=ft.FontWeight.W_600,
-                                        ),
-                                    ],
-                                ),
-                            ),
                         ],
                     ),
                     ft.Divider(height=1, color="#D8C8F0"),
@@ -512,16 +474,11 @@ class InicioView:
         if self.modo_codificacion.value == "numeros_a_texto":
             self.palabra_input.label = "Ingrese números codificados"
             self.palabra_input.hint_text = "Ej: 9_18_13_1__9_18_13_1"
-            self.ayuda_modo.value = (
-                "1-29. Use _ entre letras y __ entre palabras. "
-                "Ej: 29 = z, 9_18_13_1 = Hola."
-            )
             self.boton.text = "DECODIFICAR"
             self.boton_comparar.visible = False
         else:
             self.palabra_input.label = "Ingrese texto"
             self.palabra_input.hint_text = "Ej: Hola"
-            self.ayuda_modo.value = "Texto normal: Hola → 9 + 18 + 13 + 1"
             self.boton.text = "CODIFICAR"
             self.boton_comparar.visible = self.router.tiene_capacidad("inicio_comparar")
 

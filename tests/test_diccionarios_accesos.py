@@ -38,6 +38,29 @@ class CambiosTest(unittest.TestCase):
         self.assertEqual(inicio.alfabeto_selector.value, AlfabetosService.ID_BASE)
         self.assertNotEqual(inicio.motor.diccionario.get("A"), 99)
 
+    def test_inicio_no_muestra_ayuda_texto_normal_ni_insignia_codigo_19(self):
+        page = MagicMock(width=390, height=850)
+        page.window.width = 390
+        vista = InicioView(page, Router(page, nivel=4))
+
+        def textos(control):
+            encontrados = []
+            valor = getattr(control, "value", None)
+            if isinstance(valor, str):
+                encontrados.append(valor)
+            contenido = getattr(control, "content", None)
+            if contenido is not None:
+                encontrados.extend(textos(contenido))
+            for hijo in getattr(control, "controls", None) or []:
+                encontrados.extend(textos(hijo))
+            return encontrados
+
+        contenido = vista._contenido_principal()
+        visibles = textos(contenido)
+        self.assertFalse(hasattr(vista, "ayuda_modo"))
+        self.assertFalse(any("Texto normal" in texto for texto in visibles))
+        self.assertNotIn("Código 19", visibles)
+
     def test_reentrada_actualiza_diccionario_no_activo(self):
         page = SimpleNamespace(on_resize=None, update=MagicMock())
         router = Router(page)

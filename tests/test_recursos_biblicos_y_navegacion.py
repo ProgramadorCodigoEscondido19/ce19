@@ -47,40 +47,27 @@ def pagina(ancho=390):
 
 
 class RecursosBiblicosTests(unittest.TestCase):
-    def test_notas_aparece_abajo_de_los_botones_en_todas_las_vistas_moviles(self):
-        for modo in (
-            "Portada",
-            "Concordancia",
-            "Mapas",
-            "Contenido",
-            "Grupos",
-            "Libros",
-            "Capitulos",
-            "Versiculos",
-        ):
-            with self.subTest(modo=modo):
-                page = pagina(390)
+    def test_notas_es_recurso_separado_solo_en_portada_para_todos_los_formatos(self):
+        for ancho in (390, 1280):
+            with self.subTest(ancho=ancho):
+                page = pagina(ancho)
                 vista = BibliaView(page, Router(page, 4))
-                vista.modo_vista = modo
-                vista.testamento_actual = "antiguo"
-                vista.grupo_actual = "TA"
-                vista.libro_actual = vista.libros[0]["nombre"]
-                vista.capitulo_actual = 1
+                vista.panel_lectura = ft.Column()
                 with patch.object(vista, "dialog_notas_biblia") as abrir_notas:
-                    contenido = vista._contenido()
-                    area = contenido.controls[1]
-                    self.assertIsInstance(area, ft.Stack)
-                    botones = area.controls[1].content.controls
-                    self.assertEqual(len(botones), 3)
-                    boton_notas = botones[-1]
-                    self.assertEqual(boton_notas.width, 52)
-                    self.assertEqual(boton_notas.height, 52)
-                    self.assertEqual(boton_notas.border_radius, 10)
+                    vista._render_portada_testamentos()
+                    columna = vista.panel_lectura.controls[0].content
+                    bloque_notas = columna.controls[2]
+                    self.assertEqual(bloque_notas.margin.top, 8)
+                    boton_notas = bloque_notas.content.controls[0]
                     self.assertEqual(
-                        boton_notas.content.icon,
+                        boton_notas.content.content.controls[0].icon,
                         ft.Icons.NOTE_ALT_OUTLINED,
                     )
-                    boton_notas.content.on_click(None)
+                    self.assertEqual(
+                        boton_notas.content.content.controls[1].value,
+                        "NOTAS",
+                    )
+                    boton_notas.on_tap(None)
                     abrir_notas.assert_called_once_with(None)
 
     def test_inicio_biblia_usa_menu_integrado_sin_boton_global_superpuesto(self):
