@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime
 from pathlib import Path
 
 import flet as ft
@@ -232,6 +233,91 @@ class AnalizadorColoresView:
     def abrir_texto(self, e=None):
         self._mostrar_pantalla_entrada()
 
+    def abrir_consulta_fecha(self, e=None):
+        def campo_fecha(etiqueta, ancho, maximo, autofocus=False):
+            return ft.TextField(
+                label=etiqueta,
+                width=ancho,
+                max_length=maximo,
+                keyboard_type=ft.KeyboardType.NUMBER,
+                input_filter=ft.NumbersOnlyInputFilter(),
+                text_align=ft.TextAlign.CENTER,
+                autofocus=autofocus,
+                dense=True,
+                border_radius=12,
+            )
+
+        dia = campo_fecha("DD", 72, 2, autofocus=True)
+        mes = campo_fecha("MM", 72, 2)
+        anio = campo_fecha("AAAA", 104, 4)
+        aviso = ft.Text("", color=ft.Colors.RED_700, size=12)
+
+        def consultar(evento=None):
+            try:
+                dia_numero = int((dia.value or "").strip())
+                mes_numero = int((mes.value or "").strip())
+                anio_texto = (anio.value or "").strip()
+                if len(anio_texto) != 4:
+                    raise ValueError
+                anio_numero = int(anio_texto)
+                datetime(anio_numero, mes_numero, dia_numero)
+            except (TypeError, ValueError):
+                aviso.value = "Ingrese una fecha válida con formato DD-MM-AAAA."
+                try:
+                    self.page.update(aviso)
+                except (RuntimeError, AssertionError, AttributeError):
+                    self.page.update()
+                return
+
+            self.texto.value = f"{dia_numero:02d}-{mes_numero:02d}-{anio_numero:04d}"
+            self.texto.label = "Fecha consultada"
+            cerrar_dialogo(self.page, dialogo)
+            self.analizar()
+
+        anio.on_submit = consultar
+        dialogo = ft.AlertDialog(
+            title=ft.Row(
+                spacing=8,
+                controls=[
+                    ft.Icon(ft.Icons.CALENDAR_MONTH_OUTLINED, color=PURPURA_IOS, size=22),
+                    ft.Text("Consultar fecha"),
+                ],
+            ),
+            content=ft.Column(
+                tight=True,
+                spacing=12,
+                controls=[
+                    ft.Text(
+                        "Ingrese la fecha usando únicamente números.",
+                        color=TEXTO_SECUNDARIO,
+                    ),
+                    ft.Row(
+                        tight=True,
+                        spacing=6,
+                        alignment=ft.MainAxisAlignment.CENTER,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        controls=[
+                            dia,
+                            ft.Text("-", size=20, weight=ft.FontWeight.BOLD),
+                            mes,
+                            ft.Text("-", size=20, weight=ft.FontWeight.BOLD),
+                            anio,
+                        ],
+                    ),
+                    aviso,
+                ],
+            ),
+            actions=[
+                ft.TextButton("Cancelar", on_click=lambda evento: cerrar_dialogo(self.page, dialogo)),
+                ft.ElevatedButton(
+                    "Consultar",
+                    icon=ft.Icons.CALENDAR_MONTH_OUTLINED,
+                    on_click=consultar,
+                ),
+            ],
+        )
+        mostrar_dialogo(self.page, dialogo)
+
     def abrir_importar(self, e=None):
         self._selector_importacion = SelectorBibliaCuadricula(
             self.page,
@@ -459,6 +545,11 @@ class AnalizadorColoresView:
                                 spacing=10,
                                 run_spacing=8,
                                 controls=[
+                                    ft.OutlinedButton(
+                                        "Consultar fecha",
+                                        icon=ft.Icons.CALENDAR_MONTH_OUTLINED,
+                                        on_click=self.abrir_consulta_fecha,
+                                    ),
                                     ft.OutlinedButton(
                                         "Importar Biblia",
                                         icon=ft.Icons.MENU_BOOK_OUTLINED,

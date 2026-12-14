@@ -259,6 +259,30 @@ class CodicolorTest(unittest.TestCase):
                 3,
             )
 
+    def test_consulta_fecha_usa_casillas_numericas_y_analiza(self):
+        page = pagina(390)
+        vista = AnalizadorColoresView(page, Router(page, 4))
+
+        with patch("vistas.analizador_colores.mostrar_dialogo") as mostrar:
+            vista.abrir_consulta_fecha()
+
+        dialogo = mostrar.call_args.args[1]
+        fila_fecha = dialogo.content.controls[1]
+        dia, mes, anio = fila_fecha.controls[0], fila_fecha.controls[2], fila_fecha.controls[4]
+        for campo in (dia, mes, anio):
+            self.assertEqual(campo.keyboard_type, ft.KeyboardType.NUMBER)
+            self.assertIsInstance(campo.input_filter, ft.NumbersOnlyInputFilter)
+
+        dia.value = "7"
+        mes.value = "3"
+        anio.value = "2029"
+        with patch.object(vista, "analizar") as analizar:
+            dialogo.actions[1].on_click(None)
+
+        self.assertEqual(vista.texto.value, "07-03-2029")
+        self.assertEqual(vista.texto.label, "Fecha consultada")
+        analizar.assert_called_once_with()
+
     def test_suma_confirmada(self):
         resultado = analizar_codigo_visual("AB", {"A": 10, "B": 20})
         self.assertEqual(resultado["total_codigo"], 30)
