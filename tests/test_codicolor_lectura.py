@@ -224,23 +224,155 @@ class CodicolorTest(unittest.TestCase):
         self.assertEqual(len(fila.controls), len(vista._libros_grupo_actual()))
         self.assertGreater(len(fila.controls), 0)
 
-    def test_navegacion_movil_solo_reaparece_junto_al_titulo(self):
+    def test_vista_movil_fija_sin_superposicion_ni_flecha_volver(self):
         page = pagina(390)
         vista = BibliaView(page, Router(page, 4))
-        vista._barra_ruta_control = ft.Container(visible=True)
-        vista._riel_lectura_control = ft.Container(visible=True)
+        vista.libro_actual = vista.libros[0]["nombre"]
+        vista._ubicar_libro_en_arquitectura(vista.libro_actual)
 
-        vista._al_desplazar_lectura_movil(SimpleNamespace(pixels=240, event_type="end"))
-        self.assertFalse(vista._barra_ruta_control.visible)
-        self.assertFalse(vista._riel_lectura_control.visible)
+        self.assertIsInstance(vista.panel_lectura, ft.Column)
+        self.assertIsNone(vista.panel_lectura.on_scroll)
 
-        vista._al_desplazar_lectura_movil(SimpleNamespace(pixels=90, event_type="end"))
-        self.assertFalse(vista._barra_ruta_control.visible)
-        self.assertFalse(vista._riel_lectura_control.visible)
+        vista.modo_vista = "Grupos"
+        contenido_grupos = vista._contenido()
+        fila_grupos = contenido_grupos.controls[0].content
+        self.assertEqual(len(fila_grupos.controls), 3)
+        boton_inicio = fila_grupos.controls[0].content
+        self.assertEqual(
+            boton_inicio.content.content.icon,
+            ft.Icons.HOME_OUTLINED,
+        )
+        with patch.object(vista, "ir_inicio_biblia") as volver:
+            boton_inicio.on_tap(None)
+            volver.assert_called_once_with()
 
-        vista._al_desplazar_lectura_movil(SimpleNamespace(pixels=20, event_type="end"))
-        self.assertTrue(vista._barra_ruta_control.visible)
-        self.assertTrue(vista._riel_lectura_control.visible)
+        vista.modo_vista = "Capitulos"
+        contenido_capitulos = vista._contenido()
+        self.assertIsInstance(contenido_capitulos, ft.Column)
+        self.assertIsNone(vista.panel_lectura.on_scroll)
+        self.assertEqual(vista.panel_lectura.controls[-1].height, 188)
+        self.assertIs(contenido_capitulos.controls[0], vista._barra_ruta_control)
+        fila_ruta = vista._barra_ruta_control.content
+        self.assertEqual(len(fila_ruta.controls), 4)
+        boton_inicio_capitulos = fila_ruta.controls[0]
+        self.assertEqual(
+            boton_inicio_capitulos.content.content.icon,
+            ft.Icons.HOME_OUTLINED,
+        )
+        ruta_central = fila_ruta.controls[2].content.controls
+        self.assertEqual(
+            [control.content.content.value for control in ruta_central],
+            [vista.grupo_actual, vista._abreviatura_libro()],
+        )
+        area = contenido_capitulos.controls[1]
+        self.assertIsInstance(area, ft.Stack)
+        self.assertIsNone(area.controls[0].padding)
+        botones = area.controls[1].content.controls
+        self.assertEqual(len(botones), 3)
+        self.assertEqual(botones[0].content.icon, ft.Icons.HANDYMAN_OUTLINED)
+        self.assertEqual(botones[1].content.icon, ft.Icons.MENU)
+        self.assertEqual(botones[2].content.icon, ft.Icons.NOTE_ALT_OUTLINED)
+        self.assertTrue(all(boton.bgcolor == ft.Colors.WHITE for boton in botones))
+
+        vista.modo_vista = "Versiculos"
+        contenido_versiculos = vista._contenido()
+        self.assertIsInstance(contenido_versiculos, ft.Column)
+        self.assertIsNone(vista.panel_lectura.on_scroll)
+        self.assertEqual(vista.panel_lectura.controls[-1].height, 188)
+
+        herramientas = vista._menu_herramientas_biblia()
+        self.assertEqual(herramientas.items[0].content, "Notas de la Biblia")
+
+    def test_pc_no_muestra_flecha_volver_lateral(self):
+        page = pagina(1280)
+        vista = BibliaView(page, Router(page, 4))
+        vista.libro_actual = vista.libros[0]["nombre"]
+        vista._ubicar_libro_en_arquitectura(vista.libro_actual)
+        vista.modo_vista = "Versiculos"
+
+        contenido = vista._contenido()
+
+        fila = contenido.controls[1]
+        self.assertEqual(len(fila.controls), 2)
+        self.assertIsInstance(fila.controls[0], ft.Container)
+        self.assertIsInstance(fila.controls[1], ft.Container)
+        self.assertEqual(
+            fila.controls[1].content.controls[0].icon,
+            ft.Icons.HANDYMAN_OUTLINED,
+        )
+
+        barra = vista._barra_ruta()
+        ruta = barra.content.controls[0]
+        boton_inicio = ruta.controls[0]
+        self.assertEqual(boton_inicio.content.content.value, "‹ INICIO")
+        with patch.object(vista, "ir_inicio_biblia") as inicio:
+            boton_inicio.on_tap(None)
+            inicio.assert_called_once_with()
+
+    def test_barra_movil_con_abreviaturas_largas_conserva_flechas_capitulo(self):
+        page = pagina(320)
+        vista = BibliaView(page, Router(page, 4))
+        vista.testamento_actual = "nuevo"
+        vista.grupo_actual = "EPIS"
+        vista.libro_actual = vista.libros[44]["nombre"]
+        vista.capitulo_actual = 9999
+        vista.modo_vista = "Versiculos"
+
+        barra = vista._barra_ruta_movil()
+        fila = barra.content
+        ruta = fila.controls[2].content.controls
+
+        self.assertEqual(fila.controls[0].content.content.icon, ft.Icons.HOME_OUTLINED)
+        self.assertEqual(ruta[-3].icon, ft.Icons.CHEVRON_LEFT)
+        self.assertEqual(ruta[-1].icon, ft.Icons.CHEVRON_RIGHT)
+        self.assertEqual(ruta[-3].width, 24)
+        self.assertEqual(ruta[-1].width, 24)
+        anchos = [
+            control.width if isinstance(control, ft.IconButton) else control.content.width
+            for control in ruta
+        ]
+        self.assertLessEqual(sum(anchos) + (len(anchos) - 1) * 2, 170)
+        self.assertTrue(
+            all(
+                control.content.width <= 42
+                for control in ruta
+                if isinstance(control, ft.GestureDetector)
+            )
+        )
+
+    def test_inicio_biblia_regresa_directamente_a_portada(self):
+        page = pagina(1280)
+        vista = BibliaView(page, Router(page, 4))
+        vista.modo_vista = "Versiculos"
+        vista.testamento_actual = "nuevo"
+        vista.grupo_actual = "HIS"
+        vista._refrescar_estructura = MagicMock()
+
+        vista.ir_inicio_biblia()
+
+        self.assertEqual(vista.modo_vista, "Portada")
+        self.assertIsNone(vista.testamento_actual)
+        self.assertIsNone(vista.grupo_actual)
+        vista._refrescar_estructura.assert_called_once_with()
+
+    def test_flecha_fisica_repetida_desplaza_sin_acumular_animaciones(self):
+        page = pagina(1280)
+        vista = BibliaView(page, Router(page, 4))
+        vista.router.ruta_actual = "biblia"
+        evento = SimpleNamespace(
+            key="Arrow Down",
+            ctrl=False,
+            alt=False,
+            meta=False,
+        )
+
+        vista._teclado_lectura(evento)
+        vista._teclado_lectura(evento)
+
+        self.assertEqual(page.run_task.call_count, 2)
+        llamada = page.run_task.call_args
+        self.assertEqual(llamada.kwargs["delta"], 58)
+        self.assertEqual(llamada.kwargs["duration"], 0)
 
     def test_comparar_personalizados_y_copiado(self):
         page = pagina()
@@ -257,8 +389,13 @@ class CodicolorTest(unittest.TestCase):
         vista.resultado = vista.resultados_comparacion[2]
         self.assertIn("Suma de Resultados:", vista._texto_resultados_copiado({}))
         self.assertEqual(vista._resultado_para_guardar()["diccionario_valores"], {"A": 100})
+        version_antes = vista._version_analisis
         vista.limpiar()
         self.assertEqual(vista.resultados_comparacion, [])
+        self.assertEqual(vista._version_analisis, version_antes + 1)
+        self.assertEqual(len(vista.panel_resultado.controls), 1)
+        mensaje = vista.panel_resultado.controls[0].content.controls[1].value
+        self.assertIn("Ingrese texto", mensaje)
 
 
 if __name__ == "__main__":

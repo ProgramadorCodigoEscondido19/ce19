@@ -416,20 +416,7 @@ class AnalizadorColoresView:
 
     def _panel_salida(self):
         if not self.resultado:
-            self.panel_resultado.controls = [
-                self._card(
-                    ft.Column(
-                        tight=True,
-                        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                        spacing=12,
-                        controls=[
-                            ft.Icon(ft.Icons.AUTO_AWESOME, size=40, color=PURPURA_IOS),
-                            ft.Text("Ingrese texto o importe Biblia y presione Analizar.", text_align=ft.TextAlign.CENTER, color=TEXTO_SECUNDARIO),
-                        ],
-                    ),
-                    expand=False,
-                )
-            ]
+            self._mostrar_estado_inicial()
 
         return ft.Container(
             expand=True,
@@ -439,6 +426,26 @@ class AnalizadorColoresView:
             border_radius=10,
             content=self.panel_resultado,
         )
+
+    def _mostrar_estado_inicial(self):
+        self.panel_resultado.controls = [
+            self._card(
+                ft.Column(
+                    tight=True,
+                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                    spacing=12,
+                    controls=[
+                        ft.Icon(ft.Icons.AUTO_AWESOME, size=40, color=PURPURA_IOS),
+                        ft.Text(
+                            "Ingrese texto o importe Biblia y presione Analizar.",
+                            text_align=ft.TextAlign.CENTER,
+                            color=TEXTO_SECUNDARIO,
+                        ),
+                    ],
+                ),
+                expand=False,
+            )
+        ]
 
 
     def _texto_contraste(self, hex_color):
@@ -453,13 +460,20 @@ class AnalizadorColoresView:
         return NEGRO
 
     def limpiar(self, e=None):
+        # Invalida también un análisis pesado que pudiera terminar después de
+        # pulsar Borrar y volver a llenar la pantalla.
+        self._version_analisis += 1
         self.resultados_comparacion = []
         self.texto.value = ""
         self.texto.label = "Texto"
         self.resultado = None
         self.ultimo_archivo_tarjeta = None
-        self.panel_resultado.controls.clear()
-        self.page.update()
+        self._limites_detalle.clear()
+        self._mostrar_estado_inicial()
+        try:
+            self.page.update(self.panel_resultado)
+        except (RuntimeError, AssertionError, AttributeError):
+            self.page.update()
 
     def abrir_diccionarios(self, e=None):
         disponibles = AlfabetosService.listar()

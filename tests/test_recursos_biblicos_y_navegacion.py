@@ -5,7 +5,7 @@ import unittest
 from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 _storage = tempfile.TemporaryDirectory()
 os.environ["FLET_APP_STORAGE_DATA"] = _storage.name
@@ -16,6 +16,7 @@ from PIL import Image
 from main import IDIOMAS_INICIALES, NIVEL_TARJETAS
 from router import Router
 from services.archivo_local_service import ArchivoLocalService
+from services.app_paths import AppPaths
 from services.imagen_versiculo_service import ImagenVersiculoService
 from logica.biblia import verso_id
 from vistas.analizador_colores import AnalizadorColoresView
@@ -46,6 +47,98 @@ def pagina(ancho=390):
 
 
 class RecursosBiblicosTests(unittest.TestCase):
+    def test_notas_aparece_abajo_de_los_botones_en_todas_las_vistas_moviles(self):
+        for modo in (
+            "Portada",
+            "Concordancia",
+            "Mapas",
+            "Contenido",
+            "Grupos",
+            "Libros",
+            "Capitulos",
+            "Versiculos",
+        ):
+            with self.subTest(modo=modo):
+                page = pagina(390)
+                vista = BibliaView(page, Router(page, 4))
+                vista.modo_vista = modo
+                vista.testamento_actual = "antiguo"
+                vista.grupo_actual = "TA"
+                vista.libro_actual = vista.libros[0]["nombre"]
+                vista.capitulo_actual = 1
+                with patch.object(vista, "dialog_notas_biblia") as abrir_notas:
+                    contenido = vista._contenido()
+                    area = contenido.controls[1]
+                    self.assertIsInstance(area, ft.Stack)
+                    botones = area.controls[1].content.controls
+                    self.assertEqual(len(botones), 3)
+                    boton_notas = botones[-1]
+                    self.assertEqual(boton_notas.width, 52)
+                    self.assertEqual(boton_notas.height, 52)
+                    self.assertEqual(boton_notas.border_radius, 10)
+                    self.assertEqual(
+                        boton_notas.content.icon,
+                        ft.Icons.NOTE_ALT_OUTLINED,
+                    )
+                    boton_notas.content.on_click(None)
+                    abrir_notas.assert_called_once_with(None)
+
+    def test_inicio_biblia_usa_menu_integrado_sin_boton_global_superpuesto(self):
+        page = pagina(390)
+        router = Router(page, 4)
+        router.ruta_actual = "biblia"
+        router.vistas["biblia"] = SimpleNamespace(modo_vista="Portada")
+        router.menu_lateral_abierto = False
+
+        marco = router._envolver_en_marco(ft.Container())
+        capas_movil = marco.content.controls[2].content.content
+
+        self.assertIsInstance(capas_movil, ft.Stack)
+        self.assertEqual(len(capas_movil.controls), 1)
+
+    def test_barra_general_biblia_aparece_en_inicio_y_recursos(self):
+        nombres = {
+            "Portada": "SANTA BIBLIA",
+            "Concordancia": "CONCORDANCIA",
+            "Mapas": "MAPAS",
+            "Contenido": "CONTENIDO",
+        }
+        for ancho in (390, 1280):
+            for modo, nombre in nombres.items():
+                with self.subTest(ancho=ancho, modo=modo):
+                    page = pagina(ancho)
+                    vista = BibliaView(page, Router(page, 4))
+                    vista.modo_vista = modo
+                    vista.testamento_actual = None
+                    barra = (
+                        vista._barra_ruta_movil()
+                        if ancho < 820
+                        else vista._barra_ruta()
+                    )
+                    fila = barra.content
+                    self.assertEqual(len(fila.controls), 4)
+                    self.assertEqual(
+                        fila.controls[0].content.content.icon,
+                        ft.Icons.HOME_OUTLINED,
+                    )
+                    self.assertEqual(fila.controls[1].content.value, nombre)
+                    with patch.object(vista, "ir_inicio_biblia") as inicio:
+                        fila.controls[0].on_tap(None)
+                        inicio.assert_called_once_with()
+                    with patch.object(vista, "seleccionar_testamento") as seleccionar:
+                        fila.controls[2].on_tap(None)
+                        fila.controls[3].on_tap(None)
+                        self.assertEqual(
+                            seleccionar.call_args_list,
+                            [call("antiguo"), call("nuevo")],
+                        )
+                    contenido = vista._contenido()
+                    self.assertIsInstance(contenido, ft.Column)
+                    self.assertEqual(
+                        contenido.controls[0].content.controls[1].content.value,
+                        nombre,
+                    )
+
     def test_compartir_imagen_usa_ruta_jpg_sin_doble_extension(self):
         page = pagina()
         with tempfile.TemporaryDirectory() as temporal:
@@ -106,6 +199,7 @@ class RecursosBiblicosTests(unittest.TestCase):
                 color="blanco",
                 fuente="lora",
                 tamano=48,
+                tamano_cita=26,
                 posicion="centro",
             )
             with Image.open(salida) as imagen:
@@ -121,6 +215,26 @@ class RecursosBiblicosTests(unittest.TestCase):
             self.assertTrue(servicio.eliminar(fondo))
             self.assertEqual(servicio.listar(), ())
 
+    def test_configuracion_predeterminada_exige_fondo_y_conserva_dos_tamanos(self):
+        with tempfile.TemporaryDirectory() as temporal:
+            raiz = Path(temporal)
+            origen = raiz / "fondo.jpg"
+            Image.new("RGB", (300, 600), (70, 60, 50)).save(origen)
+            servicio = ImagenVersiculoService(raiz / "biblioteca")
+            fondo = servicio.importar(origen)
+            with patch.object(AppPaths, "CONFIG_APP", raiz / "config.json"):
+                guardada = servicio.guardar_predeterminada(
+                    fondo,
+                    "cormorant",
+                    "dorado",
+                    58,
+                    28,
+                )
+                self.assertEqual(guardada["fondo"], fondo)
+                self.assertEqual(guardada["tamano_texto"], 58)
+                self.assertEqual(guardada["tamano_cita"], 28)
+                self.assertEqual(servicio.cargar_predeterminada(), guardada)
+
     def test_creador_incluye_tres_fuentes_y_cuatro_colores(self):
         self.assertEqual(
             set(ImagenVersiculoService.FUENTES),
@@ -132,6 +246,118 @@ class RecursosBiblicosTests(unittest.TestCase):
             {"blanco", "negro", "dorado", "marron"},
         )
 
+    def test_modo_predeterminado_permanece_bloqueado_sin_configuracion(self):
+        page = pagina()
+        vista = BibliaView(page, Router(page, 4))
+        with tempfile.TemporaryDirectory() as temporal:
+            raiz = Path(temporal)
+            vista.imagen_versiculo_service = ImagenVersiculoService(raiz / "biblioteca")
+            with patch.object(AppPaths, "CONFIG_APP", raiz / "config.json"):
+                vista.abrir_biblioteca_imagenes()
+                contenido = page.overlay[-1].content.content.controls[1].content
+                self.assertTrue(contenido.controls[3].disabled)
+                clave = verso_id(vista.libros[0]["nombre"], 1, 1)
+                self.assertIsNone(vista.abrir_creador_imagen_versiculo(clave))
+
+    def test_configurar_predeterminada_habilita_creacion_directa_desde_versiculo(self):
+        page = pagina()
+        vista = BibliaView(page, Router(page, 4))
+        with tempfile.TemporaryDirectory() as temporal:
+            raiz = Path(temporal)
+            origen = raiz / "fondo.jpg"
+            Image.new("RGB", (300, 600), (100, 80, 60)).save(origen)
+            servicio = ImagenVersiculoService(raiz / "biblioteca")
+            servicio.importar(origen)
+            vista.imagen_versiculo_service = servicio
+            with patch.object(AppPaths, "CONFIG_APP", raiz / "config.json"):
+                dialogo_config = vista.abrir_creador_imagen_versiculo(modo="configuracion")
+                contenido = dialogo_config.content.content.controls[1].content
+                contenido.controls[1].controls[1].on_click(None)
+                galeria = page.overlay[-1]
+                biblioteca = galeria.content.content.controls[1].content.controls[1]
+                biblioteca.controls[0].content.controls[0].on_tap(None)
+                contenido.controls[-1].controls[-1].content.on_click(None)
+                self.assertIn("PASO 3", contenido.controls[0].value)
+                contenido.controls[-1].controls[-1].content.on_click(None)
+                self.assertNotIn(dialogo_config, page.overlay)
+                self.assertIsNotNone(servicio.cargar_predeterminada())
+
+                configuracion_reabierta = vista.abrir_creador_imagen_versiculo(
+                    modo="configuracion"
+                )
+                contenido_config = configuracion_reabierta.content.content.controls[1].content
+                self.assertEqual(
+                    contenido_config.controls[2].value,
+                    "Imagen predeterminada actual",
+                )
+                self.assertIsInstance(
+                    contenido_config.controls[3].content,
+                    ft.Column,
+                )
+                imagen_predeterminada = contenido_config.controls[3].content.controls[0]
+                self.assertIsInstance(imagen_predeterminada.src, str)
+                self.assertEqual(
+                    Path(imagen_predeterminada.src),
+                    Path(servicio.cargar_predeterminada()["fondo"]).resolve(),
+                )
+                self.assertIn(
+                    "Imagen seleccionada:",
+                    contenido_config.controls[3].content.controls[1].value,
+                )
+                configuracion_reabierta.on_click(None)
+
+                clave = verso_id(vista.libros[0]["nombre"], 1, 1)
+                dialogo_final = vista.abrir_creador_imagen_versiculo(clave)
+                contenido_final = dialogo_final.content.content.controls[1].content
+                self.assertIn("PASO 4", contenido_final.controls[0].controls[0].value)
+                self.assertIsInstance(contenido_final.controls[1].content, ft.GestureDetector)
+                self.assertIn("Imagen creada correctamente", contenido_final.controls[2].value)
+                contenido_final.controls[0].controls[1].on_click(None)
+                editor = page.overlay[-1]
+                cuerpo_editor = editor.content.content.controls[1].content
+                cuerpo_editor.controls[1].on_click(None)
+                botones_predeterminados = contenido_final.controls[1]
+                self.assertEqual(len(botones_predeterminados.controls), 1)
+                self.assertEqual(
+                    botones_predeterminados.controls[0].content,
+                    "Seleccionar de mis imágenes",
+                )
+                dialogo_final.on_click(None)
+
+    def test_subtitulo_movil_ocupa_el_ancho_y_no_limita_lineas(self):
+        page = pagina(390)
+        vista = BibliaView(page, Router(page, 4))
+        control = vista._control_bloque_lectura(
+            {"tipo": "titulo", "texto": "Un subtítulo bíblico suficientemente largo para envolver"},
+            indice_bloque=0,
+            libro_nombre=vista.libros[0]["nombre"],
+            capitulo_numero=1,
+        )
+        fila = control.content.content
+        subtitulo = fila.controls[-1]
+        self.assertFalse(fila.tight)
+        self.assertTrue(subtitulo.expand)
+        self.assertIsNone(subtitulo.max_lines)
+
+    def test_gestor_de_carga_muestra_las_imagenes_guardadas(self):
+        page = pagina()
+        vista = BibliaView(page, Router(page, 4))
+        with tempfile.TemporaryDirectory() as temporal:
+            raiz = Path(temporal)
+            origen = raiz / "guardada.jpg"
+            Image.new("RGB", (300, 600), (40, 60, 80)).save(origen)
+            servicio = ImagenVersiculoService(raiz / "biblioteca")
+            servicio.importar(origen)
+            vista.imagen_versiculo_service = servicio
+            vista._abrir_gestor_biblioteca_laminas()
+            dialogo = page.overlay[-1]
+            contenido = dialogo.content.content.controls[1].content
+            biblioteca = contenido.controls[2]
+            self.assertEqual(len(biblioteca.controls), 1)
+            imagen = biblioteca.controls[0].content.controls[0].content
+            self.assertEqual(imagen.fit, ft.BoxFit.CONTAIN)
+            dialogo.on_click(None)
+
     def test_creador_de_imagen_se_monta_con_un_versiculo_inicial(self):
         page = pagina()
         vista = BibliaView(page, Router(page, 4))
@@ -141,31 +367,37 @@ class RecursosBiblicosTests(unittest.TestCase):
         vista.imagen_versiculo_service = ImagenVersiculoService(carpeta_galeria)
         vista.imagen_versiculo_service.importar(origen_galeria)
         clave = verso_id(vista.libros[0]["nombre"], 1, 1)
-        vista.abrir_creador_imagen_versiculo(clave)
+        vista.abrir_creador_imagen_versiculo(clave, modo="detallado")
         self.assertEqual(len(page.overlay), 1)
         flotante = page.overlay[0]
         self.assertEqual(flotante.data, "biblia_flotante")
         contenido = flotante.content.content.controls[1].content
         self.assertEqual(contenido.scroll, ft.ScrollMode.AUTO)
-        fila_biblioteca = contenido.controls[6]
+        navegacion_inicial = contenido.controls[-1]
+        self.assertFalse(navegacion_inicial.controls[0].visible)
+        self.assertEqual(navegacion_inicial.controls[-1].width, 64)
+        self.assertEqual(navegacion_inicial.controls[-1].content.icon_size, 36)
+        contenido.controls[-1].controls[-1].content.on_click(None)
+        fila_biblioteca = contenido.controls[1]
         self.assertEqual(
             [boton.content for boton in fila_biblioteca.controls],
-            ["Agregar imagen", "Ver mis imágenes"],
+            ["Seleccionar de mis imágenes"],
         )
-        selector_fuente = contenido.controls[9].controls[0]
-        self.assertEqual(
-            [opcion.content.font_family for opcion in selector_fuente.options],
-            ["Lora CE19", "Montserrat CE19", "Cormorant Garamond CE19"],
-        )
-        fila_biblioteca.controls[1].on_click(None)
+        fila_biblioteca.controls[0].on_click(None)
         self.assertEqual(len(page.overlay), 2)
         galeria = page.overlay[-1]
         self.assertEqual(galeria.content.content.controls[0].controls[0].value, "Mis imágenes")
         biblioteca = galeria.content.content.controls[1].content.controls[1]
-        imagen = biblioteca.controls[0].content.controls[0].content.content
+        imagen = biblioteca.controls[0].content.controls[0].content.controls[0].content
         self.assertEqual(imagen.fit, ft.BoxFit.CONTAIN)
-        galeria.on_click(None)
+        biblioteca.controls[0].content.controls[0].on_tap(None)
         self.assertNotIn(galeria, page.overlay)
+        contenido.controls[-1].controls[-1].content.on_click(None)
+        selector_fuente = contenido.controls[2].controls[0]
+        self.assertEqual(
+            [opcion.content.font_family for opcion in selector_fuente.options],
+            ["Lora CE19", "Montserrat CE19", "Cormorant Garamond CE19"],
+        )
         flotante.on_click(None)
         self.assertNotIn(flotante, page.overlay)
 
@@ -223,12 +455,12 @@ class ControlesVisualesTests(unittest.TestCase):
             ["nivel_1.png", "nivel_2.png", "nivel_3.png", "nivel_4.png"],
         )
 
-    def test_mapa_no_destaca_paises_con_color(self):
+    def test_mapa_global_pinta_todos_los_paises_en_violeta(self):
         ruta = Path(__file__).resolve().parents[1] / "assets" / "mapa_mundo_hispano.png"
         with Image.open(ruta) as imagen:
             colores = {color for _cantidad, color in imagen.convert("RGB").getcolors(maxcolors=1_000_000)}
-        self.assertNotIn((126, 34, 206), colores)
-        self.assertNotIn((139, 90, 60), colores)
+        self.assertIn((126, 34, 206), colores)
+        self.assertNotIn((227, 220, 231), colores)
 
     def test_codicolor_tiene_tres_botones_flotantes_y_comparar_en_herramientas(self):
         page = pagina()

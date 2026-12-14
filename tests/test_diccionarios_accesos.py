@@ -13,6 +13,7 @@ from vistas.inicio import InicioView
 from vistas.ajustes import AjustesView
 from ui.sonidos import reproducir_resultado_8
 from services.permisos_service import PermisosService
+from services.rutas_service import RutasService
 
 
 class CambiosTest(unittest.TestCase):
@@ -65,6 +66,7 @@ class CambiosTest(unittest.TestCase):
         self.assertNotIn("pizarra", router.orden_navegacion_principal)
         self.assertNotIn("ajustes", router.orden_navegacion_principal)
         self.assertIn("biblia", router.orden_navegacion_principal)
+        self.assertEqual(RutasService.label("biblia"), "Santa Biblia")
 
     def test_barra_inferior_se_oculta_tambien_en_movil(self):
         page = MagicMock()

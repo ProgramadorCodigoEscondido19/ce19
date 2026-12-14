@@ -5,10 +5,12 @@ import tempfile
 import time
 from pathlib import Path
 
+from services.app_config_service import AppConfigService
 from services.app_paths import AppPaths
 
 
 class ImagenVersiculoService:
+    CLAVE_PREDETERMINADA = "imagen_versiculo_predeterminada"
     EXTENSIONES = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
     FUENTES = {
         "lora": AppPaths.ASSETS / "fonts" / "Lora.ttf",
@@ -92,6 +94,65 @@ class ImagenVersiculoService:
             ruta.unlink()
         return not ruta.exists()
 
+    def cargar_predeterminada(self):
+        datos_app = AppConfigService.leer_json(AppPaths.CONFIG_APP, {}) or {}
+        datos = datos_app.get(self.CLAVE_PREDETERMINADA)
+        if not isinstance(datos, dict):
+            return None
+        fondo = self.carpeta / Path(str(datos.get("fondo") or "")).name
+        fuente = str(datos.get("fuente") or "")
+        color = str(datos.get("color") or "")
+        try:
+            tamano_texto = int(datos.get("tamano_texto"))
+            tamano_cita = int(datos.get("tamano_cita"))
+        except (TypeError, ValueError):
+            return None
+        if (
+            not fondo.is_file()
+            or fuente not in self.FUENTES
+            or color not in self.COLORES_TEXTO
+            or not 30 <= tamano_texto <= 86
+            or not 20 <= tamano_cita <= 60
+        ):
+            return None
+        return {
+            "fondo": fondo,
+            "fuente": fuente,
+            "color": color,
+            "tamano_texto": tamano_texto,
+            "tamano_cita": tamano_cita,
+        }
+
+    def guardar_predeterminada(
+        self,
+        fondo,
+        fuente,
+        color,
+        tamano_texto,
+        tamano_cita,
+    ):
+        fondo = Path(fondo).resolve()
+        if fondo.parent != self.carpeta.resolve() or not fondo.is_file():
+            raise ValueError("Seleccione una imagen guardada en la biblioteca.")
+        fuente = str(fuente or "").lower()
+        color = str(color or "").lower()
+        tamano_texto = int(tamano_texto)
+        tamano_cita = int(tamano_cita)
+        if fuente not in self.FUENTES or color not in self.COLORES_TEXTO:
+            raise ValueError("Seleccione una fuente y un color válidos.")
+        if not 30 <= tamano_texto <= 86 or not 20 <= tamano_cita <= 60:
+            raise ValueError("Revise los tamaños del texto y de la cita.")
+        datos_app = AppConfigService.leer_json(AppPaths.CONFIG_APP, {}) or {}
+        datos_app[self.CLAVE_PREDETERMINADA] = {
+            "fondo": fondo.name,
+            "fuente": fuente,
+            "color": color,
+            "tamano_texto": tamano_texto,
+            "tamano_cita": tamano_cita,
+        }
+        AppConfigService.guardar_json(AppPaths.CONFIG_APP, datos_app)
+        return self.cargar_predeterminada()
+
     @classmethod
     def _fuente(cls, tamano, nombre="lora"):
         try:
@@ -146,6 +207,7 @@ class ImagenVersiculoService:
         color="blanco",
         fuente="lora",
         tamano=52,
+        tamano_cita=None,
         posicion="centro",
     ):
         Image, ImageDraw, _ImageFont, ImageOps = self._pil()
@@ -171,11 +233,12 @@ class ImagenVersiculoService:
         draw = ImageDraw.Draw(imagen)
         tamano = max(30, min(86, int(tamano)))
         fuente_texto = self._fuente(tamano, fuente)
-        fuente_ref = self._fuente(max(25, int(tamano * 0.58)), fuente)
+        tamano_cita = max(20, min(60, int(tamano_cita or max(25, int(tamano * 0.58)))))
+        fuente_ref = self._fuente(tamano_cita, fuente)
         lineas = self._envolver(draw, texto, fuente_texto, 900)
         alto_linea = int(tamano * 1.28)
         alto_texto = len(lineas) * alto_linea
-        alto_ref = int(tamano * 0.9)
+        alto_ref = int(tamano_cita * 1.25)
         alto_bloque = alto_texto + alto_ref + 24
         posiciones = {
             "arriba": 210,

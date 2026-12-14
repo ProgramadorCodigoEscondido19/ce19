@@ -27,7 +27,7 @@ class RutasService:
         "inicio": {"label": "Inicio", "icon": ft.Icons.HOME},
         "pizarra": {"label": "Pizarra", "icon": ft.Icons.EDIT},
         "colores": {"label": "Codicolor", "icon": ft.Icons.COLOR_LENS},
-        "biblia": {"label": "Biblia", "icon": ft.Icons.BOOK},
+        "biblia": {"label": "Santa Biblia", "icon": ft.Icons.BOOK},
         "aro_arcoiris": {"label": "Arcoiris", "icon": ft.Icons.DONUT_LARGE},
         "tiempo": {"label": "Tiempo", "icon": ft.Icons.SCHEDULE},
         "calculadora": {"label": "Calc", "icon": ft.Icons.CALCULATE},

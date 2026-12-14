@@ -212,24 +212,17 @@ class BibliaView:
         self._version_redimension_biblia = 0
         self._barra_ruta_control = None
         self._riel_lectura_control = None
-        self._barra_ruta_visible_movil = True
-        self._riel_lectura_visible_movil = True
-        self._barra_ruta_visibilidad_pendiente = True
-        self._posicion_lectura_movil = 0.0
-        self._version_ocultar_barra_ruta = 0
-        self._version_aplicar_barra_ruta = 0
+        self._espaciador_final_lectura = ft.Container(height=0)
         self.exportador_biblia_codificada = ExportadorBibliaCodificada()
         # Se inicializa al abrir el creador; evita I/O durante la lectura normal.
         self.imagen_versiculo_service = None
-        self.panel_lectura = ft.ListView(
+        # Solo se muestra un capítulo por vez. Una Column desplazable mide el
+        # contenido completo antes de mover el thumb y evita las estimaciones
+        # progresivas de altura de ListView con párrafos variables.
+        self.panel_lectura = ft.Column(
             expand=True,
             auto_scroll=False,
             spacing=6,
-            # El carril derecho evita que el scrollbar superpuesto cubra texto seleccionable.
-            padding=ft.Padding(left=0, top=0, right=34, bottom=0),
-            build_controls_on_demand=True,
-            cache_extent=120,
-            # Evita enviar un evento Python por cada pixel desplazado.
             scroll_interval=250,
             on_scroll=None,
             scroll=ft.Scrollbar(
@@ -1235,7 +1228,7 @@ class BibliaView:
             self.page.on_keyboard_event = None
 
     def _teclado_lectura(self, evento):
-        """Desplaza el ListView existente con las flechas verticales."""
+        """Desplaza el lector con cada repetición de las flechas físicas."""
         if getattr(self.router, "activo", None) != "biblia":
             return
         if any(getattr(evento, modificador, False) for modificador in ("ctrl", "alt", "meta")):
@@ -1243,15 +1236,17 @@ class BibliaView:
         if any(getattr(control, "open", False) for control in getattr(self.page, "overlay", [])):
             return
         tecla = str(getattr(evento, "key", "") or "").lower().replace(" ", "")
-        delta = -96 if tecla in {"arrowup", "up"} else 96 if tecla in {"arrowdown", "down"} else 0
+        delta = -58 if tecla in {"arrowup", "up"} else 58 if tecla in {"arrowdown", "down"} else 0
         if not delta:
             return
         try:
             self.page.run_task(
                 self.panel_lectura.scroll_to,
                 delta=delta,
-                duration=120,
-                curve=ft.AnimationCurve.EASE_OUT,
+                # Windows repite el evento mientras la tecla sigue presionada.
+                # Sin animaciones pendientes, cada repetición avanza de forma
+                # continua en vez de acumular saltos.
+                duration=0,
             )
         except (RuntimeError, AssertionError, AttributeError):
             pass
@@ -1316,23 +1311,11 @@ class BibliaView:
             spacing=6,
             controls=[self._contenido()],
         )
-        boton_notas = ft.Container(
-            left=12,
-            bottom=12,
-            content=ft.FloatingActionButton(
-                icon=ft.Icons.NOTE_ALT_OUTLINED,
-                tooltip="Ver notas de la Biblia",
-                bgcolor=MARRON_ACENTO,
-                foreground_color=ft.Colors.WHITE,
-                mouse_cursor=ft.MouseCursor.CLICK,
-                on_click=self.dialog_notas_biblia,
-            ),
-        )
         return ft.Container(
             expand=True,
             padding=self._padding(),
             bgcolor=self._fondo_lectura_hex(),
-            content=ft.Stack(expand=True, controls=[contenido, boton_notas]),
+            content=contenido,
         )
 
     def _aviso_inicial(self):
@@ -1458,16 +1441,17 @@ class BibliaView:
     def _color_testamento(self, testamento=None):
         return COLOR_ANTIGUO_TESTAMENTO if (testamento or self.testamento_actual) == "antiguo" else COLOR_NUEVO_TESTAMENTO
 
-    def _icono_testamento(self, testamento, on_click):
+    def _icono_testamento(self, testamento, on_click, compacto=False):
+        lado = 40 if compacto else 46
         return ft.GestureDetector(
             mouse_cursor=ft.MouseCursor.CLICK,
             on_tap=on_click,
             content=ft.Container(
-                width=46,
-                height=46,
+                width=lado,
+                height=lado,
                 padding=4,
                 border_radius=10,
-                bgcolor=ft.Colors.with_opacity(0.16, self._color_testamento(testamento)),
+                bgcolor=MARRON_PERLA,
                 content=ft.Image(
                     src="icono_tora.png" if testamento == "antiguo" else "icono_biblia.png",
                     fit=ft.BoxFit.CONTAIN,
@@ -1489,6 +1473,212 @@ class BibliaView:
                 border=ft.Border.all(2 if activo else 1, color),
                 border_radius=6,
                 content=ft.Text(texto, size=11, weight=ft.FontWeight.BOLD, color=TEXTO_PRINCIPAL),
+            ),
+        )
+
+    def _boton_ruta_movil(self, texto, on_click, activo=False):
+        color = self._color_testamento()
+        texto = str(texto)
+        # El ancho acotado mantiene visibles las flechas del capítulo aun si
+        # se agregan abreviaturas más largas en el futuro.
+        ancho = max(30, min(42, len(texto) * 7 + 12))
+        return ft.GestureDetector(
+            mouse_cursor=ft.MouseCursor.CLICK,
+            on_tap=on_click,
+            content=ft.Container(
+                width=ancho,
+                height=34,
+                padding=ft.Padding(left=5, top=0, right=5, bottom=0),
+                alignment=ft.Alignment(0, 0),
+                bgcolor=MARRON_PERLA if activo else self._fondo_lectura_hex(),
+                border=ft.Border.all(2 if activo else 1, color),
+                border_radius=6,
+                content=ft.Text(
+                    texto,
+                    size=10,
+                    weight=ft.FontWeight.BOLD,
+                    color=TEXTO_PRINCIPAL,
+                    max_lines=1,
+                    overflow=ft.TextOverflow.ELLIPSIS,
+                    text_align=ft.TextAlign.CENTER,
+                ),
+            ),
+        )
+
+    def _boton_inicio_barra_biblia(self, padding_derecho=0):
+        return ft.GestureDetector(
+            mouse_cursor=ft.MouseCursor.CLICK,
+            tooltip="Ir al inicio de Santa Biblia",
+            on_tap=lambda e: self.ir_inicio_biblia(),
+            content=ft.Container(
+                width=34 + padding_derecho,
+                height=42,
+                padding=ft.Padding(left=0, top=0, right=padding_derecho, bottom=0),
+                alignment=ft.Alignment(0, 0),
+                content=ft.Icon(
+                    ft.Icons.HOME_OUTLINED,
+                    size=23,
+                    color=COLOR_BORDE_ARQUITECTURA,
+                ),
+            ),
+        )
+
+    def _barra_funcion_biblia(self):
+        """Barra común de Inicio, Concordancia, Mapas y Contenido."""
+        nombres = {
+            "Portada": "SANTA BIBLIA",
+            "Concordancia": "CONCORDANCIA",
+            "Mapas": "MAPAS",
+            "Contenido": "CONTENIDO",
+        }
+        nombre = nombres.get(self.modo_vista, "SANTA BIBLIA")
+        volver_inicio = self._boton_inicio_barra_biblia()
+        return ft.Container(
+            padding=ft.Padding(left=5, top=4, right=5, bottom=4),
+            bgcolor=self._fondo_lectura_hex(),
+            border=ft.Border.all(2, COLOR_BORDE_ARQUITECTURA),
+            border_radius=10,
+            content=ft.Row(
+                spacing=6,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[
+                    volver_inicio,
+                    ft.Container(
+                        expand=True,
+                        alignment=ft.Alignment(0, 0),
+                        content=ft.Text(
+                            nombre,
+                            size=12,
+                            weight=ft.FontWeight.BOLD,
+                            color=MARRON_ACENTO,
+                            text_align=ft.TextAlign.CENTER,
+                            max_lines=1,
+                            overflow=ft.TextOverflow.ELLIPSIS,
+                        ),
+                    ),
+                    self._icono_testamento(
+                        "antiguo",
+                        lambda e: self.seleccionar_testamento("antiguo"),
+                    ),
+                    self._icono_testamento(
+                        "nuevo",
+                        lambda e: self.seleccionar_testamento("nuevo"),
+                    ),
+                ],
+            ),
+        )
+
+    def _barra_ruta_movil(self):
+        """Ruta fija y compacta inspirada en el croquis móvil."""
+        if self.modo_vista in {"Portada", "Concordancia", "Mapas", "Contenido"}:
+            return self._barra_funcion_biblia()
+        if not self.testamento_actual:
+            return self._barra_funcion_biblia()
+
+        es_antiguo = self.testamento_actual == "antiguo"
+        testamento_actual = "antiguo" if es_antiguo else "nuevo"
+        testamento_alternativo = "nuevo" if es_antiguo else "antiguo"
+        icono_actual = self._icono_testamento(
+            testamento_actual,
+            lambda e: self.seleccionar_testamento(testamento_actual),
+            compacto=True,
+        )
+        icono_alternativo = self._icono_testamento(
+            testamento_alternativo,
+            lambda e: self.seleccionar_testamento(testamento_alternativo),
+            compacto=True,
+        )
+
+        if self.modo_vista == "Grupos":
+            volver_inicio = self._boton_inicio_barra_biblia(padding_derecho=8)
+            contenido_barra = ft.Row(
+                spacing=6,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[
+                    ft.Container(expand=True, content=volver_inicio),
+                    icono_actual,
+                    icono_alternativo,
+                ],
+            )
+            return ft.Container(
+                padding=ft.Padding(left=5, top=4, right=5, bottom=4),
+                bgcolor=self._fondo_lectura_hex(),
+                border=ft.Border.all(2, COLOR_BORDE_ARQUITECTURA),
+                border_radius=10,
+                content=contenido_barra,
+            )
+
+        ruta_central = []
+        if self.grupo_actual:
+            ruta_central.append(
+                self._boton_ruta_movil(
+                    self.grupo_actual,
+                    lambda e, grupo=self.grupo_actual: self.seleccionar_grupo(grupo),
+                    activo=self.modo_vista == "Libros",
+                )
+            )
+        if self.libro_actual and self.modo_vista in ("Capitulos", "Versiculos"):
+            ruta_central.append(
+                self._boton_ruta_movil(
+                    self._abreviatura_libro(),
+                    lambda e: self.volver_a_capitulos(),
+                    activo=self.modo_vista == "Capitulos",
+                )
+            )
+        if self.modo_vista == "Versiculos":
+            ruta_central.extend(
+                [
+                    ft.IconButton(
+                        icon=ft.Icons.CHEVRON_LEFT,
+                        icon_size=20,
+                        tooltip="Capítulo anterior",
+                        width=24,
+                        height=34,
+                        padding=0,
+                        disabled=self.capitulo_actual <= 1,
+                        on_click=lambda e: self.cambiar_capitulo_con_flecha(-1),
+                    ),
+                    self._boton_ruta_movil(
+                        f"C{self.capitulo_actual}",
+                        lambda e: None,
+                        activo=True,
+                    ),
+                    ft.IconButton(
+                        icon=ft.Icons.CHEVRON_RIGHT,
+                        icon_size=20,
+                        tooltip="Capítulo siguiente",
+                        width=24,
+                        height=34,
+                        padding=0,
+                        disabled=self.capitulo_actual >= self._cantidad_capitulos_actual(),
+                        on_click=lambda e: self.cambiar_capitulo_con_flecha(1),
+                    ),
+                ]
+            )
+        return ft.Container(
+            padding=ft.Padding(left=3, top=4, right=3, bottom=4),
+            bgcolor=self._fondo_lectura_hex(),
+            border=ft.Border.all(2, COLOR_BORDE_ARQUITECTURA),
+            border_radius=10,
+            content=ft.Row(
+                spacing=3,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[
+                    self._boton_inicio_barra_biblia(padding_derecho=2),
+                    icono_actual,
+                    ft.Container(
+                        expand=True,
+                        alignment=ft.Alignment(0, 0),
+                        content=ft.Row(
+                            tight=True,
+                            spacing=2,
+                            alignment=ft.MainAxisAlignment.CENTER,
+                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                            controls=ruta_central,
+                        ),
+                    ),
+                    icono_alternativo,
+                ],
             ),
         )
 
@@ -1514,8 +1704,10 @@ class BibliaView:
                     return
 
     def _barra_ruta(self):
-        if self.modo_vista == "Portada" or not self.testamento_actual:
-            return ft.Container(visible=False, height=0)
+        if self.modo_vista in {"Portada", "Concordancia", "Mapas", "Contenido"}:
+            return self._barra_funcion_biblia()
+        if not self.testamento_actual:
+            return self._barra_funcion_biblia()
 
         es_antiguo = self.testamento_actual == "antiguo"
         titulo = "ANTIGUO TESTAMENTO" if es_antiguo else "NUEVO TESTAMENTO"
@@ -1555,6 +1747,15 @@ class BibliaView:
         )
 
         niveles = [grupo_identidad, grupo_secciones]
+        if self.responsive.width() >= 820:
+            niveles.insert(
+                0,
+                self._boton_ruta(
+                    "‹ INICIO",
+                    lambda e: self.ir_inicio_biblia(),
+                    color=COLOR_BORDE_ARQUITECTURA,
+                ),
+            )
         if self.modo_vista in ("Capitulos", "Versiculos") and self.libro_actual:
             niveles.append(
                 ft.Row(
@@ -1693,53 +1894,47 @@ class BibliaView:
     def _contenido(self):
         lectura = self._panel_lectura()
 
-        if self.modo_vista == "Portada":
-            self.panel_lectura.padding = ft.Padding(left=0, top=0, right=34, bottom=0)
-            return ft.Container(expand=True, content=lectura)
-
+        try:
+            self.panel_lectura.controls.remove(self._espaciador_final_lectura)
+        except ValueError:
+            pass
         if self.responsive.width() < 820:
-            self.panel_lectura.on_scroll = self._al_desplazar_lectura_movil
-            # Reserva desplazable al final para que los botones flotantes no
-            # oculten los últimos renglones de la lectura.
-            espacio_final = 120 if self.modo_vista == "Versiculos" else 20
-            self.panel_lectura.padding = ft.Padding(
-                left=0,
-                top=0,
-                right=34,
-                bottom=espacio_final,
+            # Reserva el alto de Herramientas, menú y Notas para que los
+            # accesos flotantes no tapen el final del contenido.
+            self._espaciador_final_lectura.height = 188
+            if self._espaciador_final_lectura.height:
+                self.panel_lectura.controls.append(self._espaciador_final_lectura)
+
+        if self.modo_vista == "Portada":
+            self.panel_lectura.on_scroll = None
+            self._barra_ruta_control = (
+                self._barra_ruta_movil()
+                if self.responsive.width() < 820
+                else self._barra_ruta()
             )
-            self._barra_ruta_control = self._barra_ruta()
-            self._barra_ruta_control.visible = self._barra_ruta_visible_movil
-            self._riel_lectura_control = ft.Container(
-                left=0,
-                top=0,
-                width=54,
-                visible=self._riel_lectura_visible_movil,
-                padding=ft.Padding(left=1, top=0, right=1, bottom=0),
-                content=self._barra_compacta_lectura(),
-            )
-            area_lectura = ft.Stack(
-                expand=True,
-                controls=[
-                    ft.Container(
-                        expand=True,
-                        padding=ft.Padding(left=60, top=0, right=0, bottom=0),
-                        content=lectura,
-                    ),
-                    self._riel_lectura_control,
-                ],
-            )
+            area_portada = ft.Container(expand=True, content=lectura)
+            if self.responsive.width() < 820:
+                area_portada = self._area_lectura_movil(lectura)
             return ft.Column(
                 expand=True,
-                spacing=8,
+                spacing=6,
                 controls=[
                     self._barra_ruta_control,
-                    area_lectura,
+                    area_portada,
                 ],
+            )
+
+        if self.responsive.width() < 820:
+            self.panel_lectura.on_scroll = None
+            self._barra_ruta_control = self._barra_ruta_movil()
+            area_lectura = self._area_lectura_movil(lectura)
+            return ft.Column(
+                expand=True,
+                spacing=6,
+                controls=[self._barra_ruta_control, area_lectura],
             )
 
         self.panel_lectura.on_scroll = None
-        self.panel_lectura.padding = ft.Padding(left=0, top=0, right=34, bottom=0)
         return ft.Column(
             expand=True,
             spacing=8,
@@ -1750,7 +1945,6 @@ class BibliaView:
                     spacing=8,
                     vertical_alignment=ft.CrossAxisAlignment.START,
                     controls=[
-                        self._riel_lateral_navegacion(),
                         ft.Container(expand=True, content=lectura),
                         self._riel_lateral_resaltado(),
                     ],
@@ -1758,124 +1952,53 @@ class BibliaView:
             ],
         )
 
-    def _al_desplazar_lectura_movil(self, evento):
-        """Oculta la navegación al leer y la recupera al volver al título."""
-        if self.responsive.width() >= 820 or self._barra_ruta_control is None:
-            return
-        try:
-            posicion = max(0.0, float(evento.pixels))
-        except (TypeError, ValueError, AttributeError):
-            return
-
-        self._posicion_lectura_movil = posicion
-        # No basta con un pequeño gesto ascendente: mostrar la barra cambia el
-        # alto disponible y puede desplazar la lectura. Solo reaparece cuando
-        # el encabezado del libro vuelve a quedar prácticamente visible.
-        self._barra_ruta_visibilidad_pendiente = posicion <= 24
-
-        tipo_bruto = getattr(evento, "event_type", None)
-        tipo_evento = getattr(tipo_bruto, "value", tipo_bruto or "")
-        self._version_aplicar_barra_ruta += 1
-        version = self._version_aplicar_barra_ruta
-        if str(tipo_evento).lower() == "end":
-            self._aplicar_visibilidad_barra_ruta_pendiente()
-            return
-
-        # Compatibilidad con plataformas que no informan el fin del gesto.
-        # En la versión actual de Flet los eventos normales terminan en END y
-        # no crean tareas durante cada movimiento.
-        if tipo_evento:
-            return
-        try:
-            self.page.run_task(self._aplicar_barra_ruta_despues_gesto, version)
-        except (RuntimeError, AssertionError, AttributeError):
-            self._aplicar_visibilidad_barra_ruta_pendiente()
-
-    async def _aplicar_barra_ruta_despues_gesto(self, version):
-        await asyncio.sleep(0.35)
-        if version != self._version_aplicar_barra_ruta:
-            return
-        self._aplicar_visibilidad_barra_ruta_pendiente()
-
-    def _aplicar_visibilidad_barra_ruta_pendiente(self):
-        visible = bool(self._barra_ruta_visibilidad_pendiente)
-        self._version_ocultar_barra_ruta += 1
-        self._cambiar_visibilidad_barra_ruta(visible)
-
-    def _cambiar_visibilidad_barra_ruta(self, visible):
-        visible = bool(visible)
-        if self._barra_ruta_visible_movil == visible:
-            return
-        self._barra_ruta_visible_movil = visible
-        if self._barra_ruta_control is None:
-            controles = []
-        else:
-            self._barra_ruta_control.visible = visible
-            controles = [self._barra_ruta_control]
-        self._riel_lectura_visible_movil = visible
-        if self._riel_lectura_control is not None:
-            self._riel_lectura_control.visible = visible
-            controles.append(self._riel_lectura_control)
-        try:
-            if controles:
-                self.page.update(*controles)
-        except (RuntimeError, AssertionError, AttributeError):
-            pass
-
-    async def _ocultar_barra_ruta_diferido(self, version):
-        await asyncio.sleep(2)
-        if (
-            version != self._version_ocultar_barra_ruta
-            or self._posicion_lectura_movil <= 4
-        ):
-            return
-        self._barra_ruta_visibilidad_pendiente = False
-        self._cambiar_visibilidad_barra_ruta(False)
+    def _area_lectura_movil(self, lectura):
+        self._riel_lectura_control = ft.Container(
+            left=0,
+            bottom=8,
+            width=54,
+            visible=True,
+            padding=ft.Padding(left=1, top=0, right=1, bottom=0),
+            content=self._barra_compacta_lectura(),
+        )
+        return ft.Stack(
+            expand=True,
+            controls=[
+                ft.Container(expand=True, content=lectura),
+                self._riel_lectura_control,
+            ],
+        )
 
     def _barra_compacta_lectura(self):
         botones = [
+            self._menu_herramientas_biblia(),
             self._boton_lateral(
                 ft.Icons.MENU,
                 "Abrir menú lateral",
                 lambda e: self.router.alternar_menu_lateral(e),
             ),
-            self._boton_lateral(ft.Icons.ARROW_BACK, "Volver", lambda e: self.volver_lectura()),
-            self._menu_herramientas_biblia(),
+            self._boton_lateral(
+                ft.Icons.NOTE_ALT_OUTLINED,
+                "Notas de la Biblia",
+                self.dialog_notas_biblia,
+                color=MARRON_ACENTO,
+            ),
         ]
         if self.responsive.width() < 820:
-            opacidad_normal = 0.65
-
-            def envolver_boton(boton):
-                contenedor = ft.Container(
-                    width=52,
-                    height=52,
-                    alignment=ft.Alignment(0, 0),
-                    bgcolor=ft.Colors.with_opacity(opacidad_normal, ft.Colors.WHITE),
-                    border=ft.Border.all(1, ft.Colors.with_opacity(0.62, BORDE_SUAVE)),
-                    border_radius=10,
-                    animate=120,
-                    content=boton,
-                )
-
-                def al_pasar(evento):
-                    contenedor.bgcolor = ft.Colors.with_opacity(
-                        0.90 if str(getattr(evento, "data", "")).lower() == "true" else opacidad_normal,
-                        ft.Colors.WHITE,
-                    )
-                    try:
-                        contenedor.update()
-                    except (RuntimeError, AssertionError, AttributeError):
-                        pass
-
-                contenedor.on_hover = al_pasar
-                return contenedor
-
             return ft.Column(
                 tight=True,
                 spacing=6,
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 controls=[
-                    envolver_boton(boton)
+                    ft.Container(
+                        width=52,
+                        height=52,
+                        alignment=ft.Alignment(0, 0),
+                        bgcolor=ft.Colors.WHITE,
+                        border=ft.Border.all(1, BORDE_SUAVE),
+                        border_radius=10,
+                        content=boton,
+                    )
                     for boton in botones
                 ],
             )
@@ -2030,6 +2153,12 @@ class BibliaView:
     def _menu_herramientas_biblia(self):
         opciones = [
             ft.PopupMenuItem(
+                "Notas de la Biblia",
+                icon=ft.Icons.NOTE_ALT_OUTLINED,
+                mouse_cursor=ft.MouseCursor.CLICK,
+                on_click=self.dialog_notas_biblia,
+            ),
+            ft.PopupMenuItem(
                 f"Tamaño y fondo ({self.tamano_fuente_lectura})",
                 icon=ft.Icons.TEXT_FIELDS,
                 mouse_cursor=ft.MouseCursor.CLICK,
@@ -2078,30 +2207,6 @@ class BibliaView:
             icon_color=NARANJA_ACCENTO if activo else color,
             bgcolor=MARRON_PERLA if activo else None,
             on_click=on_click,
-        )
-
-    def _riel_lateral_navegacion(self):
-        botones = [
-            self._boton_lateral(
-                ft.Icons.ARROW_BACK,
-                "Volver",
-                lambda e: self.volver_lectura(),
-                activo=self.modo_vista != "Portada",
-            ),
-        ]
-
-        return ft.Container(
-            width=48,
-            padding=ft.Padding(left=3, top=4, right=3, bottom=4),
-            bgcolor=ft.Colors.with_opacity(0.70, ft.Colors.WHITE),
-            border=ft.Border.all(1, BORDE_SUAVE),
-            border_radius=14,
-            content=ft.Column(
-                tight=True,
-                spacing=4,
-                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                controls=botones,
-            ),
         )
 
     def _riel_lateral_resaltado(self):
@@ -2165,14 +2270,16 @@ class BibliaView:
         controles_lectura = [
             ft.Container(
                 expand=True,
-                padding=ft.Padding(left=4, top=4, right=4, bottom=4),
+                # Reserva el carril del scrollbar sin depender de padding del
+                # control desplazable.
+                padding=ft.Padding(left=0, top=4, right=12, bottom=4),
                 content=self.panel_lectura,
             ),
         ]
 
         return self._tarjeta_moderna(
             expand=True,
-            padding=12 if self.responsive.is_mobile() else 22,
+            padding=2 if self.responsive.is_mobile() else 22,
             bgcolor=self._fondo_lectura_hex(),
             content=ft.Column(
                 expand=True,
@@ -3158,12 +3265,6 @@ class BibliaView:
         self._rangos_seleccion_lectura.clear()
         self.panel_lectura.controls.clear()
         self.panel_lectura.on_scroll = None
-        self._barra_ruta_visible_movil = True
-        self._riel_lectura_visible_movil = True
-        self._barra_ruta_visibilidad_pendiente = True
-        self._posicion_lectura_movil = 0.0
-        self._version_ocultar_barra_ruta += 1
-        self._version_aplicar_barra_ruta += 1
 
         if not self.libros:
             return
@@ -3351,7 +3452,242 @@ class BibliaView:
 
     def abrir_biblioteca_imagenes(self, e=None):
         self._limpiar_seleccion_transitoria()
-        self.abrir_creador_imagen_versiculo()
+        if self.imagen_versiculo_service is None:
+            self.imagen_versiculo_service = ImagenVersiculoService()
+        servicio = self.imagen_versiculo_service
+        predeterminada = servicio.cargar_predeterminada()
+        dialogo = None
+
+        def cerrar_y_abrir(accion):
+            self._cerrar_flotante_biblia(dialogo)
+            accion()
+
+        contenido = ft.Column(
+            expand=True,
+            scroll=ft.ScrollMode.AUTO,
+            spacing=18,
+            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            controls=[
+                ft.Text(
+                    "Elija cómo desea crear la lámina bíblica.",
+                    color=TEXTO_SECUNDARIO,
+                    text_align=ft.TextAlign.CENTER,
+                ),
+                ft.OutlinedButton(
+                    "Agregar y ver imágenes",
+                    icon=ft.Icons.ADD_PHOTO_ALTERNATE_OUTLINED,
+                    on_click=lambda e: self._abrir_gestor_biblioteca_laminas(),
+                ),
+                ft.ElevatedButton(
+                    "Detallado",
+                    icon=ft.Icons.TUNE,
+                    on_click=lambda e: cerrar_y_abrir(
+                        lambda: self.abrir_creador_imagen_versiculo(
+                            modo="detallado"
+                        )
+                    ),
+                ),
+                ft.ElevatedButton(
+                    "Predeterminado",
+                    icon=ft.Icons.AUTO_AWESOME,
+                    disabled=predeterminada is None,
+                    on_click=lambda e: cerrar_y_abrir(
+                        lambda: self.abrir_creador_imagen_versiculo(
+                            modo="predeterminado"
+                        )
+                    ),
+                ),
+                ft.Container(
+                    padding=12,
+                    border=ft.Border.all(1, MARRON_BORDE),
+                    border_radius=12,
+                    content=ft.Row(
+                        controls=[
+                            ft.Icon(
+                                ft.Icons.CHECK_CIRCLE_OUTLINE
+                                if predeterminada
+                                else ft.Icons.WARNING_AMBER_ROUNDED,
+                                color=MARRON_ACENTO,
+                            ),
+                            ft.Text(
+                                "Configuración predeterminada lista."
+                                if predeterminada
+                                else "Configure una imagen y el estilo antes de usar el modo predeterminado.",
+                                expand=True,
+                                color=TEXTO_SECUNDARIO,
+                            ),
+                            ft.IconButton(
+                                icon=ft.Icons.SETTINGS,
+                                tooltip="Configurar valores predeterminados",
+                                on_click=lambda e: cerrar_y_abrir(
+                                    lambda: self.abrir_creador_imagen_versiculo(
+                                        modo="configuracion"
+                                    )
+                                ),
+                            ),
+                        ],
+                    ),
+                ),
+            ],
+        )
+        dialogo = self._crear_flotante_biblia(
+            "Diseño de lámina bíblica",
+            contenido,
+            [ft.TextButton("Cerrar", on_click=lambda e: self._cerrar_flotante_biblia(dialogo))],
+            ancho=520,
+            alto=620,
+        )
+        self._abrir_flotante_biblia(dialogo)
+
+    def _cargar_imagen_biblioteca_laminas(self, al_cargar=None):
+        if self.imagen_versiculo_service is None:
+            self.imagen_versiculo_service = ImagenVersiculoService()
+        servicio = self.imagen_versiculo_service
+
+        async def cargar():
+            picker = ArchivoLocalService._picker(self.page)
+            try:
+                archivos = await picker.pick_files(
+                    dialog_title="Agregar imagen a la biblioteca",
+                    file_type=ft.FilePickerFileType.IMAGE,
+                    allow_multiple=False,
+                    with_data=True,
+                )
+                if not archivos:
+                    return
+                archivo = archivos[0]
+                if archivo.path:
+                    destino = servicio.importar(archivo.path)
+                elif getattr(archivo, "bytes", None):
+                    destino = servicio.importar_datos(archivo.bytes, archivo.name)
+                else:
+                    raise ValueError("No se pudo leer la imagen seleccionada.")
+                self._snack("Imagen agregada correctamente.")
+                if callable(al_cargar):
+                    al_cargar(destino)
+            except (OSError, ValueError) as error:
+                self._snack(str(error))
+
+        try:
+            self.page.run_task(cargar)
+        except (RuntimeError, AssertionError, AttributeError):
+            self._snack("No se pudo abrir el selector de imágenes.")
+
+    def _abrir_gestor_biblioteca_laminas(self):
+        if self.imagen_versiculo_service is None:
+            self.imagen_versiculo_service = ImagenVersiculoService()
+        servicio = self.imagen_versiculo_service
+        biblioteca = ft.Row(wrap=True, spacing=8, run_spacing=8)
+
+        def eliminar(ruta):
+            try:
+                era_predeterminada = servicio.cargar_predeterminada()
+                era_predeterminada = bool(
+                    era_predeterminada
+                    and Path(era_predeterminada["fondo"]) == Path(ruta)
+                )
+                servicio.eliminar(ruta)
+                renderizar()
+                self._snack(
+                    "Imagen eliminada. Configure otra imagen predeterminada."
+                    if era_predeterminada
+                    else "Imagen eliminada."
+                )
+            except (OSError, ValueError) as error:
+                self._snack(str(error))
+
+        def renderizar(nueva=None):
+            predeterminada = servicio.cargar_predeterminada()
+            ruta_predeterminada = (
+                Path(predeterminada["fondo"]) if predeterminada else None
+            )
+            biblioteca.controls.clear()
+            for ruta in servicio.listar():
+                es_predeterminada = ruta_predeterminada == Path(ruta)
+                biblioteca.controls.append(
+                    ft.Container(
+                        width=152,
+                        padding=5,
+                        border_radius=10,
+                        border=ft.Border.all(
+                            3 if es_predeterminada else 1,
+                            MARRON_ACENTO if es_predeterminada else MARRON_BORDE,
+                        ),
+                        content=ft.Column(
+                            tight=True,
+                            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                            controls=[
+                                ft.Container(
+                                    width=140,
+                                    height=220,
+                                    alignment=ft.Alignment(0, 0),
+                                    bgcolor=ft.Colors.with_opacity(0.06, ft.Colors.BLACK),
+                                    border_radius=8,
+                                    clip_behavior=ft.ClipBehavior.HARD_EDGE,
+                                    content=ft.Image(
+                                        src=str(ruta),
+                                        width=140,
+                                        height=220,
+                                        fit=ft.BoxFit.CONTAIN,
+                                    ),
+                                ),
+                                ft.Text(
+                                    "PREDETERMINADA" if es_predeterminada else ruta.name,
+                                    size=10,
+                                    weight=(
+                                        ft.FontWeight.BOLD
+                                        if es_predeterminada
+                                        else ft.FontWeight.NORMAL
+                                    ),
+                                    color=MARRON_ACENTO,
+                                    max_lines=1,
+                                    overflow=ft.TextOverflow.ELLIPSIS,
+                                ),
+                                ft.IconButton(
+                                    icon=ft.Icons.DELETE_OUTLINE,
+                                    icon_size=18,
+                                    tooltip="Eliminar de la biblioteca",
+                                    on_click=lambda e, valor=ruta: eliminar(valor),
+                                ),
+                            ],
+                        ),
+                    )
+                )
+            if not biblioteca.controls:
+                biblioteca.controls.append(
+                    ft.Text("Todavía no hay imágenes guardadas.", color=TEXTO_SECUNDARIO)
+                )
+            try:
+                biblioteca.update()
+            except (RuntimeError, AssertionError, AttributeError):
+                pass
+
+        contenido = ft.Column(
+            expand=True,
+            scroll=ft.ScrollMode.AUTO,
+            spacing=12,
+            controls=[
+                ft.OutlinedButton(
+                    "Subir nueva imagen",
+                    icon=ft.Icons.ADD_PHOTO_ALTERNATE_OUTLINED,
+                    on_click=lambda e: self._cargar_imagen_biblioteca_laminas(renderizar),
+                ),
+                ft.Text(
+                    "Aquí puede revisar todas las imágenes guardadas.",
+                    color=TEXTO_SECUNDARIO,
+                ),
+                biblioteca,
+            ],
+        )
+        dialogo = self._crear_flotante_biblia(
+            "Biblioteca de imágenes",
+            contenido,
+            [ft.TextButton("Cerrar", on_click=lambda e: self._cerrar_flotante_biblia(dialogo))],
+            ancho=680,
+            alto=720,
+        )
+        renderizar()
+        self._abrir_flotante_biblia(dialogo)
 
     def _abrir_mapa_biblia(self, mapa):
         es_movil = self.responsive.width() < 700
@@ -4389,19 +4725,42 @@ class BibliaView:
             f"{ultimo['capitulo']}:{ultimo['versiculo']}"
         )
 
-    def abrir_creador_imagen_versiculo(self, verso_inicial=None):
+    def abrir_creador_imagen_versiculo(self, verso_inicial=None, modo="predeterminado"):
         if self.imagen_versiculo_service is None:
             self.imagen_versiculo_service = ImagenVersiculoService()
         servicio_imagen = self.imagen_versiculo_service
+        modo = str(modo or "predeterminado").lower()
+        predeterminada = servicio_imagen.cargar_predeterminada()
+        if modo == "predeterminado" and predeterminada is None:
+            self._snack(
+                "Primero configure una imagen y un estilo predeterminados desde el botón IMÁGENES."
+            )
+            return None
+        valores_iniciales = predeterminada or {
+            "fondo": None,
+            "fuente": "lora",
+            "color": "blanco",
+            "tamano_texto": 52,
+            "tamano_cita": 30,
+        }
         seleccion = {
             "libros": [],
             "capitulos": [],
             "versiculos": [verso_inicial] if verso_inicial else [],
         }
-        estado = {"fondo": None, "salida": None}
+        estado = {
+            "fondo": valores_iniciales.get("fondo") if modo in {"predeterminado", "configuracion"} else None,
+            "salida": None,
+            "paso": 4 if modo == "predeterminado" and verso_inicial else (2 if modo == "configuracion" else 1),
+            "retorno_final": False,
+        }
         resumen = ft.Text(size=12, color=TEXTO_SECUNDARIO)
         estado_visible = ft.Text(
-            "Seleccione los versículos y una imagen de fondo.",
+            (
+                "Seleccione la imagen predeterminada."
+                if modo == "configuracion"
+                else "Seleccione el versículo o rango para continuar."
+            ),
             size=12,
             color=TEXTO_SECUNDARIO,
             weight=ft.FontWeight.BOLD,
@@ -4410,15 +4769,20 @@ class BibliaView:
         galeria_ref = {"control": None}
         visor_ref = {"control": None}
         vista_previa = ft.Container(
-            height=250,
-            border=ft.Border.all(1, MARRON_BORDE),
+            height=330 if modo == "configuracion" else 250,
+            border=ft.Border.all(
+                3 if modo == "configuracion" and estado.get("fondo") else 1,
+                MARRON_ACENTO
+                if modo == "configuracion" and estado.get("fondo")
+                else MARRON_BORDE,
+            ),
             border_radius=12,
             alignment=ft.Alignment(0, 0),
             content=ft.Text("La vista previa aparecerá aquí", color=TEXTO_SECUNDARIO),
         )
         color = ft.Dropdown(
             label="Color del texto",
-            value="blanco",
+            value=valores_iniciales["color"],
             options=[
                 ft.dropdown.Option("blanco", "Blanco"),
                 ft.dropdown.Option("negro", "Negro"),
@@ -4429,7 +4793,7 @@ class BibliaView:
         )
         fuente = ft.Dropdown(
             label="Fuente",
-            value="lora",
+            value=valores_iniciales["fuente"],
             options=[
                 ft.DropdownOption(
                     key="lora",
@@ -4450,17 +4814,20 @@ class BibliaView:
             ],
             width=260,
         )
-        posicion = ft.Dropdown(
-            label="Posición",
-            value="centro",
-            options=[
-                ft.dropdown.Option("arriba", "Arriba"),
-                ft.dropdown.Option("centro", "Centro"),
-                ft.dropdown.Option("abajo", "Abajo"),
-            ],
-            width=160,
+        tamano = ft.Slider(
+            min=30,
+            max=86,
+            divisions=14,
+            value=valores_iniciales["tamano_texto"],
+            label="{value}",
         )
-        tamano = ft.Slider(min=30, max=86, divisions=14, value=52, label="{value}")
+        tamano_cita = ft.Slider(
+            min=20,
+            max=60,
+            divisions=20,
+            value=valores_iniciales["tamano_cita"],
+            label="{value}",
+        )
         dialogo = None
 
         def mostrar_estado(mensaje, error=False):
@@ -4491,15 +4858,13 @@ class BibliaView:
             descartar_salida_actual()
             estado["fondo"] = Path(ruta)
             try:
-                vista_previa.content = ft.Image(
-                    src=Path(ruta).read_bytes(),
-                    fit=ft.BoxFit.CONTAIN,
-                    border_radius=10,
-                    gapless_playback=True,
-                )
-                vista_previa.update()
+                preparar_vista_fondo()
                 mostrar_estado("Fondo seleccionado. Cree la imagen para aplicar el versículo.")
-            except (OSError, RuntimeError, AssertionError, AttributeError):
+                try:
+                    self.page.update()
+                except (RuntimeError, AssertionError, AttributeError):
+                    pass
+            except OSError:
                 mostrar_estado("No se pudo mostrar el fondo seleccionado.", error=True)
             renderizar_biblioteca()
 
@@ -4521,7 +4886,11 @@ class BibliaView:
         def renderizar_biblioteca():
             biblioteca.controls.clear()
             for ruta in servicio_imagen.listar():
-                seleccionado = Path(ruta) == estado["fondo"]
+                fondo_actual = estado.get("fondo")
+                seleccionado = bool(
+                    fondo_actual
+                    and Path(ruta).resolve() == Path(fondo_actual).resolve()
+                )
                 biblioteca.controls.append(
                     ft.Container(
                         width=152,
@@ -4534,21 +4903,54 @@ class BibliaView:
                             controls=[
                                 ft.GestureDetector(
                                     on_tap=lambda e, valor=ruta: seleccionar_desde_galeria(valor),
-                                    content=ft.Container(
+                                    content=ft.Stack(
                                         width=140,
                                         height=220,
-                                        alignment=ft.Alignment(0, 0),
-                                        bgcolor=ft.Colors.with_opacity(0.06, ft.Colors.BLACK),
-                                        border_radius=8,
-                                        clip_behavior=ft.ClipBehavior.HARD_EDGE,
-                                        content=ft.Image(
-                                            src=str(ruta),
-                                            width=140,
-                                            height=220,
-                                            fit=ft.BoxFit.CONTAIN,
-                                            gapless_playback=True,
-                                        ),
+                                        controls=[
+                                            ft.Container(
+                                                width=140,
+                                                height=220,
+                                                alignment=ft.Alignment(0, 0),
+                                                bgcolor=ft.Colors.with_opacity(0.06, ft.Colors.BLACK),
+                                                border_radius=8,
+                                                clip_behavior=ft.ClipBehavior.HARD_EDGE,
+                                                content=ft.Image(
+                                                    src=str(ruta),
+                                                    width=140,
+                                                    height=220,
+                                                    fit=ft.BoxFit.CONTAIN,
+                                                    gapless_playback=True,
+                                                ),
+                                            ),
+                                            ft.Container(
+                                                right=6,
+                                                top=6,
+                                                width=34,
+                                                height=34,
+                                                visible=seleccionado,
+                                                border_radius=17,
+                                                bgcolor=MARRON_ACENTO,
+                                                alignment=ft.Alignment(0, 0),
+                                                content=ft.Icon(
+                                                    ft.Icons.CHECK,
+                                                    color=ft.Colors.WHITE,
+                                                    size=23,
+                                                ),
+                                            ),
+                                        ],
                                     ),
+                                ),
+                                ft.Text(
+                                    "PREDETERMINADA ACTUAL" if seleccionado and modo == "configuracion" else "SELECCIONADA" if seleccionado else ruta.name,
+                                    size=10,
+                                    weight=(
+                                        ft.FontWeight.BOLD
+                                        if seleccionado
+                                        else ft.FontWeight.NORMAL
+                                    ),
+                                    color=MARRON_ACENTO,
+                                    max_lines=1,
+                                    overflow=ft.TextOverflow.ELLIPSIS,
                                 ),
                                 ft.IconButton(
                                     icon=ft.Icons.DELETE_OUTLINE,
@@ -4632,7 +5034,11 @@ class BibliaView:
             seleccion["versiculos"] = list(claves)
             descartar_salida_actual()
             actualizar_resumen()
-            mostrar_estado("Versículos seleccionados. Ahora elija un fondo y cree la imagen.")
+            mostrar_estado(
+                "Versículos seleccionados. Pulse siguiente para crear la imagen predeterminada."
+                if modo == "predeterminado"
+                else "Versículos seleccionados. Pulse siguiente para elegir el fondo."
+            )
 
         def abrir_selector(e=None):
             SelectorBibliaCuadricula(
@@ -4695,30 +5101,39 @@ class BibliaView:
                     color=color.value,
                     fuente=fuente.value,
                     tamano=tamano.value,
-                    posicion=posicion.value,
+                    tamano_cita=tamano_cita.value,
+                    posicion="centro",
                 )
             except (OSError, ValueError, RuntimeError) as error:
                 mostrar_estado(f"No se pudo crear la imagen: {error}", error=True)
                 self._snack(f"No se pudo crear la imagen: {error}")
                 return None
             try:
-                vista_previa.content = ft.GestureDetector(
-                    mouse_cursor=ft.MouseCursor.CLICK,
-                    tooltip="Toque para ver la imagen completa",
-                    on_tap=abrir_vista_completa,
-                    content=ft.Image(
-                        src=Path(estado["salida"]).read_bytes(),
-                        fit=ft.BoxFit.CONTAIN,
-                        border_radius=10,
-                        gapless_playback=True,
-                    ),
-                )
-                vista_previa.update()
+                datos_salida = Path(estado["salida"]).read_bytes()
+            except OSError as error:
                 mostrar_estado(
-                    "Imagen creada correctamente. Tóquela para verla completa antes de compartir."
+                    f"La imagen se creó, pero no pudo leerse: {error}",
+                    error=True,
                 )
-            except (OSError, RuntimeError, AssertionError, AttributeError) as error:
-                mostrar_estado(f"La imagen se creó, pero no pudo mostrarse: {error}", error=True)
+                return estado["salida"]
+            vista_previa.content = ft.GestureDetector(
+                mouse_cursor=ft.MouseCursor.CLICK,
+                tooltip="Toque para ver la imagen completa",
+                on_tap=abrir_vista_completa,
+                content=ft.Image(
+                    src=datos_salida,
+                    fit=ft.BoxFit.CONTAIN,
+                    border_radius=10,
+                    gapless_playback=True,
+                ),
+            )
+            mostrar_estado(
+                "Imagen creada correctamente. Tóquela para verla completa antes de compartir."
+            )
+            try:
+                self.page.update()
+            except (RuntimeError, AssertionError, AttributeError):
+                pass
             return estado["salida"]
 
         def compartir(e=None):
@@ -4761,44 +5176,301 @@ class BibliaView:
             expand=True,
             scroll=ft.ScrollMode.AUTO,
             spacing=12,
-            controls=[
-                ft.Text("1. Elija un versículo o un rango continuo del mismo libro.", weight=ft.FontWeight.BOLD),
-                ft.ElevatedButton("Seleccionar versículos", icon=ft.Icons.GRID_VIEW, on_click=abrir_selector),
-                resumen,
-                estado_visible,
-                ft.Divider(height=1),
-                ft.Text("2. Elija una imagen de su biblioteca.", weight=ft.FontWeight.BOLD),
-                ft.Row(
-                    wrap=True,
-                    spacing=10,
+            controls=[],
+        )
+        boton_compartir = ft.ElevatedButton(
+            "Compartir imagen",
+            icon=ft.Icons.SHARE,
+            on_click=compartir,
+            visible=False,
+        )
+        boton_descargar = ft.OutlinedButton(
+            "Descargar JPG",
+            icon=ft.Icons.DOWNLOAD,
+            on_click=descargar,
+            visible=False,
+        )
+
+        def navegacion(mostrar_atras=True, texto_siguiente="Siguiente"):
+            return ft.Row(
+                alignment=ft.MainAxisAlignment.END,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[
+                    ft.IconButton(
+                        icon=ft.Icons.ARROW_BACK,
+                        icon_size=30,
+                        tooltip="Anterior",
+                        visible=mostrar_atras,
+                        on_click=paso_anterior,
+                    ),
+                    ft.Container(expand=True),
+                    ft.Container(
+                        width=64,
+                        height=56,
+                        border_radius=28,
+                        bgcolor=MARRON_ACENTO,
+                        alignment=ft.Alignment(0, 0),
+                        content=ft.IconButton(
+                            icon=(
+                                ft.Icons.CHECK
+                                if texto_siguiente == "Guardar"
+                                else ft.Icons.ARROW_FORWARD
+                            ),
+                            icon_size=36,
+                            icon_color=ft.Colors.WHITE,
+                            tooltip=texto_siguiente,
+                            on_click=paso_siguiente,
+                        ),
+                    ),
+                ],
+            )
+
+        def preparar_vista_fondo():
+            fondo = estado.get("fondo")
+            if fondo and Path(fondo).is_file():
+                try:
+                    ruta_fondo = Path(fondo).resolve()
+                    vista_previa.content = ft.Column(
+                        tight=True,
+                        spacing=4,
+                        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                        controls=[
+                            ft.Image(
+                                # La galería ya renderiza correctamente las imágenes
+                                # locales mediante su ruta. Usar bytes aquí dejaba el
+                                # control vacío en Flet Desktop aunque el archivo existía.
+                                src=str(ruta_fondo),
+                                height=280 if modo == "configuracion" else 215,
+                                fit=ft.BoxFit.CONTAIN,
+                                border_radius=10,
+                                gapless_playback=True,
+                                error_content=ft.Text(
+                                    "No se pudo mostrar la imagen seleccionada.",
+                                    color=ft.Colors.RED_700,
+                                    text_align=ft.TextAlign.CENTER,
+                                ),
+                            ),
+                            ft.Text(
+                                f"Imagen seleccionada: {ruta_fondo.name}",
+                                size=11,
+                                weight=ft.FontWeight.BOLD,
+                                color=MARRON_ACENTO,
+                                max_lines=1,
+                                overflow=ft.TextOverflow.ELLIPSIS,
+                            ),
+                        ],
+                    )
+                    return
+                except OSError:
+                    pass
+            vista_previa.content = ft.Text(
+                "Seleccione una imagen de la biblioteca.",
+                color=TEXTO_SECUNDARIO,
+            )
+
+        def abrir_edicion_temporal(e=None):
+            editor = None
+
+            def ir_a(paso):
+                estado["retorno_final"] = True
+                estado["paso"] = paso
+                self._cerrar_flotante_biblia(editor)
+                renderizar_paso()
+
+            editor = self._crear_flotante_biblia(
+                "Modificar solo esta imagen",
+                ft.Column(
+                    tight=True,
+                    spacing=14,
                     controls=[
+                        ft.Text(
+                            "Estos cambios no modificarán la configuración predeterminada.",
+                            color=TEXTO_SECUNDARIO,
+                        ),
+                        ft.ElevatedButton(
+                            "Cambiar imagen",
+                            icon=ft.Icons.IMAGE_OUTLINED,
+                            on_click=lambda ev: ir_a(2),
+                        ),
+                        ft.ElevatedButton(
+                            "Cambiar propiedades de la letra",
+                            icon=ft.Icons.TEXT_FIELDS,
+                            on_click=lambda ev: ir_a(3),
+                        ),
+                    ],
+                ),
+                [],
+                ancho=480,
+                alto=390,
+            )
+            self._abrir_flotante_biblia(editor)
+
+        def renderizar_paso():
+            paso = estado["paso"]
+            controles = []
+            if paso == 1:
+                controles.extend(
+                    [
+                        ft.Text("PASO 1 · Seleccionar versículo", weight=ft.FontWeight.BOLD),
+                        ft.ElevatedButton(
+                            "Seleccionar versículo o rango",
+                            icon=ft.Icons.GRID_VIEW,
+                            on_click=abrir_selector,
+                        ),
+                        resumen,
+                        estado_visible,
+                        navegacion(mostrar_atras=False),
+                    ]
+                )
+            elif paso == 2:
+                preparar_vista_fondo()
+                botones_imagen = []
+                if modo == "configuracion":
+                    botones_imagen.append(
                         ft.OutlinedButton(
                             "Agregar imagen",
                             icon=ft.Icons.ADD_PHOTO_ALTERNATE_OUTLINED,
                             on_click=cargar_imagen,
+                        )
+                    )
+                botones_imagen.append(
+                    ft.ElevatedButton(
+                        "Seleccionar de mis imágenes",
+                        icon=ft.Icons.PHOTO_LIBRARY_OUTLINED,
+                        on_click=abrir_biblioteca,
+                    )
+                )
+                controles.extend(
+                    [
+                        ft.Text("PASO 2 · Seleccionar imagen", weight=ft.FontWeight.BOLD),
+                        ft.Row(
+                            wrap=True,
+                            spacing=10,
+                            controls=botones_imagen,
                         ),
-                        ft.OutlinedButton(
-                            "Ver mis imágenes",
-                            icon=ft.Icons.PHOTO_LIBRARY_OUTLINED,
-                            on_click=abrir_biblioteca,
+                        ft.Text(
+                            "Imagen predeterminada actual"
+                            if modo == "configuracion" and estado.get("fondo")
+                            else "Imagen seleccionada",
+                            size=15,
+                            weight=ft.FontWeight.BOLD,
+                            color=MARRON_ACENTO,
                         ),
-                    ],
-                ),
-                ft.Divider(height=1),
-                ft.Text("3. Ajuste el texto y cree la imagen.", weight=ft.FontWeight.BOLD),
-                ft.Row(wrap=True, spacing=10, controls=[fuente, color, posicion]),
-                ft.Text("Tamaño del texto", size=12),
-                tamano,
-                ft.ElevatedButton("Crear / actualizar imagen", icon=ft.Icons.AUTO_FIX_HIGH, on_click=crear),
-                vista_previa,
-            ],
-        )
+                        vista_previa,
+                        estado_visible,
+                        navegacion(
+                            mostrar_atras=modo != "configuracion" or estado["retorno_final"],
+                        ),
+                    ]
+                )
+            elif paso == 3:
+                controles.extend(
+                    [
+                        ft.Text("PASO 3 · Propiedades del texto", weight=ft.FontWeight.BOLD),
+                        ft.Text("El texto siempre quedará centrado.", color=TEXTO_SECUNDARIO),
+                        ft.Row(wrap=True, spacing=10, controls=[fuente, color]),
+                        ft.Text("Tamaño del versículo", size=12),
+                        tamano,
+                        ft.Text("Tamaño de la cita bíblica", size=12),
+                        tamano_cita,
+                        estado_visible,
+                        navegacion(
+                            mostrar_atras=True,
+                            texto_siguiente="Guardar" if modo == "configuracion" else "Siguiente",
+                        ),
+                    ]
+                )
+            else:
+                controles.extend(
+                    [
+                        ft.Row(
+                            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                            controls=[
+                                ft.Text("PASO 4 · Lámina creada", weight=ft.FontWeight.BOLD),
+                                ft.IconButton(
+                                    icon=ft.Icons.EDIT,
+                                    tooltip="Modificar solo esta imagen",
+                                    on_click=abrir_edicion_temporal,
+                                ),
+                            ],
+                        ),
+                        vista_previa,
+                        estado_visible,
+                    ]
+                )
+            contenido.controls = controles
+            final = paso == 4
+            boton_compartir.visible = final
+            boton_descargar.visible = final
+            try:
+                contenido.update()
+                boton_compartir.update()
+                boton_descargar.update()
+            except (RuntimeError, AssertionError, AttributeError):
+                pass
+
+        def paso_anterior(e=None):
+            paso = estado["paso"]
+            if estado["retorno_final"] and paso in {2, 3}:
+                estado["retorno_final"] = False
+                estado["paso"] = 4
+            elif modo == "configuracion" and paso == 3:
+                estado["paso"] = 2
+            else:
+                estado["paso"] = max(1, paso - 1)
+            renderizar_paso()
+
+        def paso_siguiente(e=None):
+            paso = estado["paso"]
+            if paso == 1:
+                if not self._rango_versiculos_valido(seleccion["versiculos"]):
+                    mostrar_estado("Seleccione un versículo o rango continuo.", error=True)
+                    return
+                if modo == "predeterminado":
+                    if crear() is None:
+                        return
+                    estado["paso"] = 4
+                else:
+                    estado["paso"] = 2
+            elif paso == 2:
+                if not estado.get("fondo"):
+                    mostrar_estado("Seleccione una imagen.", error=True)
+                    return
+                if estado["retorno_final"]:
+                    if crear() is None:
+                        return
+                    estado["retorno_final"] = False
+                    estado["paso"] = 4
+                else:
+                    estado["paso"] = 3
+            elif paso == 3:
+                if modo == "configuracion":
+                    try:
+                        servicio_imagen.guardar_predeterminada(
+                            estado["fondo"],
+                            fuente.value,
+                            color.value,
+                            tamano.value,
+                            tamano_cita.value,
+                        )
+                    except (OSError, ValueError, TypeError) as error:
+                        mostrar_estado(str(error), error=True)
+                        return
+                    cerrar()
+                    self._snack("Se ha editado correctamente.")
+                    return
+                if crear() is None:
+                    return
+                estado["retorno_final"] = False
+                estado["paso"] = 4
+            renderizar_paso()
+
         dialogo = self._crear_flotante_biblia(
-            "Crear imagen con versículo",
+            "Diseño de lámina bíblica",
             contenido,
             [
-                ft.ElevatedButton("Compartir", icon=ft.Icons.SHARE, on_click=compartir),
-                ft.OutlinedButton("Descargar JPG", icon=ft.Icons.DOWNLOAD, on_click=descargar),
+                boton_compartir,
+                boton_descargar,
                 ft.TextButton("Cerrar", on_click=cerrar),
             ],
             ancho=700,
@@ -4807,7 +5479,14 @@ class BibliaView:
         )
         actualizar_resumen()
         renderizar_biblioteca()
+        renderizar_paso()
         self._abrir_flotante_biblia(dialogo)
+        if estado["paso"] == 4:
+            if crear() is None:
+                cerrar()
+                return None
+            renderizar_paso()
+        return dialogo
 
     def toggle_verso_compartir(self, verso, refrescar=True):
         if verso in self.versos_compartir:
@@ -5202,10 +5881,12 @@ class BibliaView:
             )
             subtitulo = ft.Text(
                 texto,
+                expand=True,
                 size=self._tamano_subtitulo_lectura(),
                 weight=ft.FontWeight.BOLD,
                 color=self._texto_color(color, SUBTITULO_LECTURA),
                 font_family=FUENTE_LECTURA_BIBLIA,
+                max_lines=None,
             )
             self._registrar_control_tamano_lectura(
                 subtitulo,
@@ -5230,7 +5911,7 @@ class BibliaView:
                 ),
                 border=ft.Border.all(2, MARRON_ACENTO) if seleccionado else None,
                 content=ft.Row(
-                    tight=True,
+                    tight=False,
                     spacing=2,
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
                     controls=[
@@ -5525,6 +6206,18 @@ class BibliaView:
             return
 
         self._limpiar_seleccion_transitoria()
+        self.dropdown_modo.value = self.modo_vista
+        self.verso_seleccionado = None
+        self.ultimo_verso_accionado = None
+        self._guardar_ultima_lectura()
+        self._refrescar_estructura()
+
+    def ir_inicio_biblia(self):
+        """Regresa directamente a la portada principal de Biblia."""
+        self._limpiar_seleccion_transitoria()
+        self.modo_vista = "Portada"
+        self.testamento_actual = None
+        self.grupo_actual = None
         self.dropdown_modo.value = self.modo_vista
         self.verso_seleccionado = None
         self.ultimo_verso_accionado = None

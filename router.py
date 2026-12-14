@@ -297,11 +297,7 @@ class Router:
                     ]
                 )
             else:
-                vista_actual = self.vistas.get(self.ruta_actual)
-                menu_integrado_biblia = (
-                    self.ruta_actual == "biblia"
-                    and getattr(vista_actual, "modo_vista", "Portada") != "Portada"
-                )
+                menu_integrado_biblia = self.ruta_actual == "biblia"
                 if not menu_integrado_biblia:
                     capas_movil.append(
                         ft.Container(

@@ -11,7 +11,9 @@ ARCHIVO_ENTRADA = RAIZ / "assets" / "world.geojson"
 ARCHIVO_SALIDA = RAIZ / "assets" / "mapa_mundo_hispano.png"
 ARCHIVO_SALIDA_SVG = RAIZ / "assets" / "mapa_mundo_hispano.svg"
 
-PAISES_DESTACADOS = set()
+# None significa que el mapa global pinta toda la tierra en violeta. Las vistas
+# regionales conservan sus conjuntos particulares.
+PAISES_DESTACADOS = None
 
 COLOR_FONDO = "#FAF7FF"
 COLOR_CUADRICULA = "#E8E0EC"
@@ -84,8 +86,9 @@ def generar_mapa(datos, salida, limites, destacados, tamano=(ANCHO, ALTO)):
                 for lon, lat in anillo
             ):
                 continue
-            relleno = COLOR_DESTACADO if nombre in destacados else COLOR_PAIS
-            borde = COLOR_BORDE_DESTACADO if nombre in destacados else COLOR_BORDE
+            destacado = destacados is None or nombre in destacados
+            relleno = COLOR_DESTACADO if destacado else COLOR_PAIS
+            borde = COLOR_BORDE_DESTACADO if destacado else COLOR_BORDE
             puntos = [proyectar(lon, lat, limites, ancho, alto) for lon, lat in anillo]
             if len(puntos) > 2:
                 dibujo.polygon(puntos, fill=relleno)
@@ -112,8 +115,9 @@ def generar_svg(datos, salida, limites, destacados, tamano=(1000, 500)):
 
     for caracteristica in datos["features"]:
         nombre = caracteristica["properties"]["name"]
-        relleno = COLOR_DESTACADO if nombre in destacados else COLOR_PAIS
-        borde = COLOR_BORDE_DESTACADO if nombre in destacados else COLOR_BORDE
+        destacado = destacados is None or nombre in destacados
+        relleno = COLOR_DESTACADO if destacado else COLOR_PAIS
+        borde = COLOR_BORDE_DESTACADO if destacado else COLOR_BORDE
         for anillo in anillos(caracteristica["geometry"]):
             if not any(
                 limites[0] <= lon <= limites[1] and limites[2] <= lat <= limites[3]
