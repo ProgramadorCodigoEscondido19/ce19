@@ -19,6 +19,7 @@ def tarjeta_resultado(
     modo_codificacion=None,
     mostrar_guardar=True,
     funcion_detalle=None,
+    solo_iconos_movil=False,
 ):
     """Muestra una sola tarjeta compacta con las acciones del codificador."""
 
@@ -91,17 +92,19 @@ def tarjeta_resultado(
                     spacing=6,
                     alignment=ft.MainAxisAlignment.CENTER,
                     controls=[
-                    ft.Icon(
-                        icono,
-                        size=18,
-                        color="#FFFFFF" if principal else PURPURA_IOS,
-                    ),
-                    ft.Text(
-                        texto,
-                        size=13,
-                        weight=ft.FontWeight.BOLD,
-                        color="#FFFFFF" if principal else PURPURA_IOS,
-                    ),
+                        ft.Icon(
+                            icono,
+                            size=18,
+                            color="#FFFFFF" if principal else PURPURA_IOS,
+                        ),
+                        *([] if es_movil and solo_iconos_movil else [
+                            ft.Text(
+                                texto,
+                                size=13,
+                                weight=ft.FontWeight.BOLD,
+                                color="#FFFFFF" if principal else PURPURA_IOS,
+                            )
+                        ]),
                     ],
                 ),
             ),
@@ -113,7 +116,7 @@ def tarjeta_resultado(
     if mostrar_guardar and callable(funcion):
         acciones.append(accion(texto_boton, ft.Icons.SAVE, funcion, principal=True))
 
-    if es_movil and len(acciones) == 3:
+    if es_movil and len(acciones) == 3 and not solo_iconos_movil:
         acciones_control = ft.Column(
             tight=True,
             spacing=8,

@@ -68,8 +68,6 @@ COLORES_DIGITOS = {
     "8": "#C9C9C9",
     "9": "#FFFFFF",
 }
-
-
 class TarjetaReloj:
     def __init__(self, valor, ancho, alto, tamano_texto, resolver_color):
         self.valor = str(valor)

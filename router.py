@@ -135,6 +135,9 @@ class Router:
             self._avisar_bloqueo(ruta)
             return
 
+        if self._es_movil() and self.menu_lateral_abierto:
+            self.menu_lateral_abierto = False
+
         ruta_anterior = self.ruta_actual
         if ruta != ruta_anterior:
             vista_anterior = self.vistas.get(ruta_anterior)

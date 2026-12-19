@@ -145,9 +145,11 @@ ARCHIVOS_REQUERIDOS_WINDOWS_APP_ZIP = [
     "services/circulo_biblico_service.pyc",
     "services/exportador_circulo_biblico.pyc",
     "services/contenido_biblia_service.pyc",
+    "services/palabras_jesus_service.pyc",
     "ui/leyenda_colores.pyc",
     "ui/selector_pdf_arcoiris.pyc",
     "datos/biblia_rvr1960.json.gz",
+    "datos/palabras_jesus.json.gz",
     "assets/icon.png",
     *RECURSOS_CONTENIDO_BIBLIA,
 ]
@@ -167,9 +169,11 @@ ARCHIVOS_REQUERIDOS_ANDROID_APP_ZIP = [
     "services/circulo_biblico_service.pyc",
     "services/exportador_circulo_biblico.pyc",
     "services/contenido_biblia_service.pyc",
+    "services/palabras_jesus_service.pyc",
     "ui/leyenda_colores.pyc",
     "ui/selector_pdf_arcoiris.pyc",
     "datos/biblia_rvr1960.json.gz",
+    "datos/palabras_jesus.json.gz",
     "assets/icon.png",
     *RECURSOS_CONTENIDO_BIBLIA,
 ]

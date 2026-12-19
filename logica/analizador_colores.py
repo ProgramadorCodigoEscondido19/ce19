@@ -468,24 +468,9 @@ def _pdf_lineas_texto_coloreado(resultado, ancho_maximo, tamano):
 
 def _pdf_dibujar_linea_coloreada(comandos, linea, x, y, tamano):
     cursor = float(x)
-    for texto_visible, items in linea:
-        if items:
-            for item in items:
-                letra = str(item.get("letra", ""))
-                reducido = int(item.get("reducido", 0) or 0)
-                _pdf_texto_coloreado(
-                    comandos,
-                    letra,
-                    cursor,
-                    y,
-                    tamano,
-                    item.get("hex", "#FFFFFF"),
-                    "#795548" if reducido == 9 else None,
-                )
-                cursor += _pdf_text_width(letra, tamano)
-        else:
-            _pdf_texto(comandos, texto_visible, cursor, y, tamano, "#6F6677", True)
-            cursor += _pdf_text_width(texto_visible, tamano)
+    for texto_visible, _items in linea:
+        _pdf_texto(comandos, texto_visible, cursor, y, tamano, "#17131D")
+        cursor += _pdf_text_width(texto_visible, tamano)
         cursor += _pdf_text_width(" ", tamano)
 
 

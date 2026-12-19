@@ -69,6 +69,7 @@ class InicioView:
 
         self.resultado_actual = ft.Column()
         self.ultimo_registro = None
+        self._vista_inicio_actual = "entrada"
 
         self.titulo = ft.Text(
             "CODIFICADOR ALFABÉTICO",
@@ -152,10 +153,11 @@ class InicioView:
             on_click=self.codificar,
         )
 
-        self.boton_limpiar = ft.OutlinedButton(
-            "Limpiar",
+        self.boton_limpiar = ft.IconButton(
+            icon=ft.Icons.DELETE_OUTLINE,
+            tooltip="Borrar",
+            width=44,
             height=44,
-            icon=ft.Icons.CLEAR_ROUNDED,
             style=ft.ButtonStyle(
                 side={"": ft.BorderSide(1.5, "#D8C8F0")},
                 shape=ft.RoundedRectangleBorder(radius=12),
@@ -248,6 +250,15 @@ class InicioView:
         self.boton_comparar.visible = (
             puede_comparar and self.modo_codificacion.value == "texto_a_numeros"
         )
+        accion_principal = (
+            "DECODIFICAR"
+            if self.modo_codificacion.value == "numeros_a_texto"
+            else "CODIFICAR"
+        )
+        self.boton.text = None if es_movil else accion_principal
+        self.boton.tooltip = accion_principal.title()
+        self.boton_comparar.text = None if es_movil else "Comparar"
+        self.boton_comparar.tooltip = "Comparar"
 
         acciones = ft.Row(
             wrap=True,
@@ -309,19 +320,35 @@ class InicioView:
                         alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                         vertical_alignment=ft.CrossAxisAlignment.CENTER,
                         controls=[
-                            ft.Text(
-                                "Resultado",
-                                size=15,
-                                weight=ft.FontWeight.W_600,
-                                color=TEXTO_PRINCIPAL,
+                            ft.Row(
+                                tight=True,
+                                spacing=4,
+                                controls=[
+                                    ft.IconButton(
+                                        icon=ft.Icons.ARROW_BACK_ROUNDED,
+                                        tooltip="Volver a la entrada",
+                                        on_click=self.mostrar_entrada,
+                                    ),
+                                    ft.Text(
+                                        "Resultado",
+                                        size=15,
+                                        weight=ft.FontWeight.W_600,
+                                        color=TEXTO_PRINCIPAL,
+                                    ),
+                                ],
                             ),
-                            ft.Container(
-                                width=32,
-                                height=32,
-                                border_radius=10,
-                                bgcolor=PERLA_PURPURA,
-                                alignment=ft.Alignment(0, 0),
-                                content=ft.Icon(ft.Icons.INSIGHTS_ROUNDED, color=PURPURA_IOS, size=18),
+                            (
+                                ft.IconButton(
+                                    icon=ft.Icons.ADD_ROUNDED,
+                                    tooltip="Nuevo",
+                                    on_click=self.limpiar_codificador,
+                                )
+                                if es_movil
+                                else ft.OutlinedButton(
+                                    "Nuevo",
+                                    icon=ft.Icons.ADD_ROUNDED,
+                                    on_click=self.limpiar_codificador,
+                                )
                             ),
                         ],
                     ),
@@ -333,25 +360,23 @@ class InicioView:
             expand=not es_movil,
         )
 
+        panel_visible = (
+            panel_resultado
+            if self._vista_inicio_actual == "resultado"
+            else panel_formulario
+        )
+
         if es_movil:
             return ft.Column(
                 expand=True,
                 scroll=ft.ScrollMode.AUTO,
                 spacing=10,
-                controls=[
-                    panel_formulario,
-                    panel_resultado,
-                ],
+                controls=[panel_visible],
             )
 
-        return ft.Row(
+        return ft.Container(
             expand=True,
-            spacing=12,
-            vertical_alignment=ft.CrossAxisAlignment.START,
-            controls=[
-                ft.Container(expand=1, content=panel_formulario),
-                ft.Container(expand=1, content=panel_resultado),
-            ],
+            content=panel_visible,
         )
 
     def _padding_responsive(self):
@@ -468,18 +493,24 @@ class InicioView:
         self.ultimo_registro = None
         self.mensaje_error.visible = False
         self.mensaje_exito.visible = False
-        self.page.update()
+        self.mostrar_entrada()
+
+    def mostrar_entrada(self, e=None):
+        self._vista_inicio_actual = "entrada"
+        self.router.refrescar()
 
     def _actualizar_modo_codificacion(self, e=None):
         if self.modo_codificacion.value == "numeros_a_texto":
             self.palabra_input.label = "Ingrese números codificados"
             self.palabra_input.hint_text = "Ej: 9_18_13_1__9_18_13_1"
-            self.boton.text = "DECODIFICAR"
+            self.boton.text = None if self.responsive.is_mobile() else "DECODIFICAR"
+            self.boton.tooltip = "Decodificar"
             self.boton_comparar.visible = False
         else:
             self.palabra_input.label = "Ingrese texto"
             self.palabra_input.hint_text = "Ej: Hola"
-            self.boton.text = "CODIFICAR"
+            self.boton.text = None if self.responsive.is_mobile() else "CODIFICAR"
+            self.boton.tooltip = "Codificar"
             self.boton_comparar.visible = self.router.tiene_capacidad("inicio_comparar")
 
         self.page.update()
@@ -623,9 +654,11 @@ class InicioView:
                 modo_codificacion="Comparacion de diccionarios",
                 mostrar_guardar=getattr(self.router, "nivel", 4) >= 2,
                 funcion_detalle=lambda e, r=registro: mostrar_detalle_comparacion(self.page, r),
+                solo_iconos_movil=True,
             )
         )
-        self.page.update()
+        self._vista_inicio_actual = "resultado"
+        self.router.refrescar()
 
     # =====================================================
     # CODIFICAR
@@ -696,10 +729,12 @@ class InicioView:
             funcion_compartir=lambda e, r=registro: self.compartir_tarjeta(r),
             modo_codificacion=registro.get("subtipo") or registro.get("modo_codificacion"),
             mostrar_guardar=getattr(self.router, "nivel", 4) >= 2,
+            solo_iconos_movil=True,
         )
 
         self.resultado_actual.controls.append(tarjeta)
-        self.page.update()
+        self._vista_inicio_actual = "resultado"
+        self.router.refrescar()
 
     def compartir_tarjeta(self, registro):
         compartir_texto(
