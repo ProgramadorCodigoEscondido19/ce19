@@ -53,11 +53,22 @@ class CalculadoraView:
     def on_enter(self):
         # Activa el teclado antes de construir la vista para que responda
         # desde el mismo instante en que se abre la calculadora.
-        self.page.on_keyboard_event = self._teclado_fisico
+        if self.page.on_keyboard_event != self._teclado_fisico:
+            self.page.on_keyboard_event = self._teclado_fisico
+            try:
+                # Los eventos de Page necesitan una actualización de Page;
+                # actualizar solo el contenedor de la ruta no los registra.
+                self.page.update()
+            except (RuntimeError, AssertionError):
+                pass
 
     def on_leave(self):
         if self.page.on_keyboard_event == self._teclado_fisico:
             self.page.on_keyboard_event = None
+            try:
+                self.page.update()
+            except (RuntimeError, AssertionError):
+                pass
 
     def _puede_sumar_biblia(self):
         comprobar = getattr(self.router, "tiene_capacidad", None)
