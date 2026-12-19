@@ -2285,230 +2285,447 @@ class BibliaView:
         if not self._puede("biblia_cordero"):
             self._snack("Las palabras del Cordero requieren el Nivel 3.")
             return
-        resultados = self._versiculos_palabras_cordero()
-        libros_disponibles = []
 
-        for resultado in resultados:
-            libro = resultado.get("libro", "")
-            if libro and libro not in libros_disponibles:
-                libros_disponibles.append(libro)
-
-        selector_libro = ft.Dropdown(
-            label="Filtrar por libro",
-            value="Todos",
-            options=[ft.dropdown.Option("Todos")] + [
-                ft.dropdown.Option(libro)
-                for libro in libros_disponibles
-            ],
+        indice_fuente = self.palabras_jesus_service.indice_referencias()
+        indice = {}
+        for libro in self.libros or []:
+            nombre = libro.get("nombre", "")
+            clave = self.palabras_jesus_service._normalizar_libro(nombre)
+            if clave in indice_fuente:
+                indice[nombre] = indice_fuente[clave]
+        total_referencias = sum(
+            len(versiculos)
+            for capitulos in indice.values()
+            for versiculos in capitulos.values()
         )
+
+        estado = {"nivel": "libros", "libro": None, "capitulo": None}
+        es_movil = self.responsive.is_mobile()
+        ancho_pagina = getattr(self.page, "width", None) or 820
         alto_pagina = getattr(self.page, "height", None)
         if alto_pagina is None and hasattr(self.page, "window"):
             alto_pagina = getattr(self.page.window, "height", None)
-        alto_dialogo = max(430, min(620, int((alto_pagina or 760) - 150)))
-        lista = ft.ListView(
+        ancho = max(290, min(760, int(ancho_pagina) - (24 if es_movil else 80)))
+        margen_vertical = 180 if es_movil else 150
+        alto = max(360, min(650, int((alto_pagina or 760) - margen_vertical)))
+
+        ruta = ft.Row(wrap=True, spacing=6, run_spacing=6)
+        contador = ft.Text(size=12, color=TEXTO_SECUNDARIO)
+        contenido = ft.ListView(
             expand=True,
             spacing=8,
-            padding=ft.Padding(left=0, top=0, right=8, bottom=0),
+            padding=ft.Padding(left=0, top=2, right=8, bottom=4),
         )
-        contador = ft.Text(size=12, color=TEXTO_SECUNDARIO)
-
-        def resultados_visibles():
-            libro = selector_libro.value or "Todos"
-
-            if libro == "Todos":
-                return resultados
-
-            return [
-                resultado
-                for resultado in resultados
-                if resultado.get("libro") == libro
-            ]
 
         def cerrar(ev=None):
             self._cerrar_dialogo_biblia(dialog)
 
-        def actualizar_contador():
-            total = len(self.versos_compartir)
-            visibles = len(resultados_visibles())
-            contador.value = (
-                f"{visibles} visibles | {total} seleccionado"
-                if total == 1
-                else f"{visibles} visibles | {total} seleccionados"
+        def referencias_capitulo():
+            libro = estado["libro"]
+            capitulo = estado["capitulo"]
+            referencias = []
+            for versiculo in indice.get(libro, {}).get(capitulo, ()):
+                try:
+                    texto = self._texto_versiculo(libro, capitulo, versiculo)
+                except (IndexError, KeyError, TypeError, ValueError):
+                    continue
+                referencias.append({
+                    "id": verso_id(libro, capitulo, versiculo),
+                    "libro": libro,
+                    "capitulo": capitulo,
+                    "versiculo": versiculo,
+                    "referencia": f"{libro} {capitulo}:{versiculo}",
+                    "texto": texto,
+                })
+            return referencias
+
+        def actualizar_contador(cantidad):
+            contador.value = f"{cantidad} en esta vista · {total_referencias} referencias"
+
+        def ir_libros(ev=None):
+            estado.update(nivel="libros", libro=None, capitulo=None)
+            renderizar()
+
+        def ir_capitulos(libro):
+            estado.update(nivel="capitulos", libro=libro, capitulo=None)
+            renderizar()
+
+        def ir_versiculos(libro, capitulo):
+            estado.update(nivel="versiculos", libro=libro, capitulo=int(capitulo))
+            renderizar()
+
+        def cambiar_capitulo(delta):
+            capitulos = list(indice.get(estado["libro"], {}))
+            posicion = capitulos.index(estado["capitulo"]) + delta
+            if 0 <= posicion < len(capitulos):
+                estado["capitulo"] = capitulos[posicion]
+                renderizar()
+
+        def guardar_descarga(libros_seleccionados):
+            lineas = ["PALABRAS DEL CORDERO", ""]
+            cantidad = 0
+            for libro, capitulos in indice.items():
+                if libro not in libros_seleccionados:
+                    continue
+                lineas.extend([libro.upper(), ""])
+                for capitulo, versiculos in capitulos.items():
+                    for versiculo in versiculos:
+                        texto = self._texto_versiculo(libro, capitulo, versiculo)
+                        rangos = self.palabras_jesus_service.rangos(
+                            libro, capitulo, versiculo, texto
+                        )
+                        palabras = " … ".join(
+                            texto[inicio:fin].strip()
+                            for inicio, fin in rangos
+                            if texto[inicio:fin].strip()
+                        )
+                        lineas.append(f"{libro} {capitulo}:{versiculo} — {palabras}")
+                        cantidad += 1
+                lineas.append("")
+            lineas.insert(1, f"{cantidad} referencias")
+            nombre = (
+                "palabras_del_cordero_todos"
+                if len(libros_seleccionados) == len(indice)
+                else "palabras_del_cordero_seleccion"
             )
-            try:
-                contador.update()
-            except (RuntimeError, AssertionError):
-                pass
+            ArchivoLocalService.guardar_texto(
+                self.page,
+                "\n".join(lineas).strip() + "\n",
+                nombre,
+                "Descargar Palabras del Cordero",
+            )
 
-        def alternar(vid):
-            self.toggle_verso_compartir(vid, refrescar=False)
-            renderizar_lista()
-            actualizar_contador()
+        def abrir_descarga(ev=None):
+            seleccionados = set()
+            cuadricula = ft.Row(wrap=True, spacing=8, run_spacing=8)
+            aviso = ft.Text(
+                "Seleccione todos, uno o varios libros.",
+                size=12,
+                color=TEXTO_SECUNDARIO,
+            )
 
-        def seleccionar_todos(ev=None):
-            for resultado in resultados_visibles():
-                self.versos_compartir.add(resultado["id"])
-            self.modo_compartir_multiple = True
-            renderizar_lista()
-            actualizar_contador()
+            def cerrar_descarga(evento=None):
+                self._cerrar_dialogo_biblia(dialogo_descarga)
 
-        def deseleccionar_todos(ev=None):
-            self.versos_compartir.clear()
-            renderizar_lista()
-            actualizar_contador()
+            def confirmar(evento=None):
+                if not seleccionados:
+                    self._snack("Seleccione uno o más libros.")
+                    return
+                cerrar_descarga()
+                guardar_descarga(seleccionados)
+
+            def alternar(libro=None):
+                if libro is None:
+                    if len(seleccionados) == len(indice):
+                        seleccionados.clear()
+                    else:
+                        seleccionados.update(indice)
+                elif libro in seleccionados:
+                    seleccionados.remove(libro)
+                else:
+                    seleccionados.add(libro)
+                renderizar_cuadricula()
+
+            def caja(libro=None):
+                es_todos = libro is None
+                activo = (
+                    len(seleccionados) == len(indice)
+                    if es_todos else libro in seleccionados
+                )
+                capitulos = indice.get(libro, {})
+                cantidad = total_referencias if es_todos else sum(
+                    len(versiculos) for versiculos in capitulos.values()
+                )
+                return ft.GestureDetector(
+                    mouse_cursor=ft.MouseCursor.CLICK,
+                    on_tap=lambda evento, l=libro: alternar(l),
+                    content=ft.Container(
+                        width=(82 if es_movil else 96) if es_todos else (104 if es_movil else 124),
+                        height=72 if es_todos else 92,
+                        padding=6,
+                        bgcolor="#FFF7D6" if activo else ft.Colors.WHITE,
+                        border=ft.Border.all(
+                            2 if activo else 1,
+                            COLOR_PALABRAS_CORDERO if activo else BORDE_SUAVE,
+                        ),
+                        border_radius=12,
+                        alignment=ft.Alignment(0, 0),
+                        content=ft.Column(
+                            alignment=ft.MainAxisAlignment.CENTER,
+                            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                            spacing=3,
+                            controls=[
+                                ft.Icon(
+                                    ft.Icons.CHECK_CIRCLE if activo else ft.Icons.MENU_BOOK_OUTLINED,
+                                    size=18,
+                                    color=(
+                                        COLOR_PALABRAS_CORDERO
+                                        if activo else TEXTO_SECUNDARIO
+                                    ),
+                                ),
+                                ft.Text(
+                                    "TODOS" if es_todos else libro,
+                                    size=11 if es_movil else 12,
+                                    weight=ft.FontWeight.BOLD,
+                                    color=TEXTO_PRINCIPAL,
+                                    text_align=ft.TextAlign.CENTER,
+                                    max_lines=2,
+                                    overflow=ft.TextOverflow.ELLIPSIS,
+                                ),
+                                ft.Text(
+                                    f"{cantidad} referencias",
+                                    size=9 if es_movil else 10,
+                                    color=TEXTO_SECUNDARIO,
+                                    text_align=ft.TextAlign.CENTER,
+                                ),
+                            ],
+                        ),
+                    ),
+                )
+
+            def renderizar_cuadricula():
+                cuadricula.controls = [caja()] + [caja(libro) for libro in indice]
+                boton_confirmar.disabled = not bool(seleccionados)
+                try:
+                    self.page.update(cuadricula, boton_confirmar)
+                except (RuntimeError, AssertionError, AttributeError):
+                    pass
+
+            boton_confirmar = ft.ElevatedButton(
+                "Descargar TXT",
+                icon=ft.Icons.DOWNLOAD,
+                disabled=True,
+                on_click=confirmar,
+            )
+            dialogo_descarga = ft.AlertDialog(
+                title=ft.Text("Descargar Palabras del Cordero"),
+                content=ft.Container(
+                    width=max(280, min(620, ancho - 30)),
+                    height=360 if es_movil else 420,
+                    content=ft.ListView(
+                        spacing=12,
+                        controls=[aviso, cuadricula],
+                    ),
+                ),
+                actions=[
+                    boton_confirmar,
+                    ft.TextButton("Cancelar", on_click=cerrar_descarga),
+                ],
+                inset_padding=(
+                    ft.Padding(8, 8, 8, 8)
+                    if es_movil else ft.Padding(24, 24, 24, 24)
+                ),
+            )
+            renderizar_cuadricula()
+            self._abrir_dialogo_biblia(dialogo_descarga)
 
         def abrir(vid):
             cerrar()
             self.ir_a_verso_clave(vid)
 
-        def compartir(ev=None):
-            if not self.versos_compartir:
-                self._snack("Seleccione al menos un versiculo.")
-                return
-            cerrar()
-            self.compartir_seleccion()
+        def tarjeta(nombre, detalle, accion, capitulo=False):
+            return ft.GestureDetector(
+                mouse_cursor=ft.MouseCursor.CLICK,
+                on_tap=accion,
+                content=ft.Container(
+                    width=104 if es_movil else 124,
+                    height=78,
+                    padding=6,
+                    bgcolor=MARRON_PERLA if capitulo else ft.Colors.WHITE,
+                    border=ft.Border.all(1, BORDE_SUAVE),
+                    border_radius=12,
+                    alignment=ft.Alignment(0, 0),
+                    content=ft.Text(
+                        f"{nombre}\n{detalle}",
+                        size=11 if es_movil else 12,
+                        weight=ft.FontWeight.BOLD,
+                        color=TEXTO_PRINCIPAL,
+                        text_align=ft.TextAlign.CENTER,
+                        max_lines=3,
+                        overflow=ft.TextOverflow.ELLIPSIS,
+                    ),
+                ),
+            )
 
-        def renderizar_lista():
-            lista.controls.clear()
-            visibles = resultados_visibles()
+        def actualizar_ruta():
+            controles = [self._boton_ruta(
+                "LIBROS", ir_libros,
+                activo=estado["nivel"] == "libros",
+                color=COLOR_PALABRAS_CORDERO,
+            )]
+            libro = estado["libro"]
+            if libro:
+                controles.append(self._boton_ruta(
+                    self._abreviatura_libro(libro),
+                    lambda ev, l=libro: ir_capitulos(l),
+                    activo=estado["nivel"] == "capitulos",
+                    color=COLOR_PALABRAS_CORDERO,
+                ))
+            if estado["nivel"] == "versiculos":
+                capitulos = list(indice[libro])
+                posicion = capitulos.index(estado["capitulo"])
+                controles.extend([
+                    ft.IconButton(
+                        icon=ft.Icons.CHEVRON_LEFT,
+                        tooltip="Capítulo anterior con referencias",
+                        width=34, height=34,
+                        disabled=posicion == 0,
+                        on_click=lambda ev: cambiar_capitulo(-1),
+                    ),
+                    self._boton_ruta(
+                        f"C{estado['capitulo']}", lambda ev: None,
+                        activo=True, color=COLOR_PALABRAS_CORDERO,
+                    ),
+                    ft.IconButton(
+                        icon=ft.Icons.CHEVRON_RIGHT,
+                        tooltip="Capítulo siguiente con referencias",
+                        width=34, height=34,
+                        disabled=posicion >= len(capitulos) - 1,
+                        on_click=lambda ev: cambiar_capitulo(1),
+                    ),
+                ])
+            ruta.controls = controles
 
-            if not visibles:
-                lista.controls.append(
-                    ft.Text(
-                        "No hay palabras de Jesucristo registradas para este filtro.",
-                        color=TEXTO_SECUNDARIO,
-                    )
-                )
-            else:
-                for resultado in visibles:
-                    vid = resultado["id"]
-                    seleccionado = vid in self.versos_compartir
-                    lista.controls.append(
-                        ft.Container(
-                            padding=10,
-                            border_radius=14,
-            bgcolor="#FFF7D6" if seleccionado else ft.Colors.WHITE,
-                            border=ft.Border.all(
-                                2 if seleccionado else 1,
-                                NARANJA_ACCENTO if seleccionado else BORDE_SUAVE,
-                            ),
-                            content=ft.Row(
-                                spacing=8,
-                                vertical_alignment=ft.CrossAxisAlignment.START,
-                                controls=[
-                                    ft.Checkbox(
-                                        value=seleccionado,
-                                        tooltip=(
-                                            "Quitar de la seleccion"
-                                            if seleccionado
-                                            else "Agregar a la seleccion"
-                                        ),
-                                        on_change=lambda ev, v=vid: alternar(v),
-                                    ),
-                                    ft.GestureDetector(
-                                        expand=True,
-                                        mouse_cursor=ft.MouseCursor.CLICK,
-                                        on_tap=lambda ev, v=vid: alternar(v),
-                                        content=ft.Container(
-                                            expand=True,
-                                            content=ft.Column(
-                                            tight=True,
-                                            spacing=4,
-                                            controls=[
-                                                ft.Text(
-                                                    resultado["referencia"],
-                                                    size=13,
-                                                    weight=ft.FontWeight.BOLD,
-                                                    color=COLOR_PALABRAS_CORDERO,
-                                                ),
-                                                self._texto_versiculo_visual(
-                                                    resultado["libro"],
-                                                    resultado["capitulo"],
-                                                    resultado["versiculo"],
-                                                    resultado["texto"],
-                                                    TEXTO_PRINCIPAL,
-                                                    expand=False,
-                                                ),
-                                            ],
-                                            ),
-                                        ),
-                                    ),
-                                    ft.IconButton(
-                                        icon=ft.Icons.OPEN_IN_NEW,
-                                        tooltip="Abrir versiculo",
-                                        icon_color=TEXTO_SECUNDARIO,
-                                        on_click=lambda ev, v=vid: abrir(v),
-                                    ),
-                                ],
-                            ),
+        def renderizar_libros():
+            tarjetas = []
+            for nombre, capitulos in indice.items():
+                cantidad = sum(len(versiculos) for versiculos in capitulos.values())
+                tarjetas.append(tarjeta(
+                    nombre,
+                    f"{cantidad} referencias",
+                    lambda evento, l=nombre: ir_capitulos(l),
+                ))
+            contenido.controls = [
+                ft.Text(
+                    "Seleccione un libro",
+                    weight=ft.FontWeight.BOLD,
+                ),
+                ft.Row(wrap=True, spacing=8, run_spacing=8, controls=tarjetas),
+            ]
+            actualizar_contador(len(indice))
+
+        def renderizar_capitulos():
+            libro = estado["libro"]
+            capitulos = indice.get(libro, {})
+            contenido.controls = [
+                ft.Text(f"{libro}: seleccione un capítulo", weight=ft.FontWeight.BOLD),
+                ft.Row(
+                    wrap=True, spacing=10, run_spacing=10,
+                    controls=[
+                        tarjeta(
+                            f"C {capitulo}",
+                            f"{len(versiculos)} referencias",
+                            lambda ev, l=libro, c=capitulo: ir_versiculos(l, c),
+                            capitulo=True,
                         )
-                    )
+                        for capitulo, versiculos in capitulos.items()
+                    ],
+                ),
+            ]
+            actualizar_contador(len(capitulos))
 
+        def renderizar_versiculos():
+            resultados = referencias_capitulo()
+            controles = []
+            for resultado in resultados:
+                vid = resultado["id"]
+                controles.append(ft.Container(
+                    padding=8 if es_movil else 10,
+                    border_radius=14,
+                    bgcolor=ft.Colors.WHITE,
+                    border=ft.Border.all(1, BORDE_SUAVE),
+                    content=ft.Row(
+                        spacing=6 if es_movil else 8,
+                        vertical_alignment=ft.CrossAxisAlignment.START,
+                        controls=[
+                            ft.Container(
+                                expand=True,
+                                content=ft.Column(tight=True, spacing=4, controls=[
+                                    ft.Text(
+                                        resultado["referencia"],
+                                        size=13,
+                                        weight=ft.FontWeight.BOLD,
+                                        color=COLOR_PALABRAS_CORDERO,
+                                    ),
+                                    self._texto_versiculo_visual(
+                                        resultado["libro"], resultado["capitulo"],
+                                        resultado["versiculo"], resultado["texto"],
+                                        TEXTO_PRINCIPAL, expand=False,
+                                    ),
+                                ]),
+                            ),
+                            ft.IconButton(
+                                icon=ft.Icons.OPEN_IN_NEW,
+                                tooltip="Abrir versículo",
+                                icon_color=TEXTO_SECUNDARIO,
+                                on_click=lambda ev, v=vid: abrir(v),
+                            ),
+                        ],
+                    ),
+                ))
+            contenido.controls = controles or [ft.Text(
+                "No hay referencias en este capítulo.", color=TEXTO_SECUNDARIO
+            )]
+            actualizar_contador(len(resultados))
             try:
-                lista.update()
-            except (RuntimeError, AssertionError):
+                self.page.update(contenido, contador, acciones)
+            except (RuntimeError, AssertionError, AttributeError):
                 pass
 
-        def cambiar_filtro(ev=None):
-            renderizar_lista()
-            actualizar_contador()
+        def renderizar():
+            actualizar_ruta()
+            if estado["nivel"] == "libros":
+                renderizar_libros()
+            elif estado["nivel"] == "capitulos":
+                renderizar_capitulos()
+            else:
+                renderizar_versiculos()
+            try:
+                self.page.update(ruta, contenido, contador, acciones)
+            except (RuntimeError, AssertionError, AttributeError):
+                pass
 
-        selector_libro.on_select = cambiar_filtro
-        renderizar_lista()
-        actualizar_contador()
-
-        acciones_inferiores = ft.Container(
-            padding=ft.Padding(left=0, top=10, right=0, bottom=0),
-            border=ft.Border(
-                top=ft.BorderSide(1, BORDE_SUAVE),
-            ),
-            bgcolor=ft.Colors.WHITE,
+        boton_descargar = ft.ElevatedButton(
+            "Descargar",
+            icon=ft.Icons.DOWNLOAD,
+            on_click=abrir_descarga,
+        )
+        acciones = ft.Container(
+            padding=ft.Padding(left=4, top=8, right=4, bottom=8),
+            bgcolor=ft.Colors.TRANSPARENT,
+            alignment=ft.Alignment(1, 0),
             content=ft.Row(
-                wrap=True,
-                spacing=8,
-                run_spacing=8,
+                tight=True,
+                wrap=True, spacing=6, run_spacing=6,
                 alignment=ft.MainAxisAlignment.END,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 controls=[
-                    ft.TextButton("Seleccionar todo", on_click=seleccionar_todos),
-                    ft.TextButton("Deseleccionar todo", on_click=deseleccionar_todos),
+                    boton_descargar,
                     ft.TextButton("Cerrar", on_click=cerrar),
                 ],
             ),
         )
-
         dialog = ft.AlertDialog(
             title=ft.Text("Palabras del Cordero"),
             content=ft.Container(
-                width=760,
-                height=alto_dialogo,
-                content=ft.Column(
-                    expand=True,
-                    spacing=12,
-                    controls=[
-                        ft.Text(
-                            "Versiculos donde la app detecta las palabras en rojo.",
-                            size=12,
-                            color=TEXTO_SECUNDARIO,
-                        ),
-                        selector_libro,
-                        contador,
-                        ft.Container(
-                            expand=True,
-                            content=lista,
-                        ),
-                        acciones_inferiores,
-                    ],
-                ),
+                width=ancho,
+                height=alto,
+                content=ft.Column(expand=True, spacing=10, controls=[
+                    ruta,
+                    contador,
+                    ft.Container(expand=True, content=contenido),
+                    acciones,
+                ]),
+            ),
+            inset_padding=(
+                ft.Padding(8, 8, 8, 8)
+                if es_movil else ft.Padding(24, 24, 24, 24)
             ),
         )
-
+        renderizar()
         self.page.overlay.append(dialog)
         dialog.open = True
         self.page.update()
-
-
-
-
 
     def _programar_selector_color_contextual(self, objetivos=None, espera=None, firma=None):
         if self._solo_lectura() or not self._puede("biblia_color"):
@@ -4099,6 +4316,9 @@ class BibliaView:
 
     def _render_grupos_testamento(self):
         grupos = GRUPOS_BIBLIA.get(self.testamento_actual, ())
+        tarjetas = [self._tarjeta_grupo(*grupo) for grupo in grupos]
+        if self.testamento_actual == "nuevo" and self._puede("biblia_cordero"):
+            tarjetas.append(self._tarjeta_acceso_palabras_cordero())
         self.panel_lectura.controls.append(
             ft.Text("Seleccione una sección", size=18, weight=ft.FontWeight.BOLD, color=self._color_testamento())
         )
@@ -4107,8 +4327,54 @@ class BibliaView:
                 wrap=True,
                 spacing=16,
                 run_spacing=16,
-                controls=[self._tarjeta_grupo(*grupo) for grupo in grupos],
+                controls=tarjetas,
             )
+        )
+
+    def _tarjeta_acceso_palabras_cordero(self):
+        color = COLOR_NUEVO_TESTAMENTO
+        return ft.GestureDetector(
+            mouse_cursor=ft.MouseCursor.CLICK,
+            on_tap=lambda e: self.dialog_palabras_cordero(),
+            content=ft.Container(
+                width=160 if not self.responsive.is_mobile() else 122,
+                height=112,
+                padding=9,
+                alignment=ft.Alignment(0, 0),
+                bgcolor=ft.Colors.with_opacity(0.22, color),
+                border=ft.Border.all(2, color),
+                border_radius=10,
+                content=ft.Column(
+                    alignment=ft.MainAxisAlignment.CENTER,
+                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                    spacing=4,
+                    controls=[
+                        ft.Icon(
+                            ft.Icons.RECORD_VOICE_OVER,
+                            size=22,
+                            color=COLOR_PALABRAS_CORDERO,
+                        ),
+                        ft.Text(
+                            "PALABRAS DEL CORDERO",
+                            size=11 if self.responsive.is_mobile() else 12,
+                            weight=ft.FontWeight.BOLD,
+                            text_align=ft.TextAlign.CENTER,
+                            color=TEXTO_PRINCIPAL,
+                        ),
+                        ft.Text(
+                            "Acceso a las palabras en rojo",
+                            size=9,
+                            text_align=ft.TextAlign.CENTER,
+                            color=TEXTO_SECUNDARIO,
+                        ),
+                        ft.Text(
+                            "2032 referencias",
+                            size=9,
+                            color=TEXTO_SECUNDARIO,
+                        ),
+                    ],
+                ),
+            ),
         )
 
     def _tarjeta_grupo(self, codigo, titulo, subtitulo, indices):

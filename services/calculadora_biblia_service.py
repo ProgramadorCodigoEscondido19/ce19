@@ -177,6 +177,28 @@ class CalculadoraBibliaService:
             referencia = f"Selección independiente: {len(referencias)} versículos"
         return self._resultado("Seleccion independiente", referencia, total, cantidad)
 
+    def sumar_segmentos(self, seleccion):
+        """Calcula por separado cada libro, capítulo o versículo seleccionado."""
+        seleccion = seleccion or {}
+        libros_elegidos = set(seleccion.get("libros") or [])
+        capitulos_elegidos = set(seleccion.get("capitulos") or [])
+        versiculos_elegidos = set(seleccion.get("versiculos") or [])
+        resultados = []
+        for libro in BibliaService.libros():
+            nombre = str(libro.get("nombre") or "")
+            if nombre in libros_elegidos:
+                resultados.append(self.sumar_libros(nombre))
+            for capitulo, textos in enumerate(libro.get("capitulos") or [], start=1):
+                clave_capitulo = f"{nombre}|{capitulo}"
+                if clave_capitulo in capitulos_elegidos:
+                    resultados.append(self.sumar_capitulos(nombre, capitulo, capitulo))
+                for versiculo in range(1, len(textos) + 1):
+                    if f"{clave_capitulo}|{versiculo}" in versiculos_elegidos:
+                        resultados.append(
+                            self.sumar_versiculos(nombre, capitulo, versiculo, versiculo)
+                        )
+        return resultados
+
     def _resultado(self, alcance, referencia, total, cantidad):
         return {
             "alcance": alcance,

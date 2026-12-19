@@ -2,26 +2,18 @@ from decimal import Decimal, InvalidOperation
 
 import flet as ft
 
-from services.archivo_local_service import ArchivoLocalService
 from services.biblia_service import BibliaService
 from services.calculadora_biblia_service import CalculadoraBibliaService
 from ui.responsive import Responsive
 from ui.selector_biblia import (
     SelectorBibliaCuadricula,
     expandir_seleccion_biblica,
-    resumen_seleccion_biblica,
 )
 from ui.tema import (
-    BLANCO,
-    DORADO,
     PERLA_BORDE,
-    PERLA_PANEL,
     SUPERFICIE_PERLADA,
     TEXTO_PRINCIPAL,
     TEXTO_SECUNDARIO,
-    PURPURA_IOS,
-    panel_moderno,
-    titulo_pagina,
 )
 
 
@@ -31,17 +23,15 @@ class CalculadoraView:
         self.router = router
         self.responsive = Responsive(page)
         self.expresion = ""
+        self._resultado_calculadora_activo = False
         self.sumador_biblia = CalculadoraBibliaService()
         self.libros_biblia = BibliaService.libros()
-        self.ultimo_resultado_suma = None
         self.seleccion_suma_biblia = {
             "libros": [],
             "capitulos": [],
             "versiculos": [],
         }
-        self.resumen_seleccion_suma = ft.Text(
-            "Nada seleccionado", size=12, color=TEXTO_SECUNDARIO
-        )
+        self._visor_biblia_activo = False
         self.display = ft.Text(
             "0",
             size=40,
@@ -55,376 +45,249 @@ class CalculadoraView:
             color=TEXTO_SECUNDARIO,
             text_align=ft.TextAlign.RIGHT,
         )
-        self.modo_suma_biblia = ft.Dropdown(
-            label="Tipo de suma",
-            value="Versiculos",
-            options=[
-                ft.dropdown.Option("Versiculos", text="Versículos"),
-                ft.dropdown.Option("Capitulos", text="Capítulos"),
-                ft.dropdown.Option("Libros"),
-                ft.dropdown.Option("Biblia completa"),
-            ],
-            on_select=self._cambiar_modo_suma_biblia,
-        )
-        self.libro_suma_biblia = ft.Dropdown(
-            label="Libro",
-            options=[
-                ft.dropdown.Option(libro.get("nombre", ""))
-                for libro in self.libros_biblia
-            ],
-            value=self.libros_biblia[0].get("nombre", "") if self.libros_biblia else None,
-            on_select=self._cambiar_libro_suma_biblia,
-        )
-        self.libro_fin_suma_biblia = ft.Dropdown(
-            label="Hasta libro",
-            options=[
-                ft.dropdown.Option(libro.get("nombre", ""))
-                for libro in self.libros_biblia
-            ],
-            value=self.libros_biblia[0].get("nombre", "") if self.libros_biblia else None,
-        )
-        self.capitulo_inicio_suma_biblia = ft.Dropdown(
-            label="Capítulo",
-            on_select=self._cambiar_capitulo_suma_biblia,
-        )
-        self.capitulo_fin_suma_biblia = ft.Dropdown(label="Hasta capítulo")
-        self.versiculo_inicio_suma_biblia = ft.Dropdown(label="Versículo")
-        self.versiculo_fin_suma_biblia = ft.Dropdown(label="Hasta versículo")
-        self.resultado_suma_biblia = ft.Text(
-            "0",
-            size=38,
-            weight=ft.FontWeight.BOLD,
-            color=PURPURA_IOS,
-        )
-        self.detalle_suma_biblia = ft.Text(
-            "Selecciona un alcance y presiona Calcular.",
-            size=12,
-            color=TEXTO_SECUNDARIO,
-        )
-        self.boton_guardar_suma = ft.OutlinedButton(
-            "Guardar suma",
-            icon=ft.Icons.SAVE_ALT,
-            disabled=True,
-            on_click=self._guardar_suma_biblica,
-        )
-        self._preparar_selectores_suma_biblia()
+        self.modo_resultado_biblia = "separado"
 
     def _on_resize(self, e):
         self.router.refrescar()
+
+    def on_enter(self):
+        # Activa el teclado antes de construir la vista para que responda
+        # desde el mismo instante en que se abre la calculadora.
+        self.page.on_keyboard_event = self._teclado_fisico
+
+    def on_leave(self):
+        if self.page.on_keyboard_event == self._teclado_fisico:
+            self.page.on_keyboard_event = None
 
     def _puede_sumar_biblia(self):
         comprobar = getattr(self.router, "tiene_capacidad", None)
         return bool(comprobar("calculadora_suma_biblia")) if callable(comprobar) else True
 
+    def _franja_colores(self, es_movil):
+        colores = (
+            "#171717", "#7D4937", "#F01824", "#FF7A24", "#FFF300",
+            "#24AE52", "#4448C8", "#A44BA8", "#C9C9C9", "#FFFFFF",
+        )
+        return ft.Container(
+            width=184 if es_movil else 220,
+            height=34 if es_movil else 40,
+            padding=3,
+            bgcolor="#FFF300",
+            border=ft.Border.all(4, "#FFF300"),
+            border_radius=16,
+            clip_behavior=ft.ClipBehavior.HARD_EDGE,
+            content=ft.Row(
+                spacing=0,
+                controls=[
+                    ft.Container(
+                        expand=True,
+                        height=32,
+                        bgcolor=color,
+                        border=(
+                            ft.Border.all(1, "#B97852")
+                            if color == "#FFFFFF" else None
+                        ),
+                    )
+                    for color in colores
+                ],
+            ),
+        )
+
     def obtener_vista(self):
         self.page.on_resize = self._on_resize
-        self.page.on_keyboard_event = self._teclado_fisico
+        self.on_enter()
         es_movil = self.responsive.is_mobile()
+        ancho_pagina = getattr(self.page, "width", None) or 390
+        ancho_calculadora = max(300, min(430, ancho_pagina - (12 if es_movil else 36)))
         self.display.size = 36 if es_movil else 52
 
-        calculadora = ft.Column(
-            tight=True,
-            spacing=12,
-            controls=[
-                titulo_pagina(
-                    "Calculadora",
-                    "Operaciones rápidas sin salir de Código Escondido 19",
-                    ft.Icons.CALCULATE,
-                ),
-                ft.Container(
-                    height=154 if es_movil else 174,
-                    padding=18,
-                    alignment=ft.Alignment(1, 0),
-                    bgcolor=SUPERFICIE_PERLADA,
-                    border_radius=18,
-                    border=ft.Border.all(1, PERLA_BORDE),
-                    content=ft.Column(
-                        expand=True,
-                        scroll=ft.ScrollMode.AUTO,
-                        auto_scroll=True,
-                        spacing=4,
-                        horizontal_alignment=ft.CrossAxisAlignment.END,
-                        controls=[self.display_sub, self.display],
-                    ),
-                ),
-                self._teclado(),
-            ],
-        )
-        sumador = self._sumador_biblico() if self._puede_sumar_biblia() else None
-        cuerpo = (
-            ft.Column(
-                scroll=ft.ScrollMode.AUTO,
-                spacing=14,
-                controls=[calculadora] + ([sumador] if sumador else []),
-            )
-            if es_movil
-            else ft.Row(
-                spacing=18,
-                vertical_alignment=ft.CrossAxisAlignment.START,
+        visor = ft.Container(
+            height=112 if es_movil else 128,
+            padding=10,
+            bgcolor="#FFF300",
+            border=ft.Border.all(5, "#A64CB0"),
+            border_radius=4,
+            content=ft.Stack(
+                expand=True,
                 controls=[
-                    ft.Container(width=430, content=calculadora),
-                ] + ([ft.Container(expand=True, content=sumador)] if sumador else []),
-            )
+                    ft.Container(
+                        left=0,
+                        top=0,
+                        right=52,
+                        bottom=0,
+                        alignment=ft.Alignment(1, 0),
+                        content=ft.Column(
+                            expand=True,
+                            scroll=ft.ScrollMode.AUTO,
+                            auto_scroll=True,
+                            spacing=3,
+                            horizontal_alignment=ft.CrossAxisAlignment.END,
+                            controls=[self.display_sub, self.display],
+                        ),
+                    ),
+                    ft.Container(
+                        right=0,
+                        bottom=0,
+                        width=44,
+                        height=44,
+                        padding=5,
+                        border_radius=10,
+                        tooltip="Calcular segmentos de Biblia",
+                        ink=True,
+                        visible=self._puede_sumar_biblia(),
+                        on_click=self._abrir_selector_suma_biblia,
+                        content=ft.Image(
+                            src="icono_biblia.png",
+                            fit=ft.BoxFit.CONTAIN,
+                        ),
+                    ),
+                ],
+            ),
+        )
+        calculadora = ft.Container(
+            width=ancho_calculadora,
+            padding=16 if es_movil else 20,
+            bgcolor="#FFB52A",
+            border=ft.Border.all(6, "#A64CB0"),
+            border_radius=34,
+            shadow=ft.BoxShadow(
+                blur_radius=12,
+                spread_radius=1,
+                color=ft.Colors.with_opacity(0.22, "#71300F"),
+                offset=ft.Offset(0, 5),
+            ),
+            content=ft.Column(
+                tight=True,
+                spacing=14,
+                controls=[
+                    ft.Row(
+                        alignment=ft.MainAxisAlignment.END,
+                        controls=[self._franja_colores(es_movil)],
+                    ),
+                    visor,
+                    self._teclado(es_movil),
+                ],
+            ),
         )
 
         return ft.Container(
             expand=True,
             bgcolor=ft.Colors.TRANSPARENT,
-            padding=4 if es_movil else 8,
+            padding=6 if es_movil else 18,
             content=ft.Column(
                 expand=True,
                 scroll=ft.ScrollMode.AUTO,
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                controls=[
-                    ft.Container(
-                        width=1120,
-                        content=panel_moderno(cuerpo, padding=18 if es_movil else 20),
-                    )
-                ],
+                controls=[calculadora],
             ),
         )
 
-    def _sumador_biblico(self):
-        self._sincronizar_controles_suma_biblia()
+    def _abreviar_referencia_biblica(self, referencia):
+        referencia = str(referencia or "")
+        abreviaturas = (
+            "Gn", "Ex", "Lv", "Nm", "Dt", "Jos", "Jue", "Rt", "1 S", "2 S",
+            "1 R", "2 R", "1 Cr", "2 Cr", "Esd", "Neh", "Est", "Job", "Sal",
+            "Pr", "Ec", "Cnt", "Is", "Jer", "Lm", "Ez", "Dn", "Os", "Jl",
+            "Am", "Abd", "Jon", "Miq", "Nah", "Hab", "Sof", "Hag", "Zac",
+            "Mal", "Mt", "Mc", "Lc", "Jn", "Hch", "Ro", "1 Co", "2 Co", "Gl",
+            "Ef", "Flp", "Col", "1 Ts", "2 Ts", "1 Ti", "2 Ti", "Tit", "Flm",
+            "Heb", "Stg", "1 P", "2 P", "1 Jn", "2 Jn", "3 Jn", "Jud", "Ap",
+        )
+        for indice, libro in enumerate(self.libros_biblia):
+            nombre = str(libro.get("nombre") or "")
+            if referencia == nombre or referencia.startswith(nombre + " "):
+                return abreviaturas[indice] + referencia[len(nombre):]
+        return referencia
 
-        if not self.libros_biblia:
-            return ft.Container(
-                padding=16,
-                bgcolor=SUPERFICIE_PERLADA,
-                border_radius=18,
-                border=ft.Border.all(1, PERLA_BORDE),
-                content=ft.Text("No se encontró la Biblia cargada."),
+    def _calcular_suma_biblica(self, seleccion):
+        if not self._puede_sumar_biblia():
+            return
+        segmentos = self.sumador_biblia.sumar_segmentos(seleccion)
+        if not segmentos:
+            self._snack("Seleccione al menos un libro, capítulo o versículo.")
+            return
+
+        modo = self.modo_resultado_biblia
+        if modo == "junto":
+            claves = expandir_seleccion_biblica(self.libros_biblia, seleccion)
+            resultado = self.sumador_biblia.sumar_seleccion(claves)
+            referencia = (
+                self._abreviar_referencia_biblica(segmentos[0]["referencia"])
+                if len(segmentos) == 1
+                else f"{len(segmentos)} segmentos juntos"
             )
+            lineas = [
+                f"Resultado de {referencia} = "
+                f"{self._formatear_numero(resultado['total'])}"
+            ]
+        else:
+            lineas = [
+                f"Resultado de {self._abreviar_referencia_biblica(resultado['referencia'])} = "
+                f"{self._formatear_numero(resultado['total'])}"
+                for resultado in segmentos
+            ]
 
-        controles = ft.Column(
-            tight=True,
-            spacing=12,
-            controls=[
-                ft.Row(
-                    spacing=8,
-                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                    controls=[
-                        ft.Icon(ft.Icons.MENU_BOOK, color=DORADO),
-                        ft.Text(
-                            "Sumar Biblia",
-                            size=22,
-                            weight=ft.FontWeight.BOLD,
-                            color=TEXTO_PRINCIPAL,
-                        ),
-                    ],
-                ),
-                ft.Text(
-                    "Calcula solo la suma total de los valores de letras.",
-                    size=12,
-                    color=TEXTO_SECUNDARIO,
-                ),
-                ft.Container(
-                    padding=12,
-                    bgcolor=BLANCO,
-                    border=ft.Border.all(1, PERLA_BORDE),
-                    border_radius=12,
-                    content=ft.Row(
-                        wrap=True,
-                        spacing=10,
-                        run_spacing=8,
-                        controls=[
-                            ft.ElevatedButton(
-                                "Seleccionar contenido",
-                                icon=ft.Icons.GRID_VIEW,
-                                on_click=self._abrir_selector_suma_biblia,
-                            ),
-                            self.resumen_seleccion_suma,
-                        ],
-                    ),
-                ),
-                ft.Row(
-                    wrap=True,
-                    spacing=10,
-                    run_spacing=10,
-                    controls=[
-                        ft.ElevatedButton(
-                            "Calcular",
-                            icon=ft.Icons.CALCULATE,
-                            bgcolor=PURPURA_IOS,
-                            color=BLANCO,
-                            on_click=self._calcular_suma_biblica,
-                        ),
-                        self.boton_guardar_suma,
-                    ],
-                ),
-                ft.Container(
-                    padding=16,
-                    bgcolor=BLANCO,
-                    border_radius=16,
-                    border=ft.Border.all(1, PERLA_BORDE),
-                    content=ft.Column(
-                        tight=True,
-                        spacing=6,
-                        controls=[
-                            ft.Text(
-                                "Suma total",
-                                size=12,
-                                color=TEXTO_SECUNDARIO,
-                                weight=ft.FontWeight.BOLD,
-                            ),
-                            self.resultado_suma_biblia,
-                            self.detalle_suma_biblia,
-                        ],
-                    ),
-                ),
+        self.seleccion_suma_biblia = seleccion
+        self.expresion = ""
+        self._visor_biblia_activo = True
+        self.display_sub.value = (
+            "Resultado bíblico" if len(lineas) == 1 else "Resultados bíblicos"
+        )
+        self.display.value = "\n".join(lineas)
+        self.display.size = 34 if len(lineas) == 1 else 22
+        try:
+            self.page.update(self.display_sub, self.display)
+        except (RuntimeError, AssertionError, AttributeError):
+            pass
+
+    def _abrir_selector_suma_biblia(self, e=None):
+        if not self.libros_biblia:
+            self._snack("No se encontró la Biblia cargada.")
+            return
+
+        selector_modo = ft.SegmentedButton(
+            selected=[self.modo_resultado_biblia],
+            show_selected_icon=True,
+            segments=[
+                ft.Segment(value="separado", label="Por segmentos"),
+                ft.Segment(value="junto", label="Todo junto"),
             ],
         )
 
-        return ft.Container(
-            padding=18,
-            bgcolor=SUPERFICIE_PERLADA,
-            border_radius=18,
-            border=ft.Border.all(1, PERLA_BORDE),
-            content=controles,
-        )
-
-    def _preparar_selectores_suma_biblia(self):
-        self._actualizar_capitulos_suma_biblia()
-        self._actualizar_versiculos_suma_biblia()
-        self._sincronizar_controles_suma_biblia()
-
-    def _sincronizar_controles_suma_biblia(self):
-        modo = self.modo_suma_biblia.value or "Versiculos"
-        es_biblia = modo == "Biblia completa"
-        es_capitulos = modo == "Capitulos"
-        es_versiculos = modo == "Versiculos"
-        es_libros = modo == "Libros"
-
-        self.libro_suma_biblia.visible = not es_biblia
-        self.libro_fin_suma_biblia.visible = es_libros
-        self.capitulo_inicio_suma_biblia.visible = es_capitulos or es_versiculos
-        self.capitulo_fin_suma_biblia.visible = es_capitulos
-        self.versiculo_inicio_suma_biblia.visible = es_versiculos
-        self.versiculo_fin_suma_biblia.visible = es_versiculos
-
-    def _cambiar_modo_suma_biblia(self, e=None):
-        self._sincronizar_controles_suma_biblia()
-        self._actualizar_control(self.libro_suma_biblia)
-        self._actualizar_control(self.libro_fin_suma_biblia)
-        self._actualizar_control(self.capitulo_inicio_suma_biblia)
-        self._actualizar_control(self.capitulo_fin_suma_biblia)
-        self._actualizar_control(self.versiculo_inicio_suma_biblia)
-        self._actualizar_control(self.versiculo_fin_suma_biblia)
-
-    def _cambiar_libro_suma_biblia(self, e=None):
-        if self.modo_suma_biblia.value == "Libros":
-            self.libro_fin_suma_biblia.value = self.libro_suma_biblia.value
-            self._actualizar_control(self.libro_fin_suma_biblia)
-
-        self._actualizar_capitulos_suma_biblia()
-        self._actualizar_versiculos_suma_biblia()
-
-    def _cambiar_capitulo_suma_biblia(self, e=None):
-        self._actualizar_versiculos_suma_biblia()
-
-    def _actualizar_capitulos_suma_biblia(self):
-        libro = BibliaService.libro_por_nombre(self.libro_suma_biblia.value)
-        total = len(libro.get("capitulos", [])) if libro else 0
-        opciones = [ft.dropdown.Option(str(i)) for i in range(1, total + 1)]
-
-        for control in (self.capitulo_inicio_suma_biblia, self.capitulo_fin_suma_biblia):
-            valor_actual = control.value
-            control.options = opciones
-
-            if not opciones:
-                control.value = None
-            elif valor_actual and 1 <= int(valor_actual) <= total:
-                control.value = valor_actual
-            else:
-                control.value = "1"
-
-            self._actualizar_control(control)
-
-    def _actualizar_versiculos_suma_biblia(self):
-        libro = self.libro_suma_biblia.value
-        capitulo = self.capitulo_inicio_suma_biblia.value or 1
-        total = len(BibliaService.obtener_capitulo(libro, capitulo))
-        opciones = [ft.dropdown.Option(str(i)) for i in range(1, total + 1)]
-
-        for control in (self.versiculo_inicio_suma_biblia, self.versiculo_fin_suma_biblia):
-            valor_actual = control.value
-            control.options = opciones
-
-            if not opciones:
-                control.value = None
-            elif valor_actual and 1 <= int(valor_actual) <= total:
-                control.value = valor_actual
-            else:
-                control.value = "1"
-
-            self._actualizar_control(control)
-
-    def _calcular_suma_biblica(self, e=None):
-        if not self._puede_sumar_biblia():
-            return
-        claves = expandir_seleccion_biblica(
-            self.libros_biblia, self.seleccion_suma_biblia
-        )
-        if not claves:
-            self._snack("Seleccione al menos un libro, capítulo o versículo.")
-            return
-        try:
-            resultado = self.sumador_biblia.sumar_seleccion(claves)
-        except (TypeError, ValueError, IndexError):
-            self._snack("Selecciona una parte válida de la Biblia.")
-            return
-
-        self.ultimo_resultado_suma = resultado
-        self.resultado_suma_biblia.value = self._formatear_numero(resultado["total"])
-        self.detalle_suma_biblia.value = (
-            f"{resultado['referencia']}\n"
-            f"Letras sumadas: {self._formatear_numero(resultado['cantidad_letras'])}\n"
-            f"Alfabeto: {resultado['alfabeto']}"
-        )
-        self.boton_guardar_suma.disabled = False
-        self._actualizar_control(self.resultado_suma_biblia)
-        self._actualizar_control(self.detalle_suma_biblia)
-        self._actualizar_control(self.boton_guardar_suma)
-
-    def _abrir_selector_suma_biblia(self, e=None):
         def aplicar(seleccion):
-            self.seleccion_suma_biblia = seleccion
-            self.resumen_seleccion_suma.value = resumen_seleccion_biblica(seleccion)
-            self.ultimo_resultado_suma = None
-            self.boton_guardar_suma.disabled = True
-            self._actualizar_control(self.resumen_seleccion_suma)
-            self._actualizar_control(self.boton_guardar_suma)
+            self.modo_resultado_biblia = next(
+                iter(selector_modo.selected or ["separado"])
+            )
+            self._calcular_suma_biblica(seleccion)
 
         SelectorBibliaCuadricula(
             self.page,
             self.libros_biblia,
             aplicar,
-            titulo="Contenido para sumar",
+            titulo="Calcular segmentos de Biblia",
             seleccion_inicial=self.seleccion_suma_biblia,
+            controles_extra=[
+                ft.Container(
+                    padding=10,
+                    bgcolor=SUPERFICIE_PERLADA,
+                    border=ft.Border.all(1, PERLA_BORDE),
+                    border_radius=10,
+                    content=ft.Column(
+                        tight=True,
+                        spacing=6,
+                        controls=[
+                            ft.Text(
+                                "Forma de cálculo",
+                                size=12,
+                                weight=ft.FontWeight.BOLD,
+                                color=TEXTO_PRINCIPAL,
+                            ),
+                            selector_modo,
+                        ],
+                    ),
+                )
+            ],
         ).abrir()
-
-    def _guardar_suma_biblica(self, e=None):
-        if not self._puede_sumar_biblia():
-            return
-        if not self.ultimo_resultado_suma:
-            self._snack("Primero calcule una suma.")
-            return
-
-        resultado = self.ultimo_resultado_suma.copy()
-        nombre_default = f"Suma {resultado['referencia']}"
-        texto = (
-            f"Referencia: {resultado['referencia']}\n"
-            f"Alcance: {resultado['alcance']}\n"
-            f"Alfabeto: {resultado['alfabeto']}\n"
-            f"Letras sumadas: {resultado['cantidad_letras']}\n"
-            f"Suma total: {resultado['total']}"
-        )
-        ArchivoLocalService.guardar_texto(
-            self.page,
-            texto,
-            nombre_default,
-            "Guardar suma biblica en el dispositivo",
-        )
 
     def _snack(self, mensaje):
         self.page.snack_bar = ft.SnackBar(content=ft.Text(mensaje))
@@ -443,61 +306,107 @@ class CalculadoraView:
         except (RuntimeError, AssertionError):
             pass
 
-    def _boton(self, valor):
-        es_operador = valor in {"+", "-", "*", "/", "="}
-        es_control = valor in {"C", "⌫", "±"}
-        if es_operador:
-            bgcolor = PURPURA_IOS
-            color = BLANCO
-        elif es_control:
-            bgcolor = "#FFF1E8"
-            color = "#9A4B18"
-        else:
-            bgcolor = PERLA_PANEL
-            color = TEXTO_PRINCIPAL
-
+    def _boton(self, valor, es_movil, expand=1, height=None):
+        etiqueta = {"/": "÷", "*": "×"}.get(valor, valor)
         return ft.ElevatedButton(
-            valor,
-            expand=True,
-            height=50,
-            bgcolor=bgcolor,
-            color=color,
+            (
+                ft.Icon(ft.Icons.BACKSPACE_OUTLINED, size=24, color="#71300F")
+                if valor == "⌫" else etiqueta
+            ),
+            expand=expand,
+            height=height or (56 if es_movil else 62),
+            bgcolor="#FFE7B0",
+            color="#402016",
+            elevation=1,
+            style=ft.ButtonStyle(
+                side=ft.BorderSide(4, "#71300F"),
+                shape=ft.RoundedRectangleBorder(radius=12),
+                text_style=ft.TextStyle(
+                    size=25 if es_movil else 29,
+                    weight=ft.FontWeight.BOLD,
+                ),
+            ),
             on_click=lambda e, v=valor: self._presionar(v),
+            on_long_press=(
+                (lambda e: self._presionar("C"))
+                if valor in {"⌫", "="}
+                else None
+            ),
+            tooltip=(
+                "Borrar · mantener para limpiar"
+                if valor == "⌫"
+                else "Mantener presionado para limpiar"
+                if valor == "="
+                else None
+            ),
         )
 
-    def _teclado(self):
-        filas = [
-            ["C", "⌫", "/", "*"],
-            ["7", "8", "9", "-"],
-            ["4", "5", "6", "+"],
-            ["1", "2", "3", "="],
-            ["0", ".", "±"],
-        ]
+    def _teclado(self, es_movil=None):
+        es_movil = self.responsive.is_mobile() if es_movil is None else es_movil
+        alto_boton = 56 if es_movil else 62
+        espacio = 8 if es_movil else 10
+        fila = lambda valores: ft.Row(
+            spacing=espacio,
+            controls=[self._boton(valor, es_movil) for valor in valores],
+        )
+        bloque_central = ft.Row(
+            spacing=espacio,
+            controls=[
+                ft.Column(
+                    expand=3,
+                    spacing=espacio,
+                    controls=[fila(["4", "5", "6"]), fila(["1", "2", "3"])],
+                ),
+                self._boton(
+                    "+",
+                    es_movil,
+                    height=(alto_boton * 2) + espacio,
+                ),
+            ],
+        )
 
         return ft.Container(
-            height=310,
+            height=312 if es_movil else 350,
             clip_behavior=ft.ClipBehavior.HARD_EDGE,
             content=ft.Column(
-                spacing=8,
-                scroll=ft.ScrollMode.AUTO,
+                spacing=espacio,
                 controls=[
-                    ft.Row(spacing=8, controls=[self._boton(valor) for valor in fila])
-                    for fila in filas
+                    ft.Row(
+                        spacing=espacio,
+                        controls=[
+                            self._boton("/", es_movil),
+                            self._boton("*", es_movil),
+                            self._boton("⌫", es_movil, expand=2),
+                        ],
+                    ),
+                    fila(["7", "8", "9", "-"]),
+                    bloque_central,
+                    ft.Row(
+                        spacing=espacio,
+                        controls=[
+                            self._boton("0", es_movil),
+                            self._boton(".", es_movil),
+                            self._boton("=", es_movil, expand=2),
+                        ],
+                    ),
                 ],
             ),
         )
 
     def _presionar(self, valor):
+        if self._visor_biblia_activo:
+            self._visor_biblia_activo = False
+            self.expresion = ""
+            self.display.size = 36 if self.responsive.is_mobile() else 52
+        if self._resultado_calculadora_activo:
+            if valor.isdigit() or valor == ".":
+                self.expresion = ""
+            self._resultado_calculadora_activo = False
         if self.expresion == "Error" and valor not in {"C", "⌫"}:
             self.expresion = ""
 
         if valor == "⌫":
             self.expresion = self.expresion[:-1]
-            self._actualizar_display()
-            return
-
-        if valor == "±":
-            self._cambiar_signo()
             self._actualizar_display()
             return
 
@@ -525,6 +434,7 @@ class CalculadoraView:
         normalizada = tecla.lower().replace(" ", "")
         equivalencias = {
             "enter": "=",
+            "return": "=",
             "numpadenter": "=",
             "=": "=",
             "add": "+",
@@ -533,15 +443,20 @@ class CalculadoraView:
             "numpadsubtract": "-",
             "multiply": "*",
             "numpadmultiply": "*",
+            "x": "*",
+            "×": "*",
             "divide": "/",
             "numpaddivide": "/",
+            "÷": "/",
             "decimal": ".",
             "numpaddecimal": ".",
             ",": ".",
             ".": ".",
             "backspace": "⌫",
             "delete": "⌫",
+            "del": "⌫",
             "escape": "C",
+            "clear": "C",
         }
         valor = equivalencias.get(normalizada)
 
@@ -575,21 +490,6 @@ class CalculadoraView:
         if "." not in parte:
             self.expresion += "." if parte else "0."
 
-    def _cambiar_signo(self):
-        if not self.expresion:
-            self.expresion = "-"
-            return
-
-        parte = self._ultima_parte()
-        if not parte:
-            return
-
-        inicio = len(self.expresion) - len(parte)
-        if parte.startswith("-"):
-            self.expresion = self.expresion[:inicio] + parte[1:]
-        else:
-            self.expresion = self.expresion[:inicio] + "-" + parte
-
     def _ultima_parte(self):
         if not self.expresion:
             return ""
@@ -616,6 +516,7 @@ class CalculadoraView:
             return
 
         self.expresion = self._formatear_decimal(resultado)
+        self._resultado_calculadora_activo = True
 
     def _evaluar(self, expresion):
         tokens = self._tokenizar(expresion)
@@ -689,7 +590,11 @@ class CalculadoraView:
         return texto or "0"
 
     def _actualizar_display(self):
-        self.display.value = self.expresion or "0"
+        self._visor_biblia_activo = False
+        self.display.size = 36 if self.responsive.is_mobile() else 52
+        self.display.value = (
+            self.expresion or "0"
+        ).replace("*", "×").replace("/", "÷")
         self.display_sub.value = "Resultado" if self.expresion and self.expresion != "Error" else "Calculadora interna"
         try:
             self.display.update()

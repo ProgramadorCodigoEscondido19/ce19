@@ -54,6 +54,26 @@ class PalabrasJesusService:
         clave = f"{cls._normalizar_libro(libro)}.{int(capitulo)}.{int(versiculo)}"
         return clave in cls._cargar()
 
+    @classmethod
+    def indice_referencias(cls):
+        """Agrupa el índice por libro y capítulo sin cargar texto bíblico."""
+        indice = {}
+        for clave in cls._cargar():
+            try:
+                libro, capitulo, versiculo = clave.rsplit(".", 2)
+                capitulo = int(capitulo)
+                versiculo = int(versiculo)
+            except (AttributeError, TypeError, ValueError):
+                continue
+            indice.setdefault(libro, {}).setdefault(capitulo, []).append(versiculo)
+        return {
+            libro: {
+                capitulo: tuple(sorted(set(versiculos)))
+                for capitulo, versiculos in sorted(capitulos.items())
+            }
+            for libro, capitulos in indice.items()
+        }
+
     @staticmethod
     def fragmentar(texto, rangos):
         texto = str(texto or "")

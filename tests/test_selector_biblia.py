@@ -59,6 +59,24 @@ class SelectorBibliaTests(unittest.TestCase):
         self.assertEqual(resultado["total"], 3)
         self.assertIn("2 versículos", resultado["referencia"])
 
+    @patch(
+        "services.calculadora_biblia_service.BibliaService.obtener_capitulo",
+        return_value=["A", "B"],
+    )
+    @patch("services.calculadora_biblia_service.BibliaService.libros")
+    def test_calculadora_entrega_segmentos_separados(self, libros, _obtener):
+        libros.return_value = self.libros
+        resultados = CalculadoraBibliaService().sumar_segmentos({
+            "libros": [],
+            "capitulos": [],
+            "versiculos": ["Libro A|1|1", "Libro A|1|2"],
+        })
+        self.assertEqual([resultado["total"] for resultado in resultados], [1, 2])
+        self.assertEqual(
+            [resultado["referencia"] for resultado in resultados],
+            ["Libro A 1:1", "Libro A 1:2"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

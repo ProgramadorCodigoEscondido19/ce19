@@ -66,6 +66,7 @@ class SelectorBibliaCuadricula:
         seleccion_inicial=None,
         alcances=("versiculos", "capitulos", "libros"),
         alcance_inicial="versiculos",
+        controles_extra=None,
     ):
         self.page = page
         self.libros = libros or []
@@ -73,6 +74,7 @@ class SelectorBibliaCuadricula:
         self.titulo = titulo
         self.alcances = tuple(alcances)
         self.alcance = alcance_inicial if alcance_inicial in self.alcances else self.alcances[0]
+        self.controles_extra = list(controles_extra or [])
         seleccion_inicial = seleccion_inicial or {}
         self.seleccion = {
             "libros": set(seleccion_inicial.get("libros") or []),
@@ -271,6 +273,7 @@ class SelectorBibliaCuadricula:
                     spacing=8,
                     controls=[
                         self.botones_alcance,
+                        *self.controles_extra,
                         ft.Row(controls=[self.boton_volver, self.ruta]),
                         ft.Divider(height=1),
                         ft.ListView(expand=True, controls=[self.rejilla]),

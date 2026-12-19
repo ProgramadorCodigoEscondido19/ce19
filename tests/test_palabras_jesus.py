@@ -33,6 +33,14 @@ class PalabrasJesusTests(unittest.TestCase):
         self.assertGreater(estadisticas["completos"], 1400)
         self.assertGreater(estadisticas["parciales"], 600)
 
+        indice = PalabrasJesusService.indice_referencias()
+        total = sum(
+            len(versiculos)
+            for capitulos in indice.values()
+            for versiculos in capitulos.values()
+        )
+        self.assertEqual(total, 2032)
+
     def test_sermon_del_monte_continua_entre_versiculos(self):
         for capitulo, versiculo in ((5, 3), (6, 33), (7, 27)):
             texto = BibliaService.obtener_versiculo("Mateo", capitulo, versiculo)
