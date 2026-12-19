@@ -1,5 +1,8 @@
 import asyncio
 from datetime import datetime, time, timedelta
+from importlib.resources import files
+import io
+import wave
 
 import flet_audio as fa
 
@@ -12,9 +15,19 @@ except ImportError:  # La app de escritorio puede ejecutarse sin el complemento.
     fn = None
 
 try:
-    from services.alarma_voz_duraciones import DURACIONES_VOZ
+    from services.alarma_voz_duraciones import (
+        ANCHO_MUESTRA_VOZ,
+        CANALES_VOZ,
+        DURACIONES_VOZ,
+        FRECUENCIA_VOZ,
+        RANGOS_VOZ,
+    )
 except ImportError:
+    ANCHO_MUESTRA_VOZ = 2
+    CANALES_VOZ = 1
     DURACIONES_VOZ = {}
+    FRECUENCIA_VOZ = 22050
+    RANGOS_VOZ = {}
 
 
 FECHA_ANIO_2000 = datetime(2029, 4, 11, 0, 0, 0)
@@ -26,6 +39,7 @@ CLAVE_VOLUMEN_CAMPANAS = "tiempo_volumen_campanas_alarma"
 ID_NOTIFICACION = 200011
 CANAL_NOTIFICACION = "alarma_anio_2000"
 DURACION_CAMPANAS = 21.75
+_SPRITE_VOZ = None
 
 
 def piezas_numero(numero):
@@ -55,6 +69,26 @@ def piezas_numero(numero):
 
 def piezas_frase(dias):
     return ["faltan", *piezas_numero(dias), "dias_para"]
+
+
+def construir_audio_voz(dias):
+    global _SPRITE_VOZ
+    claves = piezas_frase(dias)
+    if not RANGOS_VOZ or any(clave not in RANGOS_VOZ for clave in claves):
+        return None, 0.0
+    if _SPRITE_VOZ is None:
+        _SPRITE_VOZ = (
+            files("services").joinpath("alarma_voz_sprite.bin").read_bytes()
+        )
+    salida = io.BytesIO()
+    with wave.open(salida, "wb") as audio:
+        audio.setnchannels(CANALES_VOZ)
+        audio.setsampwidth(ANCHO_MUESTRA_VOZ)
+        audio.setframerate(FRECUENCIA_VOZ)
+        for clave in claves:
+            inicio, longitud = RANGOS_VOZ[clave]
+            audio.writeframesraw(_SPRITE_VOZ[inicio : inicio + longitud])
+    return salida.getvalue(), sum(DURACIONES_VOZ[clave] for clave in claves)
 
 
 class AlarmaAnio2000Service:
@@ -259,30 +293,26 @@ class AlarmaAnio2000Service:
                 pass
 
     async def _reproducir_voz(self, dias):
-        claves = piezas_frase(dias)
-        if not DURACIONES_VOZ or any(clave not in DURACIONES_VOZ for clave in claves):
+        datos, duracion = construir_audio_voz(dias)
+        if not datos:
             return
-        reproductores = [
-            fa.Audio(
-                src=f"alarma_voz/{clave}.wav",
-                autoplay=False,
-                volume=self.volumen_voz,
-                release_mode=fa.ReleaseMode.RELEASE,
-            )
-            for clave in claves
-        ]
-        self.page.services.extend(reproductores)
+        reproductor = fa.Audio(
+            src=datos,
+            autoplay=False,
+            volume=self.volumen_voz,
+            release_mode=fa.ReleaseMode.RELEASE,
+        )
+        self.page.services.append(reproductor)
         try:
             self.page.update()
         except (RuntimeError, AssertionError, AttributeError):
             pass
-        await asyncio.sleep(0.25)
-        for clave, reproductor in zip(claves, reproductores):
-            try:
-                await reproductor.play(position=0)
-                await asyncio.sleep(DURACIONES_VOZ[clave] + 0.035)
-            except Exception:
-                continue
-        for reproductor in reproductores:
+        try:
+            await asyncio.sleep(0.2)
+            await reproductor.play(position=0)
+            await asyncio.sleep(duracion)
+        except Exception:
+            pass
+        finally:
             if reproductor in self.page.services:
                 self.page.services.remove(reproductor)

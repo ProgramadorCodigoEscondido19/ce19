@@ -19,9 +19,11 @@ from services.archivo_local_service import ArchivoLocalService
 from services.app_paths import AppPaths
 from services.alarma_anio_2000_service import (
     AlarmaAnio2000Service,
+    construir_audio_voz,
     piezas_frase,
     piezas_numero,
 )
+from services.alarma_voz_duraciones import RANGOS_VOZ
 from services.imagen_versiculo_service import ImagenVersiculoService
 from logica.biblia import verso_id
 from vistas.analizador_colores import AnalizadorColoresView
@@ -73,7 +75,11 @@ class RecursosBiblicosTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         self.assertTrue((root / "assets/alarma_anio_2000_campanas.wav").is_file())
         for pieza in piezas_frase(844):
-            self.assertTrue((root / f"assets/alarma_voz/{pieza}.wav").is_file())
+            self.assertIn(pieza, RANGOS_VOZ)
+        self.assertTrue((root / "services/alarma_voz_sprite.bin").is_file())
+        audio, duracion = construir_audio_voz(844)
+        self.assertTrue(audio.startswith(b"RIFF"))
+        self.assertGreater(duracion, 1)
 
     def test_alarma_android_programa_medianoche_como_despertador(self):
         page = pagina(390)
