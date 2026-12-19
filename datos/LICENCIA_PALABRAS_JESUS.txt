@@ -1,0 +1,17 @@
+ÍNDICE DE PALABRAS DE JESÚS
+
+Fuente editorial de atribución:
+nolanbaxter/kjv-bible
+https://github.com/nolanbaxter/kjv-bible
+
+Licencia de los marcadores y el formato original:
+Creative Commons Zero v1.0 Universal (CC0-1.0)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Transformaciones realizadas para CE19:
+- Conversión de los marcadores de letra roja a rangos por versículo.
+- Proyección y fijación de esos rangos sobre el texto RVR1960 local.
+- Verificación de discursos continuos y ajustes explícitos de dichos breves.
+
+El archivo generado contiene únicamente referencias y posiciones de caracteres;
+no incorpora texto bíblico procedente de la fuente CC0.

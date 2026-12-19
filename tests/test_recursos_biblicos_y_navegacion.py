@@ -20,7 +20,7 @@ from services.app_paths import AppPaths
 from services.imagen_versiculo_service import ImagenVersiculoService
 from logica.biblia import verso_id
 from vistas.analizador_colores import AnalizadorColoresView
-from vistas.biblia import BibliaView
+from vistas.biblia import CARRIL_SCROLL_LECTURA, BibliaView
 from vistas.tiempo import (
     COLORES_DIGITOS,
     FECHA_ANIO_2000,
@@ -325,6 +325,23 @@ class RecursosBiblicosTests(unittest.TestCase):
         self.assertFalse(fila.tight)
         self.assertTrue(subtitulo.expand)
         self.assertIsNone(subtitulo.max_lines)
+
+    def test_capitulo_reserva_carril_interno_para_scrollbar_en_todos_los_anchos(self):
+        for ancho in (390, 1280):
+            with self.subTest(ancho=ancho):
+                page = pagina(ancho)
+                vista = BibliaView(page, Router(page, 4))
+                vista.panel_lectura = ft.Column(spacing=6)
+
+                vista._render_versiculos_lectura()
+
+                contenido_capitulo = vista.panel_lectura.controls[0]
+                self.assertEqual(
+                    contenido_capitulo.padding.right,
+                    CARRIL_SCROLL_LECTURA,
+                )
+                self.assertIsInstance(contenido_capitulo.content, ft.Column)
+                self.assertGreater(len(contenido_capitulo.content.controls), 1)
 
     def test_gestor_de_carga_muestra_las_imagenes_guardadas(self):
         page = pagina()

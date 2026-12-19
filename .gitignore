@@ -37,6 +37,8 @@ camino1_servicios_extra/
 datos/*
 !datos/biblia_rvr1960.json.gz
 !datos/biblia_rvr1960.formato.json
+!datos/palabras_jesus.json.gz
+!datos/LICENCIA_PALABRAS_JESUS.txt
 !datos/.gitkeep
 
 # Exportaciones generadas por el usuario

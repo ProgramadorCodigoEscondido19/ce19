@@ -27,6 +27,7 @@ from services.contenido_biblia_service import ContenidoBibliaService
 from services.archivo_local_service import ArchivoLocalService
 from services.exportador_biblia_codificada import ExportadorBibliaCodificada
 from services.imagen_versiculo_service import ImagenVersiculoService
+from services.palabras_jesus_service import PalabrasJesusService
 from ui.clipboard import copiar_al_portapapeles
 from ui.compartir import compartir_archivo, descargar_archivo
 from ui.responsive import Responsive
@@ -119,8 +120,8 @@ FUENTE_LECTURA_BIBLIA = "Arial"
 OPACIDAD_RESALTADO_LECTURA = 0.52
 ESPERA_SELECTOR_COLOR_TEXTO = 1.35
 ESPERA_SELECTOR_COLOR_OBJETIVO = 0.05
+CARRIL_SCROLL_LECTURA = 16
 ULTIMA_LECTURA_ARCHIVO = Path("datos/ultima_lectura_biblia.json")
-LIBROS_PALABRAS_CORDERO = {"mateo", "marcos", "lucas", "juan", "apocalipsis"}
 COLOR_PALABRAS_CORDERO = "#C1121F"
 COLOR_ANTIGUO_TESTAMENTO = "#20B455"
 COLOR_NUEVO_TESTAMENTO = "#F4D900"
@@ -165,6 +166,7 @@ class BibliaView:
         self.responsive = Responsive(page)
 
         self.libros = BibliaService.libros()
+        self.palabras_jesus_service = PalabrasJesusService()
         self.resaltados = cargar_resaltados()
         self.comentarios = self._normalizar_comentarios_cargados(cargar_comentarios())
         self.temas_notas = self._normalizar_temas_nota(cargar_temas_notas())
@@ -2373,7 +2375,7 @@ class BibliaView:
             if not visibles:
                 lista.controls.append(
                     ft.Text(
-                        "No se detectaron palabras en rojo con la regla actual.",
+                        "No hay palabras de Jesucristo registradas para este filtro.",
                         color=TEXTO_SECUNDARIO,
                     )
                 )
@@ -2421,6 +2423,8 @@ class BibliaView:
                                                 ),
                                                 self._texto_versiculo_visual(
                                                     resultado["libro"],
+                                                    resultado["capitulo"],
+                                                    resultado["versiculo"],
                                                     resultado["texto"],
                                                     TEXTO_PRINCIPAL,
                                                     expand=False,
@@ -3012,14 +3016,15 @@ class BibliaView:
             if not texto:
                 continue
 
-            numero = segmento.get("versiculo")
+            numero_visible = segmento.get("versiculo")
+            numero = numero_visible or segmento.get("versiculo_origen")
             try:
                 numero = int(numero)
                 verso = verso_id(libro_nombre, capitulo_numero, numero)
             except (TypeError, ValueError):
                 verso = None
 
-            if verso:
+            if verso and numero_visible:
                 posicion += len(f"{numero} ")
 
             inicio = posicion
@@ -4342,10 +4347,23 @@ class BibliaView:
         )
 
 
-    def _texto_versiculo_visual(self, libro, texto, color_base, expand=True):
+    def _texto_versiculo_visual(
+        self,
+        libro,
+        capitulo,
+        versiculo,
+        texto,
+        color_base,
+        expand=True,
+    ):
         texto = str(texto or "")
-        inicio_rojo = self._inicio_palabras_cordero(libro, texto)
-        if inicio_rojo is None:
+        rangos = self._rangos_palabras_cordero(
+            libro,
+            capitulo,
+            versiculo,
+            texto,
+        )
+        if not rangos:
             return ft.Text(
                 texto,
                 color=color_base,
@@ -4354,49 +4372,65 @@ class BibliaView:
 
         return ft.Text(
             spans=[
-                ft.TextSpan(texto[:inicio_rojo], style=ft.TextStyle(color=color_base)),
                 ft.TextSpan(
-                    texto[inicio_rojo:],
-                    style=ft.TextStyle(color=COLOR_PALABRAS_CORDERO, weight=ft.FontWeight.W_600),
-                ),
+                    fragmento,
+                    style=ft.TextStyle(
+                        color=(COLOR_PALABRAS_CORDERO if es_cordero else color_base),
+                        weight=ft.FontWeight.W_600 if es_cordero else None,
+                    ),
+                )
+                for fragmento, es_cordero in self.palabras_jesus_service.fragmentar(
+                    texto,
+                    rangos,
+                )
             ],
             expand=expand,
         )
 
-    def _inicio_palabras_cordero(self, libro, texto):
-        libro_normalizado = str(libro or "").strip().lower()
-
-        if libro_normalizado not in LIBROS_PALABRAS_CORDERO:
-            return None
-
-        verbos = (
-            "dijo",
-            "dice",
-            "respondio",
-            "respondió",
-            "contesto",
-            "contestó",
-            "hablo",
-            "habló",
-            "clamo",
-            "clamó",
+    def _rangos_palabras_cordero(self, libro, capitulo, versiculo, texto):
+        if not capitulo or not versiculo:
+            return []
+        texto = str(texto or "")
+        try:
+            texto_completo = self._texto_versiculo(libro, capitulo, versiculo)
+        except (IndexError, KeyError, TypeError, ValueError):
+            texto_completo = texto
+        rangos = self.palabras_jesus_service.rangos(
+            libro,
+            capitulo,
+            versiculo,
+            texto_completo,
         )
-
-        for coincidencia in re.finditer(r":\s*", texto):
-            previo = texto[max(0, coincidencia.start() - 130):coincidencia.start()].lower()
-            menciona_cordero = (
-                "jesus" in previo
-                or "jesús" in previo
-                or "cordero" in previo
+        if texto == texto_completo:
+            return rangos
+        inicio_fragmento = texto_completo.find(texto)
+        if inicio_fragmento < 0:
+            return []
+        fin_fragmento = inicio_fragmento + len(texto)
+        return [
+            (
+                max(inicio, inicio_fragmento) - inicio_fragmento,
+                min(fin, fin_fragmento) - inicio_fragmento,
             )
+            for inicio, fin in rangos
+            if inicio < fin_fragmento and fin > inicio_fragmento
+        ]
 
-            if menciona_cordero and any(verbo in previo for verbo in verbos):
-                return coincidencia.end()
-
-        return None
-
-    def _es_versiculo_palabras_cordero(self, libro, texto):
-        return self._inicio_palabras_cordero(libro, texto) is not None
+    def _es_versiculo_palabras_cordero(
+        self,
+        libro,
+        capitulo,
+        versiculo,
+        texto,
+    ):
+        return bool(
+            self._rangos_palabras_cordero(
+                libro,
+                capitulo,
+                versiculo,
+                texto,
+            )
+        )
 
     def _versiculos_palabras_cordero(self):
         resultados = []
@@ -4407,7 +4441,12 @@ class BibliaView:
 
             for numero_capitulo, capitulo in enumerate(capitulos, start=1):
                 for numero_versiculo, texto in enumerate(capitulo, start=1):
-                    if not self._es_versiculo_palabras_cordero(nombre_libro, texto):
+                    if not self._es_versiculo_palabras_cordero(
+                        nombre_libro,
+                        numero_capitulo,
+                        numero_versiculo,
+                        texto,
+                    ):
                         continue
 
                     clave = verso_id(nombre_libro, numero_capitulo, numero_versiculo)
@@ -5541,6 +5580,23 @@ class BibliaView:
                 }
             ]
 
+        ultimo_versiculo = None
+        parrafos_normalizados = []
+        for bloque in parrafos:
+            bloque_normalizado = dict(bloque)
+            segmentos_normalizados = []
+            for segmento in bloque.get("segmentos") or []:
+                segmento_normalizado = dict(segmento)
+                if segmento_normalizado.get("versiculo"):
+                    ultimo_versiculo = segmento_normalizado["versiculo"]
+                elif ultimo_versiculo:
+                    segmento_normalizado["versiculo_origen"] = ultimo_versiculo
+                segmentos_normalizados.append(segmento_normalizado)
+            if "segmentos" in bloque:
+                bloque_normalizado["segmentos"] = segmentos_normalizados
+            parrafos_normalizados.append(bloque_normalizado)
+        parrafos = parrafos_normalizados
+
         movil = self.responsive.is_mobile()
         bloques = [
             self._control_bloque_lectura(
@@ -5569,35 +5625,49 @@ class BibliaView:
                 control, "size", self.tamano_fuente_lectura + extra
             ),
         )
+        encabezado = ft.Container(
+            padding=ft.Padding(left=0, top=0, right=0, bottom=10),
+            border=ft.Border(
+                bottom=ft.BorderSide(
+                    1,
+                    "#484848" if self._es_fondo_nocturno() else "#E8E8EA",
+                )
+            ),
+            content=ft.Column(
+                tight=True,
+                spacing=2,
+                controls=[
+                    self._encabezado_libro_lectura(
+                        self.libro_actual,
+                        titulo_libro,
+                    ),
+                    self._titulo_capitulo_lectura(
+                        self.libro_actual,
+                        self.capitulo_actual,
+                        self.tamano_fuente_lectura + (4 if movil else 6),
+                    ),
+                ],
+            ),
+        )
+
+        # El scrollbar se pinta dentro del control desplazable. Este carril
+        # interior evita que texto, subtitulos y encabezados queden debajo de
+        # la barra tanto en Windows como en el ancho movil.
         self.panel_lectura.controls.append(
             ft.Container(
-                padding=ft.Padding(left=0, top=0, right=0, bottom=10),
-                border=ft.Border(
-                    bottom=ft.BorderSide(
-                        1,
-                        "#484848" if self._es_fondo_nocturno() else "#E8E8EA",
-                    )
+                padding=ft.Padding(
+                    left=0,
+                    top=0,
+                    right=CARRIL_SCROLL_LECTURA,
+                    bottom=0,
                 ),
                 content=ft.Column(
                     tight=True,
-                    spacing=2,
-                    controls=[
-                        self._encabezado_libro_lectura(
-                            self.libro_actual,
-                            titulo_libro,
-                        ),
-                        self._titulo_capitulo_lectura(
-                            self.libro_actual,
-                            self.capitulo_actual,
-                            self.tamano_fuente_lectura + (4 if movil else 6),
-                        ),
-                    ],
+                    spacing=self.panel_lectura.spacing,
+                    controls=[encabezado, *bloques],
                 ),
             )
         )
-
-        # La lectura de capitulos se mantiene siempre en una sola columna.
-        self.panel_lectura.controls.extend(bloques)
 
     def _encabezado_libro_lectura(self, libro_nombre, titulo_control):
         clave = self._clave_libro(libro_nombre)
@@ -6037,12 +6107,18 @@ class BibliaView:
         libro_nombre = libro_nombre or self.libro_actual
         capitulo_numero = capitulo_numero or self.capitulo_actual
         spans = []
-        for segmento in segmentos:
+        segmentos = [
+            segmento
+            for segmento in segmentos
+            if str(segmento.get("texto") or "").strip()
+        ]
+        for indice_segmento, segmento in enumerate(segmentos):
             texto = str(segmento.get("texto") or "").strip()
             if not texto:
                 continue
 
-            numero = segmento.get("versiculo")
+            numero_visible = segmento.get("versiculo")
+            numero = numero_visible or segmento.get("versiculo_origen")
             vid = None
             resaltado = None
             seleccionado = False
@@ -6057,7 +6133,7 @@ class BibliaView:
                 except (TypeError, ValueError):
                     vid = None
 
-            if vid:
+            if vid and numero_visible:
                 spans.append(
                     ft.TextSpan(
                         f"{numero} ",
@@ -6093,7 +6169,8 @@ class BibliaView:
                     verso_seleccionado=seleccionado,
                 )
             )
-            spans.append(ft.TextSpan(" "))
+            if indice_segmento < len(segmentos) - 1:
+                spans.append(ft.TextSpan("\n"))
 
         return spans
 
@@ -6107,19 +6184,22 @@ class BibliaView:
         libro_nombre=None,
         verso_seleccionado=False,
     ):
-        inicio_rojo = self._inicio_palabras_cordero(
-            libro_nombre or self.libro_actual,
+        libro_rango, capitulo_rango, versiculo_rango = self._desarmar_clave_verso(vid)
+        libro_rango = libro_rango or libro_nombre or self.libro_actual
+        capitulo_rango = capitulo_rango or self.capitulo_actual
+        rangos_rojos = self._rangos_palabras_cordero(
+            libro_rango,
+            capitulo_rango,
+            versiculo_rango,
             texto,
         )
         spans = []
-        fragmentos = (
-            [(texto[:inicio_rojo], 0), (texto[inicio_rojo:], inicio_rojo)]
-            if inicio_rojo is not None
-            else [(texto, 0)]
+        fragmentos = self.palabras_jesus_service.fragmentar(
+            texto,
+            rangos_rojos,
         )
 
-        for fragmento, inicio in fragmentos:
-            es_palabra_cordero = inicio_rojo is not None and inicio >= inicio_rojo
+        for fragmento, es_palabra_cordero in fragmentos:
             color_fragmento = COLOR_PALABRAS_CORDERO if es_palabra_cordero else color_base
             for parte, color_palabra in self._partes_resaltado_palabras(fragmento, vid):
                 hex_color_palabra = self._hex_color(color_palabra) if color_palabra else None

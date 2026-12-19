@@ -111,6 +111,7 @@ class AnalizadorColoresView:
             multiline=True,
             min_lines=4,
             max_lines=8,
+            content_padding=ft.Padding(left=14, top=14, right=52, bottom=14),
             border_radius=18,
             filled=True,
             bgcolor="#FCFAFF",
@@ -118,6 +119,23 @@ class AnalizadorColoresView:
             focused_border_color=PURPURA_IOS,
             on_focus=lambda e: self._preparar_entrada_texto(e.control),
             on_tap_outside=lambda e: ocultar_teclado(self.page, e.control),
+        )
+        self.boton_copiar_texto = ft.IconButton(
+            icon=ft.Icons.CONTENT_COPY,
+            icon_color=TEXTO_PRINCIPAL,
+            icon_size=21,
+            tooltip="Copiar texto ingresado",
+            on_click=self._copiar_texto_entrada,
+        )
+        self.campo_texto_con_copia = ft.Stack(
+            controls=[
+                self.texto,
+                ft.Container(
+                    right=8,
+                    bottom=8,
+                    content=self.boton_copiar_texto,
+                ),
+            ],
         )
 
         self.panel_resultado = ft.Column(
@@ -538,27 +556,38 @@ class AnalizadorColoresView:
                                 color=TEXTO_SECUNDARIO,
                                 text_align=ft.TextAlign.CENTER,
                             ),
-                            self.texto,
-                            ft.Row(
-                                wrap=True,
-                                alignment=ft.MainAxisAlignment.END,
-                                spacing=10,
-                                run_spacing=8,
+                            self.campo_texto_con_copia,
+                            ft.Column(
+                                tight=True,
+                                spacing=8,
                                 controls=[
-                                    ft.OutlinedButton(
-                                        "Consultar fecha",
-                                        icon=ft.Icons.CALENDAR_MONTH_OUTLINED,
-                                        on_click=self.abrir_consulta_fecha,
+                                    ft.Row(
+                                        wrap=True,
+                                        alignment=ft.MainAxisAlignment.START,
+                                        spacing=10,
+                                        run_spacing=8,
+                                        controls=[
+                                            ft.OutlinedButton(
+                                                "Consultar fecha",
+                                                icon=ft.Icons.CALENDAR_MONTH_OUTLINED,
+                                                on_click=self.abrir_consulta_fecha,
+                                            ),
+                                            ft.OutlinedButton(
+                                                "Importar Biblia",
+                                                icon=ft.Icons.MENU_BOOK_OUTLINED,
+                                                on_click=self.abrir_importar,
+                                            ),
+                                        ],
                                     ),
-                                    ft.OutlinedButton(
-                                        "Importar Biblia",
-                                        icon=ft.Icons.MENU_BOOK_OUTLINED,
-                                        on_click=self.abrir_importar,
-                                    ),
-                                    ft.ElevatedButton(
-                                        "Analizar",
-                                        icon=ft.Icons.ARROW_FORWARD,
-                                        on_click=self.analizar,
+                                    ft.Row(
+                                        alignment=ft.MainAxisAlignment.END,
+                                        controls=[
+                                            ft.ElevatedButton(
+                                                "Analizar",
+                                                icon=ft.Icons.ARROW_FORWARD,
+                                                on_click=self.analizar,
+                                            ),
+                                        ],
                                     ),
                                 ],
                             ),
@@ -569,6 +598,32 @@ class AnalizadorColoresView:
             ],
             actualizar=actualizar,
         )
+
+    def _copiar_texto_entrada(self, e=None):
+        texto = self.texto.value or ""
+        if not texto:
+            self._snack("No hay texto para copiar.")
+            return
+        copiar_al_portapapeles(self.page, texto)
+        try:
+            self.page.run_task(self._animar_copia_texto)
+        except (RuntimeError, AttributeError):
+            pass
+
+    async def _animar_copia_texto(self):
+        self.boton_copiar_texto.icon = ft.Icons.CHECK
+        self.boton_copiar_texto.icon_color = ft.Colors.GREEN_700
+        try:
+            self.boton_copiar_texto.update()
+        except (RuntimeError, AssertionError):
+            return
+        await asyncio.sleep(1)
+        self.boton_copiar_texto.icon = ft.Icons.CONTENT_COPY
+        self.boton_copiar_texto.icon_color = TEXTO_PRINCIPAL
+        try:
+            self.boton_copiar_texto.update()
+        except (RuntimeError, AssertionError):
+            pass
 
 
     def _texto_contraste(self, hex_color):
@@ -723,6 +778,81 @@ class AnalizadorColoresView:
         except (RuntimeError, AssertionError):
             pass
 
+    def _barra_navegacion_resultado(self, resultado, volver, activo=None):
+        def boton(icono, ayuda, accion, clave=None):
+            seleccionado = clave is not None and clave == activo
+            return ft.Container(
+                width=self._tam(38, 34),
+                height=self._tam(38, 34),
+                alignment=ft.Alignment(0, 0),
+                bgcolor=ft.Colors.with_opacity(
+                    0.18 if seleccionado else 0.08,
+                    PURPURA_IOS,
+                ),
+                border=ft.Border.all(1, PERLA_BORDE) if seleccionado else None,
+                border_radius=10,
+                content=ft.IconButton(
+                    icon=icono,
+                    icon_color=PURPURA_IOS,
+                    icon_size=self._tam(20, 17),
+                    tooltip=ayuda,
+                    on_click=accion,
+                ),
+            )
+
+        accesos = [
+            boton(ft.Icons.ARROW_BACK, "Volver", volver),
+            boton(
+                ft.Icons.TEXT_FIELDS,
+                "Ingresar o editar texto",
+                self._mostrar_pantalla_entrada,
+                "entrada",
+            ),
+            boton(
+                ft.Icons.TEXT_FORMAT,
+                "Texto coloreado",
+                lambda e: self._mostrar_detalle(resultado, "texto"),
+                "texto",
+            ),
+            boton(
+                ft.Icons.QUERY_STATS,
+                "Estadísticas",
+                lambda e: self._mostrar_detalle(resultado, "estadisticas"),
+                "estadisticas",
+            ),
+            boton(
+                ft.Icons.FILTER_1,
+                "Análisis primario",
+                lambda e: self._mostrar_detalle(resultado, "primario"),
+                "primario",
+            ),
+            boton(
+                ft.Icons.FILTER_2,
+                "Análisis secundario",
+                lambda e: self._mostrar_detalle(resultado, "secundario"),
+                "secundario",
+            ),
+            boton(
+                ft.Icons.FILTER_3,
+                "Análisis terciario",
+                lambda e: self._mostrar_detalle(resultado, "terciario"),
+                "terciario",
+            ),
+        ]
+        return ft.Column(
+            tight=True,
+            spacing=8,
+            controls=[
+                ft.Row(
+                    wrap=True,
+                    spacing=8,
+                    run_spacing=8,
+                    controls=accesos,
+                ),
+                ft.Divider(height=1, color=PERLA_BORDE),
+            ],
+        )
+
     def _render_resultado(self):
         if not self.resultado:
             self._mostrar_pantalla_entrada()
@@ -754,20 +884,7 @@ class AnalizadorColoresView:
                                     text_align=ft.TextAlign.CENTER,
                                 ),
                                 self._resumen_resultados_compacto(resultado),
-                                ft.Row(
-                                    wrap=True,
-                                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                                    spacing=8,
-                                    run_spacing=8,
-                                    controls=[
-                                        self._acciones_resultado(resultado),
-                                        ft.ElevatedButton(
-                                            "Ver detalles",
-                                            icon=ft.Icons.ARROW_FORWARD,
-                                            on_click=lambda e, r=resultado: self._mostrar_menu_detalles(r),
-                                        ),
-                                    ],
-                                ),
+                                self._acciones_resultado(resultado),
                             ],
                         ),
                     )
@@ -776,15 +893,19 @@ class AnalizadorColoresView:
             self.resultado = resultado_activo
         self._actualizar_panel(
             [
-                self._panel_ventana(
-                    "Resultados",
+                self._card(
                     ft.Column(
                         tight=True,
                         spacing=self._tam(12, 8),
-                        controls=tarjetas_resultado,
+                        controls=[
+                            self._barra_navegacion_resultado(
+                                resultado_activo,
+                                self._mostrar_pantalla_entrada,
+                            ),
+                            *tarjetas_resultado,
+                        ],
                     ),
-                    volver=self._mostrar_pantalla_entrada,
-                    icono=ft.Icons.AUTO_GRAPH,
+                    padding=self._tam(14, 9),
                 )
             ]
         )
@@ -858,6 +979,10 @@ class AnalizadorColoresView:
                         spacing=14,
                         horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                         controls=[
+                            self._barra_navegacion_resultado(
+                                resultado,
+                                lambda e: self._render_resultado(),
+                            ),
                             ft.Text(
                                 resultado.get("diccionario_nombre", "ABC Bíblico"),
                                 weight=ft.FontWeight.BOLD,
@@ -872,7 +997,6 @@ class AnalizadorColoresView:
                             ),
                         ],
                     ),
-                    volver=lambda e: self._render_resultado(),
                     icono=ft.Icons.DASHBOARD_OUTLINED,
                 ),
             ]
@@ -900,8 +1024,18 @@ class AnalizadorColoresView:
             [
                 self._panel_ventana(
                     titulo,
-                    constructor(),
-                    volver=lambda e, r=resultado: self._mostrar_menu_detalles(r),
+                    ft.Column(
+                        tight=True,
+                        spacing=self._tam(12, 8),
+                        controls=[
+                            self._barra_navegacion_resultado(
+                                resultado,
+                                lambda e: self._render_resultado(),
+                                activo=tipo,
+                            ),
+                            constructor(),
+                        ],
+                    ),
                     icono=icono,
                 ),
             ]
@@ -1899,27 +2033,36 @@ class AnalizadorColoresView:
             return
 
         opciones_iniciales = self._opciones_copiado_base()
-        check_letras = ft.Checkbox(
-            label="Letras junto a números",
-            value=opciones_iniciales["letras_numeros"],
+
+        def casilla(etiqueta, valor):
+            return ft.Checkbox(
+                label=ft.Text(
+                    etiqueta,
+                    size=13,
+                    color=TEXTO_PRINCIPAL,
+                    no_wrap=False,
+                ),
+                value=valor,
+            )
+
+        check_letras = casilla(
+            "Letras junto a números", opciones_iniciales["letras_numeros"]
         )
-        check_resultados = ft.Checkbox(
-            label="Incluir análisis primario, secundario y terciario",
-            value=opciones_iniciales["resultados"],
+        check_resultados = casilla(
+            "Incluir análisis primario, secundario y terciario",
+            opciones_iniciales["resultados"],
         )
-        check_sumas = ft.Checkbox(
-            label="Incluir suma de números",
-            value=opciones_iniciales["sumas"],
+        check_sumas = casilla(
+            "Incluir suma de números", opciones_iniciales["sumas"]
         )
-        check_cuadritos = ft.Checkbox(
-            label="Cuadritos de colores",
-            value=opciones_iniciales["cuadritos"],
+        check_cuadritos = casilla(
+            "Cuadritos de colores", opciones_iniciales["cuadritos"]
         )
-        check_palabras = ft.Checkbox(
-            label="Solo resultado palabra por palabra",
-            value=opciones_iniciales["solo_palabras"],
+        check_palabras = casilla(
+            "Solo resultado palabra por palabra",
+            opciones_iniciales["solo_palabras"],
         )
-        check_todo = ft.Checkbox(label="Todo", value=opciones_iniciales["todo"])
+        check_todo = casilla("Todo", opciones_iniciales["todo"])
         preview = ft.Text(
             self._texto_resumen(opciones_iniciales),
             size=12,
@@ -1973,10 +2116,12 @@ class AnalizadorColoresView:
             cerrar_dialogo(self.page, dialog)
             copiar_al_portapapeles(self.page, texto)
 
+        ancho_disponible = getattr(self.page, "width", None) or 600
+        ancho_dialogo = max(260, min(520, ancho_disponible - 80))
         dialog = ft.AlertDialog(
             title=ft.Text("Forma de copiado"),
             content=ft.Container(
-                width=520,
+                width=ancho_dialogo,
                 content=ft.Column(
                     tight=True,
                     spacing=10,

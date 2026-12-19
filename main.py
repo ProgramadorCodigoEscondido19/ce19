@@ -7,7 +7,6 @@ from services.app_startup_service import AppStartupService
 from ui.intro import construir_intro
 from ui.tema import APP_NAME, DORADO, PERLA_PANEL, PURPURA_INICIAL, PURPURA_IOS, sol_icono
 
-
 FONDO_REGION_MARRON = "#5F3A2C"
 MARRON_ACENTO = "#87543D"
 CHOCOLATE_NIVEL = "#321B11"
