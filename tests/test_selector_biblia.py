@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from services.calculadora_biblia_service import CalculadoraBibliaService
 from ui.selector_biblia import (
+    SelectorBibliaCuadricula,
     compactar_seleccion_biblica,
     expandir_seleccion_biblica,
 )
@@ -37,6 +38,33 @@ class SelectorBibliaTests(unittest.TestCase):
             compactar_seleccion_biblica(seleccion),
             ["LIBRO|Libro A", "CAP|Libro B|1", "Libro A|2|1"],
         )
+
+    def test_caja_todo_selecciona_la_biblia_completa(self):
+        selector = SelectorBibliaCuadricula(
+            None,
+            self.libros,
+            lambda seleccion: None,
+            permitir_todo=True,
+        )
+
+        selector._alternar_todo()
+
+        self.assertEqual(selector.seleccion["libros"], {"Libro A", "Libro B"})
+        self.assertEqual(
+            len(expandir_seleccion_biblica(self.libros, selector.seleccion)),
+            5,
+        )
+
+    def test_texto_literal_respeta_libro_capitulo_versiculo_y_contenido(self):
+        vista = BibliaView.__new__(BibliaView)
+        vista.libros = self.libros
+
+        texto = vista._texto_literal_para_descarga(
+            ["Libro A|1|2", "Libro B|1|1"]
+        )
+
+        self.assertIn("LIBRO A\n\nCapítulo 1\n2 dos", texto)
+        self.assertIn("LIBRO B\n\nCapítulo 1\n1 cuatro", texto)
 
     def test_un_versiculo_puede_pertenecer_a_varias_notas(self):
         vista = BibliaView.__new__(BibliaView)

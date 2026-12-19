@@ -2,7 +2,7 @@ import asyncio
 import os
 import tempfile
 import unittest
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, call, patch
@@ -17,6 +17,11 @@ from main import IDIOMAS_INICIALES, NIVEL_TARJETAS
 from router import Router
 from services.archivo_local_service import ArchivoLocalService
 from services.app_paths import AppPaths
+from services.alarma_anio_2000_service import (
+    AlarmaAnio2000Service,
+    piezas_frase,
+    piezas_numero,
+)
 from services.imagen_versiculo_service import ImagenVersiculoService
 from logica.biblia import verso_id
 from vistas.analizador_colores import AnalizadorColoresView
@@ -47,6 +52,54 @@ def pagina(ancho=390):
 
 
 class RecursosBiblicosTests(unittest.TestCase):
+    def test_alarma_compone_los_numeros_por_centenas_decenas_y_unidades(self):
+        self.assertEqual(piezas_numero(844), ["800", "40", "y", "4"])
+        self.assertEqual(piezas_numero(121), ["101", "21"])
+        self.assertEqual(piezas_numero(100), ["100"])
+        self.assertEqual(
+            piezas_frase(844),
+            ["faltan", "800", "40", "y", "4", "dias_para"],
+        )
+        page = pagina(390)
+        with patch(
+            "services.alarma_anio_2000_service.AppConfigService.leer_json",
+            return_value={"tiempo_alarma_anio_2000_v1": True},
+        ):
+            alarma = AlarmaAnio2000Service(page)
+        self.assertEqual(alarma.dias_restantes(datetime(2026, 12, 19, 23, 59)), 844)
+        self.assertEqual(alarma.dias_restantes(datetime(2026, 12, 20, 0, 0)), 843)
+
+    def test_alarma_usa_campanadas_y_todas_las_piezas_de_voz(self):
+        root = Path(__file__).resolve().parents[1]
+        self.assertTrue((root / "assets/alarma_anio_2000_campanas.wav").is_file())
+        for pieza in piezas_frase(844):
+            self.assertTrue((root / f"assets/alarma_voz/{pieza}.wav").is_file())
+
+    def test_alarma_android_programa_medianoche_como_despertador(self):
+        page = pagina(390)
+        page.platform = ft.PagePlatform.ANDROID
+        notificaciones = MagicMock()
+        notificaciones.request_permissions = AsyncMock(return_value=True)
+        notificaciones.can_schedule_exact_notifications = AsyncMock(return_value=True)
+        notificaciones.request_full_screen_intent_permission = AsyncMock(return_value=True)
+        notificaciones.create_notification_channel = AsyncMock()
+        notificaciones.cancel = AsyncMock()
+        notificaciones.schedule = AsyncMock()
+        with patch(
+            "services.alarma_anio_2000_service.AppConfigService.leer_json",
+            return_value={"tiempo_alarma_anio_2000_v1": True},
+        ), patch(
+            "services.alarma_anio_2000_service.fn.LocalNotifications",
+            return_value=notificaciones,
+        ):
+            servicio = AlarmaAnio2000Service(page)
+            asyncio.run(servicio._configurar_notificacion())
+
+        argumentos = notificaciones.schedule.await_args
+        self.assertEqual(argumentos.kwargs["match_components"].value, "time")
+        self.assertEqual(argumentos.kwargs["schedule_mode"].value, "alarmClock")
+        self.assertTrue(argumentos.kwargs["options"].android.full_screen_intent)
+
     def test_notas_es_recurso_separado_solo_en_portada_para_todos_los_formatos(self):
         for ancho in (390, 1280):
             with self.subTest(ancho=ancho):
@@ -514,6 +567,50 @@ class ControlesVisualesTests(unittest.TestCase):
         self.assertIsInstance(cuentas, ft.Column)
         self.assertEqual(len(cuentas.controls), 2)
         self.assertTrue(all(tarjeta.height == 126 for tarjeta in cuentas.controls))
+
+    def test_reloj_incluye_bocina_para_tic_tac(self):
+        page = pagina(1280)
+        router = SimpleNamespace(
+            activo="tiempo",
+            tiene_capacidad=lambda capacidad: True,
+        )
+        with patch("vistas.tiempo.AppConfigService.leer_json", return_value={}), \
+             patch("vistas.tiempo.AppConfigService.guardar_json"):
+            vista = TiempoView(page, router)
+        vista._configurar_relojes(False)
+
+        encabezado_hora = vista.reloj_hora.content.controls[0]
+        self.assertIs(encabezado_hora.controls[-1], vista.boton_sonido_reloj)
+        self.assertEqual(vista.boton_sonido_reloj.icon, ft.Icons.VOLUME_UP)
+
+    def test_tic_tac_alterna_sonidos_y_recuerda_eleccion(self):
+        page = pagina(1280)
+        router = SimpleNamespace(
+            activo="tiempo",
+            tiene_capacidad=lambda capacidad: True,
+        )
+        audio = MagicMock()
+        audio.play = AsyncMock()
+        audio.pause = AsyncMock()
+        with patch(
+            "vistas.tiempo.AppConfigService.leer_json",
+            return_value={
+                "tiempo_sonido_reloj_activo": False,
+                "tiempo_sonido_reloj_v2": True,
+            },
+        ), \
+             patch("vistas.tiempo.AppConfigService.guardar_json") as guardar, \
+             patch("vistas.tiempo.fa.Audio", return_value=audio):
+            vista = TiempoView(page, router)
+            vista._alternar_sonido_reloj()
+            vista._audio_reloj_cargado = True
+            asyncio.run(vista._aplicar_estado_sonido_reloj())
+
+        self.assertTrue(vista.sonido_reloj_activo)
+        self.assertEqual(vista.boton_sonido_reloj.icon, ft.Icons.VOLUME_UP)
+        self.assertEqual(page.services, [audio])
+        audio.play.assert_awaited_once_with(position=0)
+        self.assertTrue(guardar.call_args.args[1]["tiempo_sonido_reloj_activo"])
 
     def test_reloj_usa_texto_blanco_salvo_en_el_nueve(self):
         tarjeta = TarjetaReloj("4", 40, 60, 30, lambda valor: COLORES_DIGITOS[valor])

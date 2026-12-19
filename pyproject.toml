@@ -5,6 +5,7 @@ description = "CODIGO ESCONDIDO 19"
 dependencies = [
     "flet==0.85.3",
     "flet-audio==0.85.3",
+    "flet-notifications==0.1.4",
     "certifi>=2025.1.31",
     "pillow",
 ]
@@ -63,3 +64,10 @@ exclude = [
 
 [tool.flet.cleanup]
 app = true
+
+[tool.flet.android.permission]
+"android.permission.POST_NOTIFICATIONS" = true
+"android.permission.SCHEDULE_EXACT_ALARM" = true
+"android.permission.RECEIVE_BOOT_COMPLETED" = true
+"android.permission.USE_FULL_SCREEN_INTENT" = true
+"android.permission.WAKE_LOCK" = true

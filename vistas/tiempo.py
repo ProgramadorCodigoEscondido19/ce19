@@ -3,7 +3,14 @@ import calendar
 from datetime import datetime, timedelta
 
 import flet as ft
+import flet_audio as fa
 
+from services.app_config_service import AppConfigService
+from services.app_paths import AppPaths
+from services.alarma_anio_2000_service import (
+    AlarmaAnio2000Service,
+    FECHA_ANIO_2000,
+)
 from logica.calendario_360 import (
     BASE_ANIO,
     MESES_360,
@@ -49,13 +56,14 @@ LINEA_TIEMPO_ROJO = "#F01824"
 LINEA_TIEMPO_AMARILLO = "#F0E500"
 LINEA_TIEMPO_VERDE = "#1EAD4B"
 LINEA_TIEMPO_VIOLETA = "#A64CB0"
+CLAVE_SONIDO_RELOJ = "tiempo_sonido_reloj_activo"
+CLAVE_SONIDO_RELOJ_VERSION = "tiempo_sonido_reloj_v2"
 MESES_GREGORIANOS = (
     "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
     "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
 )
 FECHA_INICIO_APOPHIS = datetime(2004, 6, 19, 0, 0, 0)
 FECHA_APOPHIS = datetime(2029, 4, 13, 0, 0, 0)
-FECHA_ANIO_2000 = FECHA_APOPHIS - timedelta(days=2)
 COLORES_DIGITOS = {
     "0": "#171717",
     "1": "#B97852",
@@ -122,6 +130,42 @@ class TiempoView:
         self._alto_ultimo_resize = None
         self._ajustar_dialogo_activo = None
         self._tarjetas_reloj = {}
+        self.alarma_anio_2000 = AlarmaAnio2000Service.inicializar(page)
+        self.boton_alarma_anio_2000 = ft.IconButton(
+            icon=(ft.Icons.ALARM_ON if self.alarma_anio_2000.activa else ft.Icons.ALARM_OFF),
+            icon_color=MARRON_RELOJ_MEDIO,
+            tooltip=(
+                "Desactivar alarma diaria"
+                if self.alarma_anio_2000.activa
+                else "Activar alarma diaria"
+            ),
+            on_click=self._alternar_alarma_anio_2000,
+        )
+        configuracion = AppConfigService.leer_json(AppPaths.CONFIG_APP, {})
+        configuracion = configuracion if isinstance(configuracion, dict) else {}
+        if not configuracion.get(CLAVE_SONIDO_RELOJ_VERSION):
+            configuracion[CLAVE_SONIDO_RELOJ] = True
+            configuracion[CLAVE_SONIDO_RELOJ_VERSION] = True
+            AppConfigService.guardar_json(AppPaths.CONFIG_APP, configuracion)
+        self.sonido_reloj_activo = bool(
+            configuracion.get(CLAVE_SONIDO_RELOJ, True)
+        )
+        self._audio_reloj = None
+        self._audio_reloj_cargado = False
+        self.boton_sonido_reloj = ft.IconButton(
+            icon=(
+                ft.Icons.VOLUME_UP
+                if self.sonido_reloj_activo
+                else ft.Icons.VOLUME_OFF
+            ),
+            icon_color=MARRON_RELOJ_MEDIO,
+            tooltip=(
+                "Desactivar tic-tac"
+                if self.sonido_reloj_activo
+                else "Activar tic-tac"
+            ),
+            on_click=self._alternar_sonido_reloj,
+        )
         self.reloj_fecha = ft.Container()
         self.reloj_hora = ft.Container()
         self.consulta_input = ft.TextField(
@@ -538,6 +582,102 @@ class TiempoView:
         comprobar = getattr(self.router, "tiene_capacidad", None)
         return bool(comprobar(capacidad)) if callable(comprobar) else True
 
+    def _guardar_sonido_reloj(self):
+        configuracion = AppConfigService.leer_json(AppPaths.CONFIG_APP, {})
+        configuracion = configuracion if isinstance(configuracion, dict) else {}
+        configuracion[CLAVE_SONIDO_RELOJ] = self.sonido_reloj_activo
+        AppConfigService.guardar_json(AppPaths.CONFIG_APP, configuracion)
+
+    def _alternar_alarma_anio_2000(self, e=None):
+        activa = not self.alarma_anio_2000.activa
+        self.alarma_anio_2000.activa = activa
+        self.boton_alarma_anio_2000.icon = ft.Icons.ALARM_ON if activa else ft.Icons.ALARM_OFF
+        self.boton_alarma_anio_2000.tooltip = (
+            "Desactivar alarma diaria" if activa else "Activar alarma diaria"
+        )
+        try:
+            self.boton_alarma_anio_2000.update()
+            self.page.run_task(self.alarma_anio_2000.establecer_activa, activa)
+        except (RuntimeError, AssertionError, AttributeError):
+            pass
+
+    def _actualizar_boton_sonido_reloj(self):
+        self.boton_sonido_reloj.icon = (
+            ft.Icons.VOLUME_UP
+            if self.sonido_reloj_activo
+            else ft.Icons.VOLUME_OFF
+        )
+        self.boton_sonido_reloj.tooltip = (
+            "Desactivar tic-tac"
+            if self.sonido_reloj_activo
+            else "Activar tic-tac"
+        )
+        try:
+            self.boton_sonido_reloj.update()
+        except (RuntimeError, AssertionError, AttributeError):
+            pass
+
+    def _preparar_sonido_reloj(self):
+        if self._audio_reloj is not None:
+            return
+
+        async def al_cargar(e=None):
+            self._audio_reloj_cargado = True
+            await self._aplicar_estado_sonido_reloj()
+
+        self._audio_reloj = fa.Audio(
+            src="reloj_tic_tac_loop.wav",
+            autoplay=False,
+            volume=0.52,
+            release_mode=fa.ReleaseMode.LOOP,
+            on_loaded=al_cargar,
+        )
+        self.page.services.append(self._audio_reloj)
+
+    async def _aplicar_estado_sonido_reloj(self):
+        if self._audio_reloj is None or not self._audio_reloj_cargado:
+            return
+        try:
+            if self.sonido_reloj_activo and self.router.activo == "tiempo":
+                await self._audio_reloj.play(position=0)
+            else:
+                await self._audio_reloj.pause()
+        except Exception:
+            pass
+
+    def _alternar_sonido_reloj(self, e=None):
+        self.sonido_reloj_activo = not self.sonido_reloj_activo
+        self._guardar_sonido_reloj()
+        self._actualizar_boton_sonido_reloj()
+        self._preparar_sonido_reloj()
+        try:
+            self.page.run_task(self._aplicar_estado_sonido_reloj)
+        except (RuntimeError, AssertionError, AttributeError):
+            pass
+
+    def on_enter(self):
+        if self._audio_reloj is not None:
+            try:
+                self.page.run_task(self._aplicar_estado_sonido_reloj)
+            except (RuntimeError, AssertionError, AttributeError):
+                pass
+
+    def on_leave(self):
+        if self._audio_reloj is None:
+            return
+        try:
+            self.page.run_task(self._pausar_sonido_reloj)
+        except (RuntimeError, AssertionError, AttributeError):
+            pass
+
+    async def _pausar_sonido_reloj(self):
+        if self._audio_reloj is None or not self._audio_reloj_cargado:
+            return
+        try:
+            await self._audio_reloj.pause()
+        except Exception:
+            pass
+
     def _grupo_tarjetas_reloj(self, controles, etiqueta, es_movil):
         return ft.Column(
             tight=True,
@@ -645,7 +785,7 @@ class TiempoView:
             ),
         )
 
-        def panel_reloj(titulo, icono, grupos):
+        def panel_reloj(titulo, icono, grupos, accion=None):
             return ft.Container(
                 padding=8 if muy_estrecho else (10 if es_movil else 14),
                 bgcolor=SUPERFICIE_PERLADA,
@@ -668,6 +808,7 @@ class TiempoView:
                                     color=TEXTO_PRINCIPAL,
                                     weight=ft.FontWeight.BOLD,
                                 ),
+                                *([accion] if accion is not None else []),
                             ],
                         ),
                         ft.Row(
@@ -697,6 +838,7 @@ class TiempoView:
                 separador_tiempo(),
                 grupo_segundo,
             ],
+            self.boton_sonido_reloj,
         )
 
     def obtener_vista(self):
@@ -711,6 +853,7 @@ class TiempoView:
         bajo = alto < 680
         self.datos_actuales = calcular_calendario_360(base_real=self.base_real)
         self._configurar_relojes(es_movil, bajo)
+        self._preparar_sonido_reloj()
         self._iniciar_timer()
         herramientas = self._herramientas_reloj(es_movil)
         panel_reloj = self._panel_reloj(es_movil)
@@ -801,8 +944,12 @@ class TiempoView:
             ),
         )
 
-    def _tarjeta_cuenta_dias(self, titulo, fecha, icono, es_movil):
-        diferencia = (fecha.date() - datetime.now().date()).days
+    def _tarjeta_cuenta_dias(self, titulo, fecha, icono, es_movil, accion=None):
+        diferencia = (
+            self.alarma_anio_2000.dias_restantes()
+            if fecha.date() == FECHA_ANIO_2000.date()
+            else (fecha.date() - datetime.now().date()).days
+        )
         if diferencia > 0:
             estado = "días restantes"
             cantidad = diferencia
@@ -842,6 +989,7 @@ class TiempoView:
                                 max_lines=2 if es_movil else 1,
                                 overflow=ft.TextOverflow.ELLIPSIS,
                             ),
+                            *([accion] if accion is not None else []),
                         ],
                     ),
                     ft.Text(
@@ -867,6 +1015,7 @@ class TiempoView:
                 FECHA_ANIO_2000,
                 ft.Icons.EVENT,
                 es_movil,
+                self.boton_alarma_anio_2000,
             ),
             self._tarjeta_cuenta_dias(
                 "Apofis · 13/04/2029",

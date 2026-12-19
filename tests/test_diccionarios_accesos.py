@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from router import Router
 from services.alfabetos_service import AlfabetosService
@@ -80,6 +80,40 @@ class CambiosTest(unittest.TestCase):
             with patch.object(vista, "_preferencias", wraps=vista._preferencias) as preferencias:
                 vista.obtener_vista()
                 preferencias.assert_called_once()
+
+    def test_ajustes_permite_escuchar_la_alarma_real(self):
+        page = MagicMock()
+        page.services = []
+        alarma = MagicMock()
+        alarma.reproducir = AsyncMock(return_value=True)
+        alarma.volumen_voz = 1.0
+        alarma.volumen_campanas = 0.9
+        with patch(
+            "vistas.ajustes.AlarmaAnio2000Service.inicializar",
+            return_value=alarma,
+        ):
+            vista = AjustesView(page, Router(page, nivel=4))
+            preferencias = vista._preferencias()
+            asyncio.run(vista._probar_alarma())
+
+        fila_prueba = preferencias.content.controls[-2]
+        self.assertIs(fila_prueba.controls[0], vista.boton_probar_alarma)
+        alarma.reproducir.assert_awaited_once_with(forzar_campanas=True)
+        vista.barra_volumen_voz.value = 65
+        vista._guardar_volumen_voz(SimpleNamespace(control=vista.barra_volumen_voz))
+        vista.barra_volumen_campanas.value = 40
+        vista._guardar_volumen_campanas(
+            SimpleNamespace(control=vista.barra_volumen_campanas)
+        )
+        self.assertEqual(
+            alarma.establecer_volumenes.call_args_list,
+            [call(voz=0.65), call(campanas=0.4)],
+        )
+        self.assertFalse(vista.boton_probar_alarma.disabled)
+        self.assertEqual(
+            vista.boton_probar_alarma.content,
+            "Escuchar alarma de las 00:00",
+        )
 
     def test_pizarra_nivel_y_ajustes_quedan_en_otras_funciones(self):
         page = MagicMock()

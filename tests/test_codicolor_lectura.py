@@ -346,6 +346,16 @@ class CodicolorTest(unittest.TestCase):
         self.assertIsInstance(vista.panel_lectura, ft.Column)
         self.assertIsNone(vista.panel_lectura.on_scroll)
 
+        vista.modo_vista = "Portada"
+        barra_portada = vista._barra_funcion_biblia().content
+        self.assertEqual(barra_portada.controls[0].content.border_radius, 17)
+        vista.modo_vista = "Mapas"
+        barra_mapa = vista._barra_funcion_biblia().content
+        self.assertEqual(
+            barra_mapa.controls[0].content.content.icon,
+            ft.Icons.HOME_OUTLINED,
+        )
+
         vista.modo_vista = "Grupos"
         contenido_grupos = vista._contenido()
         fila_grupos = contenido_grupos.controls[0].content
@@ -492,6 +502,47 @@ class CodicolorTest(unittest.TestCase):
         llamada = page.run_task.call_args
         self.assertEqual(llamada.kwargs["delta"], 58)
         self.assertEqual(llamada.kwargs["duration"], 0)
+
+    def test_lector_pc_escucha_pulsacion_y_repeticion_de_tecla(self):
+        page = pagina(1280)
+        vista = BibliaView(page, Router(page, 4))
+        vista.aviso_aceptado = True
+
+        control = vista.obtener_vista()
+
+        self.assertIsInstance(control, ft.KeyboardListener)
+        self.assertIsNotNone(control.on_key_down)
+        self.assertIsNotNone(control.on_key_repeat)
+        self.assertTrue(control.autofocus)
+
+    def test_flechas_horizontales_cambian_capitulo_en_computadora(self):
+        page = pagina(1280)
+        vista = BibliaView(page, Router(page, 4))
+        vista.router.ruta_actual = "biblia"
+        vista.modo_vista = "Versiculos"
+        vista.cambiar_capitulo_con_flecha = MagicMock()
+
+        for tecla, direccion in (("Arrow Left", -1), ("Arrow Right", 1)):
+            vista._teclado_lectura(SimpleNamespace(
+                key=tecla, ctrl=False, alt=False, meta=False,
+            ))
+            vista.cambiar_capitulo_con_flecha.assert_called_with(direccion)
+
+    def test_deslizamiento_horizontal_cambia_capitulo_en_celular(self):
+        page = pagina(390)
+        vista = BibliaView(page, Router(page, 4))
+        vista.modo_vista = "Versiculos"
+        vista.cambiar_capitulo_con_flecha = MagicMock()
+
+        vista._iniciar_deslizamiento_capitulo()
+        vista._actualizar_deslizamiento_capitulo(
+            SimpleNamespace(primary_delta=-82, local_delta=None)
+        )
+        vista._finalizar_deslizamiento_capitulo(
+            SimpleNamespace(primary_velocity=0)
+        )
+
+        vista.cambiar_capitulo_con_flecha.assert_called_once_with(1)
 
     def test_comparar_personalizados_y_copiado(self):
         page = pagina()

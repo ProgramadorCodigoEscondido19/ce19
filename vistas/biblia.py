@@ -214,6 +214,8 @@ class BibliaView:
         self._version_redimension_biblia = 0
         self._barra_ruta_control = None
         self._riel_lectura_control = None
+        self._teclado_lectura_control = None
+        self._desplazamiento_horizontal_lectura = 0.0
         self._espaciador_final_lectura = ft.Container(height=0)
         self.exportador_biblia_codificada = ExportadorBibliaCodificada()
         # Se inicializa al abrir el creador; evita I/O durante la lectura normal.
@@ -1222,12 +1224,15 @@ class BibliaView:
     def on_enter(self):
         self.aviso_aceptado = False
         self._limpiar_seleccion_transitoria()
-        self.page.on_keyboard_event = self._teclado_lectura
 
     def on_leave(self):
         self._limpiar_seleccion_transitoria()
         if getattr(self.page, "on_keyboard_event", None) == self._teclado_lectura:
             self.page.on_keyboard_event = None
+            try:
+                self.page.update()
+            except (RuntimeError, AssertionError):
+                pass
 
     def _teclado_lectura(self, evento):
         """Desplaza el lector con cada repetición de las flechas físicas."""
@@ -1238,6 +1243,13 @@ class BibliaView:
         if any(getattr(control, "open", False) for control in getattr(self.page, "overlay", [])):
             return
         tecla = str(getattr(evento, "key", "") or "").lower().replace(" ", "")
+        if not self.responsive.is_mobile() and self.modo_vista == "Versiculos":
+            if tecla in {"arrowleft", "left"}:
+                self.cambiar_capitulo_con_flecha(-1)
+                return
+            if tecla in {"arrowright", "right"}:
+                self.cambiar_capitulo_con_flecha(1)
+                return
         delta = -58 if tecla in {"arrowup", "up"} else 58 if tecla in {"arrowdown", "down"} else 0
         if not delta:
             return
@@ -1313,12 +1325,38 @@ class BibliaView:
             spacing=6,
             controls=[self._contenido()],
         )
-        return ft.Container(
+        vista = ft.Container(
             expand=True,
             padding=self._padding(),
             bgcolor=self._fondo_lectura_hex(),
             content=contenido,
         )
+        if not self.responsive.is_mobile():
+            self._teclado_lectura_control = ft.KeyboardListener(
+                expand=True,
+                autofocus=True,
+                on_key_down=self._teclado_lectura,
+                on_key_repeat=self._teclado_lectura,
+                content=vista,
+            )
+            try:
+                self.page.run_task(
+                    self._enfocar_teclado_lectura,
+                    self._teclado_lectura_control,
+                )
+            except (RuntimeError, AssertionError, AttributeError):
+                pass
+            return self._teclado_lectura_control
+        return vista
+
+    async def _enfocar_teclado_lectura(self, control):
+        await asyncio.sleep(0.05)
+        if getattr(self.router, "activo", None) != "biblia":
+            return
+        try:
+            await control.focus()
+        except (RuntimeError, AssertionError, AttributeError):
+            pass
 
     def _aviso_inicial(self):
         return ft.Container(
@@ -1525,6 +1563,27 @@ class BibliaView:
             ),
         )
 
+    def _boton_descarga_texto_literal(self, compacto=False):
+        lado = 34 if compacto else 40
+        return ft.GestureDetector(
+            mouse_cursor=ft.MouseCursor.CLICK,
+            tooltip="Descargar texto literal de la Biblia",
+            on_tap=self.dialog_descargar_texto_literal,
+            content=ft.Container(
+                width=lado,
+                height=lado,
+                border_radius=lado / 2,
+                alignment=ft.Alignment(0, 0),
+                bgcolor=ft.Colors.with_opacity(0.14, MARRON_ACENTO),
+                border=ft.Border.all(1, MARRON_ACENTO),
+                content=ft.Icon(
+                    ft.Icons.DOWNLOAD_ROUNDED,
+                    size=20 if compacto else 23,
+                    color=MARRON_ACENTO,
+                ),
+            ),
+        )
+
     def _barra_funcion_biblia(self):
         """Barra común de Inicio, Concordancia, Mapas y Contenido."""
         nombres = {
@@ -1544,6 +1603,11 @@ class BibliaView:
                 spacing=6,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 controls=[
+                    *(
+                        [self._boton_descarga_texto_literal(compacto=True)]
+                        if self.modo_vista == "Portada"
+                        else []
+                    ),
                     volver_inicio,
                     ft.Container(
                         expand=True,
@@ -1957,6 +2021,17 @@ class BibliaView:
         )
 
     def _area_lectura_movil(self, lectura):
+        area_lectura = ft.Container(expand=True, content=lectura)
+        if self.responsive.is_mobile() and self.modo_vista == "Versiculos":
+            area_lectura = ft.GestureDetector(
+                expand=True,
+                drag_interval=16,
+                on_horizontal_drag_start=self._iniciar_deslizamiento_capitulo,
+                on_horizontal_drag_update=self._actualizar_deslizamiento_capitulo,
+                on_horizontal_drag_end=self._finalizar_deslizamiento_capitulo,
+                on_horizontal_drag_cancel=self._cancelar_deslizamiento_capitulo,
+                content=area_lectura,
+            )
         self._riel_lectura_control = ft.Container(
             left=0,
             bottom=8,
@@ -1968,10 +2043,34 @@ class BibliaView:
         return ft.Stack(
             expand=True,
             controls=[
-                ft.Container(expand=True, content=lectura),
+                area_lectura,
                 self._riel_lectura_control,
             ],
         )
+
+    def _iniciar_deslizamiento_capitulo(self, e=None):
+        self._desplazamiento_horizontal_lectura = 0.0
+
+    def _actualizar_deslizamiento_capitulo(self, e):
+        delta = getattr(e, "primary_delta", None)
+        if delta is None:
+            delta_local = getattr(e, "local_delta", None)
+            delta = getattr(delta_local, "x", 0) if delta_local is not None else 0
+        self._desplazamiento_horizontal_lectura += float(delta or 0)
+
+    def _cancelar_deslizamiento_capitulo(self, e=None):
+        self._desplazamiento_horizontal_lectura = 0.0
+
+    def _finalizar_deslizamiento_capitulo(self, e):
+        desplazamiento = self._desplazamiento_horizontal_lectura
+        velocidad = float(getattr(e, "primary_velocity", 0) or 0)
+        self._desplazamiento_horizontal_lectura = 0.0
+        if self.modo_vista != "Versiculos":
+            return
+        if abs(desplazamiento) < 70 and abs(velocidad) < 500:
+            return
+        direccion = desplazamiento if abs(desplazamiento) >= 70 else velocidad
+        self.cambiar_capitulo_con_flecha(1 if direccion < 0 else -1)
 
     def _barra_compacta_lectura(self):
         botones = [
@@ -2280,6 +2379,64 @@ class BibliaView:
                 controls=controles_lectura,
             ),
         )
+
+    def _texto_literal_para_descarga(self, claves):
+        versos = self._versos_ordenados_para_compartir(claves)
+        if not versos:
+            return ""
+
+        lineas = ["SANTA BIBLIA — TEXTO LITERAL", ""]
+        libro_anterior = None
+        capitulo_anterior = None
+        for verso in versos:
+            libro = verso["libro"]
+            capitulo = verso["capitulo"]
+            if libro != libro_anterior:
+                if libro_anterior is not None:
+                    lineas.append("")
+                lineas.extend([libro.upper(), ""])
+                libro_anterior = libro
+                capitulo_anterior = None
+            if capitulo != capitulo_anterior:
+                if capitulo_anterior is not None:
+                    lineas.append("")
+                lineas.append(f"Capítulo {capitulo}")
+                capitulo_anterior = capitulo
+            lineas.append(f"{verso['versiculo']} {verso['texto']}")
+        return "\n".join(lineas).rstrip() + "\n"
+
+    def dialog_descargar_texto_literal(self, e=None):
+        def descargar(seleccion):
+            claves = expandir_seleccion_biblica(self.libros, seleccion)
+            texto = self._texto_literal_para_descarga(claves)
+            if not texto:
+                self._snack("Seleccione al menos un libro, capítulo o versículo.")
+                return
+
+            total_versiculos = sum(
+                len(capitulo)
+                for libro in self.libros
+                for capitulo in libro.get("capitulos", [])
+            )
+            nombre = (
+                "Santa Biblia - texto literal"
+                if len(claves) == total_versiculos
+                else "Biblia - textos literales seleccionados"
+            )
+            ArchivoLocalService.guardar_texto(
+                self.page,
+                texto,
+                nombre,
+                titulo="Descargar textos literales de la Biblia",
+            )
+
+        SelectorBibliaCuadricula(
+            self.page,
+            self.libros,
+            descargar,
+            titulo="Descargar textos literales",
+            permitir_todo=True,
+        ).abrir()
 
     def dialog_palabras_cordero(self, e=None):
         if not self._puede("biblia_cordero"):

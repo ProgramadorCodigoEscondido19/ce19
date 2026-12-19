@@ -4,6 +4,7 @@ from router import Router
 from services.app_config_service import AppConfigService
 from services.app_paths import AppPaths
 from services.app_startup_service import AppStartupService
+from services.alarma_anio_2000_service import AlarmaAnio2000Service
 from ui.intro import construir_intro
 from ui.tema import APP_NAME, DORADO, PERLA_PANEL, PURPURA_INICIAL, PURPURA_IOS, sol_icono
 
@@ -63,6 +64,7 @@ def main(page: ft.Page):
 
     root = ft.Container(expand=True, clip_behavior=ft.ClipBehavior.HARD_EDGE)
     page.add(root)
+    AlarmaAnio2000Service.inicializar(page)
 
     app_iniciada = {"valor": False}
     selector_niveles_activo = {"valor": False}

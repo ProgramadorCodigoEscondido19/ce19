@@ -3,6 +3,7 @@ import flet as ft
 from services.alfabetos_service import AlfabetosService
 from services.app_config_service import AppConfigService
 from services.app_paths import AppPaths
+from services.alarma_anio_2000_service import AlarmaAnio2000Service
 from ui.compartir import _abrir_url
 from ui.tema import PERLA_BORDE, PERLA_PANEL, PURPURA_IOS
 from ui.dialogos import cerrar_dialogo, mostrar_dialogo
@@ -23,6 +24,46 @@ class AjustesView:
             on_select=self.cambiar_alfabeto,
         )
         self.lista_alfabetos = ft.Column(spacing=8)
+        self.alarma_anio_2000 = AlarmaAnio2000Service.inicializar(page)
+        self.boton_probar_alarma = ft.OutlinedButton(
+            "Escuchar alarma de las 00:00",
+            icon=ft.Icons.PLAY_CIRCLE_OUTLINE,
+            on_click=self._probar_alarma,
+        )
+        self.texto_volumen_voz = ft.Text(
+            f"Voz · {round(self.alarma_anio_2000.volumen_voz * 100)}%",
+            size=12,
+            weight=ft.FontWeight.BOLD,
+        )
+        self.texto_volumen_campanas = ft.Text(
+            f"Campanas · {round(self.alarma_anio_2000.volumen_campanas * 100)}%",
+            size=12,
+            weight=ft.FontWeight.BOLD,
+        )
+        self.barra_volumen_voz = ft.Slider(
+            min=0,
+            max=100,
+            divisions=20,
+            value=self.alarma_anio_2000.volumen_voz * 100,
+            label="{value}%",
+            active_color=PURPURA_IOS,
+            on_change=lambda e: self._mostrar_volumen(
+                self.texto_volumen_voz, "Voz", e.control.value
+            ),
+            on_change_end=self._guardar_volumen_voz,
+        )
+        self.barra_volumen_campanas = ft.Slider(
+            min=0,
+            max=100,
+            divisions=20,
+            value=self.alarma_anio_2000.volumen_campanas * 100,
+            label="{value}%",
+            active_color=PURPURA_IOS,
+            on_change=lambda e: self._mostrar_volumen(
+                self.texto_volumen_campanas, "Campanas", e.control.value
+            ),
+            on_change_end=self._guardar_volumen_campanas,
+        )
         self._recargar()
 
     def _config(self):
@@ -55,6 +96,44 @@ class AjustesView:
             if audio is not None:
                 await audio.pause()
         self.page.update()
+
+    async def _probar_alarma(self, e=None):
+        self.boton_probar_alarma.disabled = True
+        self.boton_probar_alarma.content = "Reproduciendo alarma..."
+        try:
+            self.boton_probar_alarma.update()
+        except (RuntimeError, AssertionError, AttributeError):
+            pass
+        try:
+            reproducida = await self.alarma_anio_2000.reproducir(
+                forzar_campanas=True
+            )
+            if not reproducida:
+                self._snack("La alarma ya se está reproduciendo.")
+        finally:
+            self.boton_probar_alarma.disabled = False
+            self.boton_probar_alarma.content = "Escuchar alarma de las 00:00"
+            try:
+                self.boton_probar_alarma.update()
+            except (RuntimeError, AssertionError, AttributeError):
+                pass
+
+    def _mostrar_volumen(self, texto, nombre, valor):
+        texto.value = f"{nombre} · {round(float(valor or 0))}%"
+        try:
+            texto.update()
+        except (RuntimeError, AssertionError, AttributeError):
+            pass
+
+    def _guardar_volumen_voz(self, e):
+        self.alarma_anio_2000.establecer_volumenes(
+            voz=float(e.control.value or 0) / 100
+        )
+
+    def _guardar_volumen_campanas(self, e):
+        self.alarma_anio_2000.establecer_volumenes(
+            campanas=float(e.control.value or 0) / 100
+        )
 
     def _recargar(self):
         alfabetos = AlfabetosService.listar()
@@ -322,6 +401,33 @@ class AjustesView:
                 fondo,
                 audio,
                 ft.Switch(label="Sonido añeñe al obtener el número 8", value=not datos.get("resultado_8_muted", False), on_change=self._cambiar_sonido_resultado),
+                ft.Container(
+                    padding=ft.Padding(left=4, top=8, right=4, bottom=4),
+                    content=ft.Column(
+                        tight=True,
+                        spacing=0,
+                        controls=[
+                            ft.Text(
+                                "Volumen de la alarma de las 00:00",
+                                size=14,
+                                weight=ft.FontWeight.BOLD,
+                            ),
+                            self.texto_volumen_voz,
+                            self.barra_volumen_voz,
+                            self.texto_volumen_campanas,
+                            self.barra_volumen_campanas,
+                            ft.Text(
+                                "En Android bloqueado, el nivel general también depende del volumen de alarmas del teléfono.",
+                                size=10,
+                                color="#6E6374",
+                            ),
+                        ],
+                    ),
+                ),
+                ft.Row(
+                    wrap=True,
+                    controls=[self.boton_probar_alarma],
+                ),
                 ft.Text("Los cambios visuales se aplican al volver a abrir la pantalla.", size=11, color="#6E6374"),
             ]),
         )

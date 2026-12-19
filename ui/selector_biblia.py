@@ -67,6 +67,7 @@ class SelectorBibliaCuadricula:
         alcances=("versiculos", "capitulos", "libros"),
         alcance_inicial="versiculos",
         controles_extra=None,
+        permitir_todo=False,
     ):
         self.page = page
         self.libros = libros or []
@@ -75,6 +76,7 @@ class SelectorBibliaCuadricula:
         self.alcances = tuple(alcances)
         self.alcance = alcance_inicial if alcance_inicial in self.alcances else self.alcances[0]
         self.controles_extra = list(controles_extra or [])
+        self.permitir_todo = bool(permitir_todo)
         seleccion_inicial = seleccion_inicial or {}
         self.seleccion = {
             "libros": set(seleccion_inicial.get("libros") or []),
@@ -149,6 +151,19 @@ class SelectorBibliaCuadricula:
             self.paso = "capitulos"
         self._renderizar()
 
+    def _alternar_todo(self, e=None):
+        nombres = {
+            str(libro.get("nombre") or "")
+            for libro in self.libros
+            if libro.get("nombre")
+        }
+        todo_marcado = bool(nombres) and nombres.issubset(self.seleccion["libros"])
+        for valores in self.seleccion.values():
+            valores.clear()
+        if not todo_marcado:
+            self.seleccion["libros"].update(nombres)
+        self._renderizar()
+
     def _tocar_capitulo(self, numero):
         clave = clave_capitulo(self.libro_activo, numero)
         if self.alcance == "capitulos":
@@ -194,13 +209,30 @@ class SelectorBibliaCuadricula:
         self.boton_volver.visible = self.paso != "libros"
         if self.paso == "libros":
             self.ruta.value = "Seleccione uno o varios libros" if self.alcance == "libros" else "Elija un libro para continuar"
+            if self.permitir_todo:
+                nombres = {
+                    str(libro.get("nombre") or "")
+                    for libro in self.libros
+                    if libro.get("nombre")
+                }
+                todo_marcado = bool(nombres) and nombres.issubset(
+                    self.seleccion["libros"]
+                )
+                self.rejilla.controls.append(
+                    self._tarjeta(
+                        "TODO",
+                        todo_marcado,
+                        self._alternar_todo,
+                        subtitulo="Biblia completa",
+                    )
+                )
             for libro in self.libros:
                 nombre = str(libro.get("nombre") or "")
                 marcado = nombre in self.seleccion["libros"]
                 if self.alcance == "capitulos":
-                    marcado = any(clave.startswith(nombre + "|") for clave in self.seleccion["capitulos"])
+                    marcado = marcado or any(clave.startswith(nombre + "|") for clave in self.seleccion["capitulos"])
                 elif self.alcance == "versiculos":
-                    marcado = any(clave.startswith(nombre + "|") for clave in self.seleccion["versiculos"])
+                    marcado = marcado or any(clave.startswith(nombre + "|") for clave in self.seleccion["versiculos"])
                 self.rejilla.controls.append(
                     self._tarjeta(
                         nombre,
@@ -214,7 +246,7 @@ class SelectorBibliaCuadricula:
             self.ruta.value = self.libro_activo or "Capítulos"
             for numero in range(1, len(libro.get("capitulos") or []) + 1):
                 clave = clave_capitulo(self.libro_activo, numero)
-                marcado = clave in self.seleccion["capitulos"] or any(
+                marcado = self.libro_activo in self.seleccion["libros"] or clave in self.seleccion["capitulos"] or any(
                     verso.startswith(clave + "|") for verso in self.seleccion["versiculos"]
                 )
                 self.rejilla.controls.append(
@@ -232,10 +264,13 @@ class SelectorBibliaCuadricula:
             self.ruta.value = f"{self.libro_activo} · Capítulo {self.capitulo_activo}"
             for numero in range(1, len(versos) + 1):
                 clave = clave_versiculo(self.libro_activo, self.capitulo_activo, numero)
+                clave_cap = clave_capitulo(self.libro_activo, self.capitulo_activo)
                 self.rejilla.controls.append(
                     self._tarjeta(
                         str(numero),
-                        clave in self.seleccion["versiculos"],
+                        self.libro_activo in self.seleccion["libros"]
+                        or clave_cap in self.seleccion["capitulos"]
+                        or clave in self.seleccion["versiculos"],
                         lambda e, valor=numero: self._tocar_versiculo(valor),
                         ancho=54,
                     )
