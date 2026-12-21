@@ -19,6 +19,8 @@ from services.archivo_local_service import ArchivoLocalService
 from services.app_paths import AppPaths
 from services.alarma_anio_2000_service import (
     AlarmaAnio2000Service,
+    CANAL_NOTIFICACION,
+    construir_audio_alarma,
     construir_audio_voz,
     piezas_frase,
     piezas_numero,
@@ -80,6 +82,9 @@ class RecursosBiblicosTests(unittest.TestCase):
         audio, duracion = construir_audio_voz(844)
         self.assertTrue(audio.startswith(b"RIFF"))
         self.assertGreater(duracion, 1)
+        mezclado, duracion_mezclada = construir_audio_alarma(844, 0.7, 0.5)
+        self.assertTrue(mezclado.startswith(b"RIFF"))
+        self.assertGreaterEqual(duracion_mezclada, 21.7)
 
     def test_alarma_android_programa_medianoche_como_despertador(self):
         page = pagina(390)
@@ -104,6 +109,8 @@ class RecursosBiblicosTests(unittest.TestCase):
         argumentos = notificaciones.schedule.await_args
         self.assertEqual(argumentos.kwargs["match_components"].value, "time")
         self.assertEqual(argumentos.kwargs["schedule_mode"].value, "alarmClock")
+        self.assertEqual(argumentos.kwargs["channel_id"], CANAL_NOTIFICACION)
+        self.assertEqual(CANAL_NOTIFICACION, "alarma_anio_2000_v2")
         self.assertTrue(argumentos.kwargs["options"].android.full_screen_intent)
 
     def test_notas_es_recurso_separado_solo_en_portada_para_todos_los_formatos(self):
@@ -256,6 +263,18 @@ class RecursosBiblicosTests(unittest.TestCase):
                     (70, 100, 140),
                     "El sello circular debe quedar incrustado arriba a la izquierda.",
                 )
+            salida_sin_sello = servicio.componer(
+                fondo,
+                "Porque de tal manera amó Dios al mundo",
+                "Juan 3:16",
+                incluir_sello=False,
+            )
+            with Image.open(salida_sin_sello) as imagen:
+                pixel = imagen.convert("RGB").getpixel((102, 102))
+                self.assertTrue(
+                    all(abs(actual - esperado) <= 2 for actual, esperado in zip(pixel, (70, 100, 140))),
+                    "La imagen debe poder generarse sin el sello circular.",
+                )
             self.assertEqual(salida.suffix.lower(), ".jpg")
             self.assertEqual(servicio.listar(), (fondo,))
             self.assertTrue(servicio.eliminar(fondo))
@@ -275,10 +294,12 @@ class RecursosBiblicosTests(unittest.TestCase):
                     "dorado",
                     58,
                     28,
+                    False,
                 )
                 self.assertEqual(guardada["fondo"], fondo)
                 self.assertEqual(guardada["tamano_texto"], 58)
                 self.assertEqual(guardada["tamano_cita"], 28)
+                self.assertFalse(guardada["incluir_sello"])
                 self.assertEqual(servicio.cargar_predeterminada(), guardada)
 
     def test_creador_incluye_tres_fuentes_y_cuatro_colores(self):
@@ -606,7 +627,7 @@ class ControlesVisualesTests(unittest.TestCase):
             },
         ), \
              patch("vistas.tiempo.AppConfigService.guardar_json") as guardar, \
-             patch("vistas.tiempo.fa.Audio", return_value=audio):
+             patch("vistas.tiempo.fa.Audio", return_value=audio) as crear_audio:
             vista = TiempoView(page, router)
             vista._alternar_sonido_reloj()
             vista._audio_reloj_cargado = True
@@ -615,6 +636,7 @@ class ControlesVisualesTests(unittest.TestCase):
         self.assertTrue(vista.sonido_reloj_activo)
         self.assertEqual(vista.boton_sonido_reloj.icon, ft.Icons.VOLUME_UP)
         self.assertEqual(page.services, [audio])
+        self.assertTrue(crear_audio.call_args.kwargs["src"].startswith(b"RIFF"))
         audio.play.assert_awaited_once_with(position=0)
         self.assertTrue(guardar.call_args.args[1]["tiempo_sonido_reloj_activo"])
 

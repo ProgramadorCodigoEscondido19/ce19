@@ -163,9 +163,10 @@ def construir_intro(page, on_ingresar):
 
     if fa is not None:
         try:
+            audio_src = (AppPaths.ASSETS / INTRO_AUDIO).read_bytes()
             audio_intro = fa.Audio(
-                src=INTRO_AUDIO,
-                autoplay=not audio_muted["valor"],
+                src=audio_src,
+                autoplay=False,
                 volume=0 if audio_muted["valor"] else 0.68,
                 release_mode=fa.ReleaseMode.LOOP,
             )

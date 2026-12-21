@@ -5208,6 +5208,7 @@ class BibliaView:
             "color": "blanco",
             "tamano_texto": 52,
             "tamano_cita": 30,
+            "incluir_sello": True,
         }
         seleccion = {
             "libros": [],
@@ -5293,6 +5294,10 @@ class BibliaView:
             divisions=20,
             value=valores_iniciales["tamano_cita"],
             label="{value}",
+        )
+        incluir_sello = ft.Checkbox(
+            label="Incluir sello Código Escondido 19",
+            value=bool(valores_iniciales.get("incluir_sello", True)),
         )
         dialogo = None
 
@@ -5569,6 +5574,7 @@ class BibliaView:
                     tamano=tamano.value,
                     tamano_cita=tamano_cita.value,
                     posicion="centro",
+                    incluir_sello=bool(incluir_sello.value),
                 )
             except (OSError, ValueError, RuntimeError) as error:
                 mostrar_estado(f"No se pudo crear la imagen: {error}", error=True)
@@ -5839,6 +5845,7 @@ class BibliaView:
                         tamano,
                         ft.Text("Tamaño de la cita bíblica", size=12),
                         tamano_cita,
+                        incluir_sello,
                         estado_visible,
                         navegacion(
                             mostrar_atras=True,
@@ -5918,6 +5925,7 @@ class BibliaView:
                             color.value,
                             tamano.value,
                             tamano_cita.value,
+                            bool(incluir_sello.value),
                         )
                     except (OSError, ValueError, TypeError) as error:
                         mostrar_estado(str(error), error=True)

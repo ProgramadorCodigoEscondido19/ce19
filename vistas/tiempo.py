@@ -626,13 +626,17 @@ class TiempoView:
             await self._aplicar_estado_sonido_reloj()
 
         self._audio_reloj = fa.Audio(
-            src="reloj_tic_tac_loop.wav",
+            src=(AppPaths.ASSETS / "reloj_tic_tac_loop.wav").read_bytes(),
             autoplay=False,
             volume=0.52,
             release_mode=fa.ReleaseMode.LOOP,
             on_loaded=al_cargar,
         )
         self.page.services.append(self._audio_reloj)
+        try:
+            self.page.update()
+        except (RuntimeError, AssertionError, AttributeError):
+            pass
 
     async def _aplicar_estado_sonido_reloj(self):
         if self._audio_reloj is None or not self._audio_reloj_cargado:

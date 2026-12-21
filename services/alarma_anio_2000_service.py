@@ -1,4 +1,5 @@
 import asyncio
+from array import array
 from datetime import datetime, time, timedelta
 from importlib.resources import files
 import io
@@ -37,8 +38,9 @@ CLAVE_ULTIMA_ALARMA = "tiempo_ultima_alarma_anio_2000"
 CLAVE_VOLUMEN_VOZ = "tiempo_volumen_voz_alarma"
 CLAVE_VOLUMEN_CAMPANAS = "tiempo_volumen_campanas_alarma"
 ID_NOTIFICACION = 200011
-CANAL_NOTIFICACION = "alarma_anio_2000"
+CANAL_NOTIFICACION = "alarma_anio_2000_v2"
 DURACION_CAMPANAS = 21.75
+RETRASO_VOZ_SEGUNDOS = 1.2
 _SPRITE_VOZ = None
 
 
@@ -89,6 +91,49 @@ def construir_audio_voz(dias):
             inicio, longitud = RANGOS_VOZ[clave]
             audio.writeframesraw(_SPRITE_VOZ[inicio : inicio + longitud])
     return salida.getvalue(), sum(DURACIONES_VOZ[clave] for clave in claves)
+
+
+def _leer_pcm_mono_16(datos):
+    with wave.open(io.BytesIO(datos), "rb") as audio:
+        if (
+            audio.getnchannels() != 1
+            or audio.getsampwidth() != 2
+            or audio.getframerate() != FRECUENCIA_VOZ
+            or audio.getcomptype() != "NONE"
+        ):
+            raise ValueError("El audio de la alarma debe ser PCM mono de 16 bits a 22050 Hz.")
+        muestras = array("h")
+        muestras.frombytes(audio.readframes(audio.getnframes()))
+        return muestras
+
+
+def construir_audio_alarma(dias, volumen_voz=1.0, volumen_campanas=0.9):
+    voz, _ = construir_audio_voz(dias)
+    if not voz:
+        return None, 0.0
+    campanas = _leer_pcm_mono_16(
+        (AppPaths.ASSETS / "alarma_anio_2000_campanas.wav").read_bytes()
+    )
+    voz_muestras = _leer_pcm_mono_16(voz)
+    retraso = round(FRECUENCIA_VOZ * RETRASO_VOZ_SEGUNDOS)
+    total = max(len(campanas), retraso + len(voz_muestras))
+    mezcla = array("h", [0]) * total
+    volumen_campanas = max(0.0, min(1.0, float(volumen_campanas)))
+    volumen_voz = max(0.0, min(1.0, float(volumen_voz)))
+
+    for indice, muestra in enumerate(campanas):
+        mezcla[indice] = round(muestra * volumen_campanas)
+    for indice, muestra in enumerate(voz_muestras, start=retraso):
+        combinado = mezcla[indice] + round(muestra * volumen_voz)
+        mezcla[indice] = max(-32768, min(32767, combinado))
+
+    salida = io.BytesIO()
+    with wave.open(salida, "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(FRECUENCIA_VOZ)
+        audio.writeframes(mezcla.tobytes())
+    return salida.getvalue(), total / FRECUENCIA_VOZ
 
 
 class AlarmaAnio2000Service:
@@ -262,57 +307,40 @@ class AlarmaAnio2000Service:
         self._reproduciendo = True
         ahora = ahora or datetime.now()
         dias = self.dias_restantes(ahora)
-        campanas = None
-        inicio = asyncio.get_running_loop().time()
+        datos, duracion = construir_audio_alarma(
+            dias,
+            volumen_voz=self.volumen_voz,
+            volumen_campanas=self.volumen_campanas,
+        )
+        if not datos:
+            self._reproduciendo = False
+            return False
+        cargado = asyncio.Event()
+        reproductor = fa.Audio(
+            src=datos,
+            autoplay=False,
+            volume=1.0,
+            release_mode=fa.ReleaseMode.RELEASE,
+            on_loaded=lambda e: cargado.set(),
+        )
+        self.page.services.append(reproductor)
         try:
-            if forzar_campanas or not self._es_android():
-                campanas = fa.Audio(
-                    src="alarma_anio_2000_campanas.wav",
-                    autoplay=True,
-                    volume=self.volumen_campanas,
-                    release_mode=fa.ReleaseMode.RELEASE,
-                )
-                self.page.services.append(campanas)
-                try:
-                    self.page.update()
-                except (RuntimeError, AssertionError, AttributeError):
-                    pass
-            await asyncio.sleep(1.2)
-            await self._reproducir_voz(dias)
-            if campanas is not None:
-                transcurrido = asyncio.get_running_loop().time() - inicio
-                await asyncio.sleep(max(0, DURACION_CAMPANAS - transcurrido))
+            try:
+                self.page.update()
+            except (RuntimeError, AssertionError, AttributeError):
+                pass
+            try:
+                await asyncio.wait_for(cargado.wait(), timeout=4)
+            except asyncio.TimeoutError:
+                pass
+            await reproductor.play(position=0)
+            await asyncio.sleep(duracion)
             return True
         finally:
-            if campanas is not None and campanas in self.page.services:
-                self.page.services.remove(campanas)
+            if reproductor in self.page.services:
+                self.page.services.remove(reproductor)
             self._reproduciendo = False
             try:
                 self.page.update()
             except (RuntimeError, AssertionError, AttributeError):
                 pass
-
-    async def _reproducir_voz(self, dias):
-        datos, duracion = construir_audio_voz(dias)
-        if not datos:
-            return
-        reproductor = fa.Audio(
-            src=datos,
-            autoplay=False,
-            volume=self.volumen_voz,
-            release_mode=fa.ReleaseMode.RELEASE,
-        )
-        self.page.services.append(reproductor)
-        try:
-            self.page.update()
-        except (RuntimeError, AssertionError, AttributeError):
-            pass
-        try:
-            await asyncio.sleep(0.2)
-            await reproductor.play(position=0)
-            await asyncio.sleep(duracion)
-        except Exception:
-            pass
-        finally:
-            if reproductor in self.page.services:
-                self.page.services.remove(reproductor)

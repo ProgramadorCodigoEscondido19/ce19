@@ -170,11 +170,19 @@ ARCHIVOS_REQUERIDOS_ANDROID_APP_ZIP = [
     "services/exportador_circulo_biblico.pyc",
     "services/contenido_biblia_service.pyc",
     "services/palabras_jesus_service.pyc",
+    "services/alarma_anio_2000_service.pyc",
+    "services/alarma_voz_duraciones.pyc",
+    "services/alarma_voz_sprite.bin",
     "ui/leyenda_colores.pyc",
+    "ui/intro.pyc",
     "ui/selector_pdf_arcoiris.pyc",
+    "vistas/tiempo.pyc",
     "datos/biblia_rvr1960.json.gz",
     "datos/palabras_jesus.json.gz",
+    "assets/alarma_anio_2000_campanas.wav",
     "assets/icon.png",
+    "assets/reloj_tic_tac_loop.wav",
+    "assets/santo_santo_intro_loop.mp3",
     *RECURSOS_CONTENIDO_BIBLIA,
 ]
 MARCADORES_REQUERIDOS_APP_ZIP = {
@@ -823,7 +831,9 @@ def validar_apk_android(apk_path, build_number_esperado=None):
         if app_zip not in nombres:
             raise RuntimeError(f"Falta {app_zip} dentro del APK")
         validar_app_zip_bytes(paquete.read(app_zip), app_zip, plataforma="android")
-        modulos_requeridos = ("certifi", "flet", "flet_audio", "httpx", "PIL")
+        modulos_requeridos = (
+            "certifi", "flet", "flet_audio", "flet_notifications", "httpx", "PIL"
+        )
         for arquitectura in ("arm64-v8a", "armeabi-v7a", "x86_64"):
             bundle = f"lib/{arquitectura}/libpythonsitepackages.so"
             if bundle not in nombres:
@@ -888,6 +898,10 @@ def reconstruir_apk_android_con_app_zip_actualizado():
     ]
     entorno = os.environ.copy()
     entorno["SERIOUS_PYTHON_SITE_PACKAGES"] = str(ROOT / "build" / "site-packages")
+    java_android = Path(r"C:\Program Files\Android\Android Studio\jbr")
+    if java_android.is_dir():
+        entorno["JAVA_HOME"] = str(java_android)
+        entorno["PATH"] = str(java_android / "bin") + os.pathsep + entorno.get("PATH", "")
     gradle = flutter_dir / "android" / "gradlew.bat"
     if gradle.exists():
         subprocess.run(
@@ -906,6 +920,48 @@ def reconstruir_apk_android_con_app_zip_actualizado():
     resultado = subprocess.run(comando, cwd=flutter_dir, env=entorno)
     if resultado.returncode != 0:
         raise RuntimeError("No se pudo reconstruir el APK Android con el app.zip corregido.")
+
+
+def finalizar_android_con_audio_y_alarma():
+    flutter_dir = ROOT / "build" / "flutter"
+    android_dir = flutter_dir / "android"
+    gradle = android_dir / "gradlew.bat"
+    parche = ROOT / "env" / "Scripts" / "flet-notifications-patch.exe"
+    if not gradle.exists() or not parche.exists():
+        raise RuntimeError("Faltan las herramientas para completar la alarma Android.")
+    java_android = Path(r"C:\Program Files\Android\Android Studio\jbr")
+    entorno = os.environ.copy()
+    entorno["SERIOUS_PYTHON_SITE_PACKAGES"] = str(ROOT / "build" / "site-packages")
+    if java_android.is_dir():
+        entorno["JAVA_HOME"] = str(java_android)
+        entorno["PATH"] = str(java_android / "bin") + os.pathsep + entorno.get("PATH", "")
+
+    resultado = subprocess.run(
+        [str(parche), "--project-root", str(flutter_dir)],
+        cwd=ROOT,
+        env=entorno,
+    )
+    if resultado.returncode != 0:
+        raise RuntimeError("No se pudo integrar la alarma nativa de Android.")
+
+    recursos = android_dir / "app" / "src" / "main" / "res" / "raw"
+    recursos.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(
+        ROOT / "android_resources" / "raw" / "alarma_anio_2000.wav",
+        recursos / "alarma_anio_2000.wav",
+    )
+    shutil.copy2(
+        ROOT / "android_resources" / "raw" / "keep.xml",
+        recursos / "keep.xml",
+    )
+
+    resultado = subprocess.run(
+        [str(gradle), "assembleRelease"],
+        cwd=android_dir,
+        env=entorno,
+    )
+    if resultado.returncode != 0:
+        raise RuntimeError("No se pudo compilar Android con los sonidos integrados.")
 
 
 def copiar_salida_android():
@@ -1020,6 +1076,16 @@ def main(opcion=None):
     entorno["TERM"] = "dumb"
     resultado = subprocess.run(comando, env=entorno, cwd=ROOT)
     codigo = resultado.returncode
+    android_finalizado = False
+
+    if destino == "apk" and codigo != 0:
+        print("\nCompletando la configuración nativa de audio y alarma Android...")
+        try:
+            finalizar_android_con_audio_y_alarma()
+            codigo = 0
+            android_finalizado = True
+        except RuntimeError as error:
+            print(f"\nNo se pudo completar Android: {error}")
 
     if destino == "windows":
         print("\nGenerando y compilando el icono Windows multirresolución...")
@@ -1039,6 +1105,8 @@ def main(opcion=None):
             else:
                 print(f"\nListo. Revise la carpeta build/{destino}.")
         elif destino == "apk":
+            if not android_finalizado:
+                finalizar_android_con_audio_y_alarma()
             apk_path = copiar_salida_android()
             if apk_path:
                 print(f"\nListo. APK: {apk_path}")

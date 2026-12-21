@@ -121,6 +121,7 @@ class ImagenVersiculoService:
             "color": color,
             "tamano_texto": tamano_texto,
             "tamano_cita": tamano_cita,
+            "incluir_sello": bool(datos.get("incluir_sello", True)),
         }
 
     def guardar_predeterminada(
@@ -130,6 +131,7 @@ class ImagenVersiculoService:
         color,
         tamano_texto,
         tamano_cita,
+        incluir_sello=True,
     ):
         fondo = Path(fondo).resolve()
         if fondo.parent != self.carpeta.resolve() or not fondo.is_file():
@@ -149,6 +151,7 @@ class ImagenVersiculoService:
             "color": color,
             "tamano_texto": tamano_texto,
             "tamano_cita": tamano_cita,
+            "incluir_sello": bool(incluir_sello),
         }
         AppConfigService.guardar_json(AppPaths.CONFIG_APP, datos_app)
         return self.cargar_predeterminada()
@@ -209,6 +212,7 @@ class ImagenVersiculoService:
         tamano=52,
         tamano_cita=None,
         posicion="centro",
+        incluir_sello=True,
     ):
         Image, ImageDraw, _ImageFont, ImageOps = self._pil()
         fondo = Path(fondo)
@@ -219,7 +223,7 @@ class ImagenVersiculoService:
             imagen = ImageOps.fit(imagen, (1080, 1920), method=Image.Resampling.LANCZOS)
 
         sello_ruta = AppPaths.ASSETS / "icon.png"
-        if sello_ruta.exists():
+        if incluir_sello and sello_ruta.exists():
             with Image.open(sello_ruta) as sello_original:
                 sello = ImageOps.contain(
                     sello_original.convert("RGBA"),
