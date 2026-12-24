@@ -157,11 +157,7 @@ def _bounds(objetos):
 
 
 def renderizar_lienzo_png_base64(lienzo, ancho=900, alto=520):
-    fondo = _hex_rgb(lienzo.get("fondo", "#FFFFFF"))
-    objetos = lienzo.get("objetos", [])
-    pixeles = bytearray(fondo * ancho * alto)
-
-    min_x, min_y, max_x, max_y = _bounds(objetos)
+    min_x, min_y, max_x, max_y = _bounds(lienzo.get("objetos", []))
     margen = 24
     escala = min(
         (ancho - margen * 2) / max(max_x - min_x, 1),
@@ -169,13 +165,18 @@ def renderizar_lienzo_png_base64(lienzo, ancho=900, alto=520):
         1.0,
     )
 
-    def p(punto):
-        return (
-            (punto[0] - min_x) * escala + margen,
-            (punto[1] - min_y) * escala + margen,
-        )
+    origen = min_x - margen / escala, min_y - margen / escala
+    return _png_base64(ancho, alto, _rasterizar_lienzo(lienzo, ancho, alto, origen, escala))
 
-    for objeto in objetos:
+
+def _rasterizar_lienzo(lienzo, ancho, alto, origen, escala):
+    fondo = _hex_rgb(lienzo.get("fondo", "#FFFFFF"))
+    pixeles = bytearray(bytes(fondo) * ancho * alto)
+
+    def p(punto):
+        return (punto[0] - origen[0]) * escala, (punto[1] - origen[1]) * escala
+
+    for objeto in lienzo.get("objetos", []):
         tipo = objeto.get("tipo")
         color_hex = objeto.get("color", "#111111")
         color = _hex_rgb(color_hex)
@@ -183,7 +184,19 @@ def renderizar_lienzo_png_base64(lienzo, ancho=900, alto=520):
         grosor = max(objeto.get("grosor", 3) * escala, 1)
         grosor_borde = grosor + 4 * escala
 
-        if tipo == "trazo":
+        if tipo == "relleno_zona":
+            for x, y, derecha, abajo in rectangulos_relleno(objeto):
+                x, y = p((x, y))
+                derecha, abajo = p((derecha, abajo))
+                x0, x1 = max(0, math.ceil(x)), min(ancho, math.ceil(derecha))
+                y0, y1 = max(0, math.ceil(y)), min(alto, math.ceil(abajo))
+                if x0 < x1:
+                    fila = bytes(color) * (x1 - x0)
+                    for fila_y in range(y0, y1):
+                        inicio = (fila_y * ancho + x0) * 3
+                        pixeles[inicio:inicio + len(fila)] = fila
+
+        elif tipo == "trazo":
             puntos = objeto.get("puntos", [])
 
             if len(puntos) == 1:
@@ -466,7 +479,72 @@ def renderizar_lienzo_png_base64(lienzo, ancho=900, alto=520):
             _linea(pixeles, ancho, alto, x, y, x, y + alto_texto, grosor, color)
             _linea(pixeles, ancho, alto, x + ancho_texto, y, x + ancho_texto, y + alto_texto, grosor, color)
 
-    return _png_base64(ancho, alto, pixeles)
+    return pixeles
+
+
+def rectangulos_relleno(objeto):
+    origen_x, origen_y = objeto["desde"]
+    paso = objeto["paso"]
+    for y, izquierda, derecha in objeto["franjas"]:
+        yield (
+            origen_x + izquierda * paso, origen_y + y * paso,
+            origen_x + derecha * paso, origen_y + (y + 1) * paso,
+        )
+
+
+def calcular_relleno_zona(lienzo, punto, color, limites):
+    """Busca la región conectada por filas. Descarta regiones abiertas al borde."""
+    x0, y0, x1, y1 = limites
+    escala = min(1.0, 1200 / max(x1 - x0, y1 - y0, 1))
+    ancho, alto = math.ceil((x1 - x0) * escala) + 1, math.ceil((y1 - y0) * escala) + 1
+    x, y = round((punto[0] - x0) * escala), round((punto[1] - y0) * escala)
+    if not (0 < x < ancho - 1 and 0 < y < alto - 1):
+        return None
+    pixeles = _rasterizar_lienzo(lienzo, ancho, alto, (x0, y0), escala)
+    origen = (y * ancho + x) * 3
+    buscado = pixeles[origen:origen + 3]
+    nuevo = bytes(_hex_rgb(color))
+    if buscado == nuevo:
+        return None
+
+    def coincide(columna, fila):
+        inicio = (fila * ancho + columna) * 3
+        return pixeles[inicio:inicio + 3] == buscado
+
+    pendientes = [(x, y)]
+    franjas = []
+    while pendientes:
+        x, y = pendientes.pop()
+        if not coincide(x, y):
+            continue
+        izquierda, derecha = x, x + 1
+        while izquierda > 0 and coincide(izquierda - 1, y):
+            izquierda -= 1
+        while derecha < ancho and coincide(derecha, y):
+            derecha += 1
+        if izquierda == 0 or derecha == ancho or y in (0, alto - 1):
+            return None
+        inicio = (y * ancho + izquierda) * 3
+        pixeles[inicio:(y * ancho + derecha) * 3] = nuevo * (derecha - izquierda)
+        franjas.append((y, izquierda, derecha))
+        for vecina in (y - 1, y + 1):
+            inicio_tramo = True
+            for columna in range(izquierda, derecha):
+                libre = coincide(columna, vecina)
+                if libre and inicio_tramo:
+                    pendientes.append((columna, vecina))
+                inicio_tramo = not libre
+
+    min_x = min(izquierda for _, izquierda, _ in franjas)
+    min_y = min(y for y, _, _ in franjas)
+    max_x = max(derecha for _, _, derecha in franjas)
+    max_y = max(y for y, _, _ in franjas) + 1
+    return {
+        "tipo": "relleno_zona", "color": color, "paso": 1 / escala,
+        "desde": (x0 + (min_x - 0.5) / escala, y0 + (min_y - 0.5) / escala),
+        "hasta": (x0 + (max_x - 0.5) / escala, y0 + (max_y - 0.5) / escala),
+        "franjas": [(y - min_y, izq - min_x, der - min_x) for y, izq, der in franjas],
+    }
 
 
 def convertir_png_base64_a_jpg_base64(imagen_png_base64, calidad=88):

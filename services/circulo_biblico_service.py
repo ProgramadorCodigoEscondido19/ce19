@@ -3,7 +3,7 @@
 from logica.analizador_colores import analizar_codigo_visual
 from logica.circulo_biblico import (
     ALCANCE_BIBLIA, ALCANCE_CAPITULO, ALCANCE_LIBRO, ALCANCE_VERSICULO,
-    ModeloAro, anillo_dividido, anillo_solido, reducir_a_un_digito,
+    ModeloAro, anillo_dividido, anillo_solido, color_para_numero, reducir_a_un_digito,
 )
 from services.biblia_service import BibliaService
 
@@ -36,7 +36,7 @@ class CirculoBiblicoService:
             ALCANCE_BIBLIA, "biblia-completa", "BIBLIA COMPLETA", f"{cantidad} libros",
             anillo_solido("Cantidad total de libros", cantidad, f"{cantidad} → {primera_suma} → {reduccion}", valor_borde=cantidad),
             anillo_dividido("Libros según su número", cantidad, "L", valor_borde=cantidad),
-            "BORDE: TOTAL DE LIBROS", "INTERIOR: LIBROS",
+            str(cantidad),
         )
 
     @classmethod
@@ -48,12 +48,12 @@ class CirculoBiblicoService:
             f"Libro {numero_libro} · {len(capitulos)} capítulos",
             anillo_dividido("Número del libro", numero_libro, "L", valor_borde=numero_libro),
             anillo_dividido("Capítulos", len(capitulos), "C", valor_borde=len(capitulos)),
-            f"BORDE: LIBRO {numero_libro}", "INTERIOR: CAPÍTULOS",
+            str(numero_libro),
         )
 
     @classmethod
     def modelo_capitulo(cls, nombre, capitulo):
-        libro, _ = cls._libro(nombre)
+        libro, numero_libro = cls._libro(nombre)
         capitulos = libro.get("capitulos", [])
         capitulo = int(capitulo)
         if capitulo < 1 or capitulo > len(capitulos):
@@ -62,17 +62,15 @@ class CirculoBiblicoService:
         return ModeloAro(
             ALCANCE_CAPITULO, f"capitulo-{nombre}-{capitulo}", f"{nombre.upper()} {capitulo}",
             f"{len(capitulos)} capítulos · capítulo {capitulo}: {cantidad_versiculos} versículos",
-            anillo_dividido(
-                "Número del capítulo", capitulo, "C",
-                valor_borde=len(capitulos) if capitulo > 1 else None,
-            ),
-            anillo_dividido("Versículos del capítulo", cantidad_versiculos, "V", valor_borde=cantidad_versiculos),
-            f"BORDE: CAPÍTULO {capitulo}", "INTERIOR: VERSÍCULOS",
+            anillo_solido("Número del capítulo", capitulo, f"C{capitulo}"),
+            anillo_dividido("Versículos del capítulo", cantidad_versiculos, "V", valor_borde=capitulo),
+            f"C{capitulo}",
+            bordes_externos=(color_para_numero(numero_libro),),
         )
 
     @classmethod
     def modelo_versiculo(cls, nombre, capitulo, versiculo):
-        cls._libro(nombre)
+        _, numero_libro = cls._libro(nombre)
         capitulo, versiculo = int(capitulo), int(versiculo)
         texto = BibliaService.obtener_versiculo(nombre, capitulo, versiculo)
         if not texto:
@@ -83,19 +81,19 @@ class CirculoBiblicoService:
         analisis = analizar_codigo_visual(texto)
         suma = int(analisis.get("total_codigo", 0))
         cifras = [int(cifra) for cifra in str(abs(suma))] or [0]
-        pasos = " → ".join(str(valor) for valor in analisis.get("pasos_reduccion", []))
         return ModeloAro(
             ALCANCE_VERSICULO, f"versiculo-{nombre}-{capitulo}-{versiculo}",
             f"{nombre.upper()} {capitulo}:{versiculo}",
             f"Versículo {versiculo} · suma del texto: {suma} → {analisis['resultado_final']}",
             # El borde exterior representa el número del versículo elegido,
             # no la cantidad total de versículos del capítulo.
-            anillo_dividido("Número de versículo", versiculo, "V", valor_borde=versiculo),
+            anillo_solido("Número de versículo", versiculo, f"V{versiculo}"),
             anillo_dividido(
                 "Cifras de la suma alfabética", len(cifras), "D", valores=cifras,
-                etiquetas=[f"D{cifra}" for cifra in cifras], valor_borde=suma,
+                etiquetas=[f"D{cifra}" for cifra in cifras], valor_borde=capitulo,
             ),
-            f"BORDE: VERSÍCULO {versiculo}", "INTERIOR: CIFRAS DE LA SUMA", f"Reducción: {pasos}",
+            str(abs(suma)),
+            bordes_externos=(color_para_numero(capitulo), color_para_numero(numero_libro)),
         )
 
     @classmethod

@@ -30,17 +30,11 @@ from ui.tema import (
     MARRON,
     NEGRO,
     PERLA_BORDE,
-    PERLA_PANEL,
-    PERLA_PURPURA,
-    SUPERFICIE_PERLADA,
-    TEXTO_PRINCIPAL,
-    TEXTO_SECUNDARIO,
     PURPURA_IOS,
     sombra_suave,
 )
 
 
-CARD_BLANCO = SUPERFICIE_PERLADA
 BORDE_SUAVE = PERLA_BORDE
 COLOR_ICONOS = {
     "NEGRO": "\u2B1B",
@@ -114,7 +108,7 @@ class AnalizadorColoresView:
             content_padding=ft.Padding(left=14, top=14, right=52, bottom=14),
             border_radius=18,
             filled=True,
-            bgcolor="#FCFAFF",
+            bgcolor=ft.Colors.SURFACE,
             border_color=PERLA_BORDE,
             focused_border_color=PURPURA_IOS,
             on_focus=lambda e: self._preparar_entrada_texto(e.control),
@@ -122,7 +116,7 @@ class AnalizadorColoresView:
         )
         self.boton_copiar_texto = ft.IconButton(
             icon=ft.Icons.CONTENT_COPY,
-            icon_color=TEXTO_PRINCIPAL,
+            icon_color=ft.Colors.ON_SURFACE,
             icon_size=21,
             tooltip="Copiar texto ingresado",
             on_click=self._copiar_texto_entrada,
@@ -169,7 +163,7 @@ class AnalizadorColoresView:
         return ft.Container(
             expand=expand,
             padding=padding,
-            bgcolor=CARD_BLANCO,
+            bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
             border=ft.Border.all(1, BORDE_SUAVE),
             border_radius=20,
             shadow=sombra_suave(0.055, 18, 0, 6),
@@ -196,7 +190,7 @@ class AnalizadorColoresView:
                 width=46,
                 height=46,
                 alignment=ft.Alignment(0, 0),
-                bgcolor=ft.Colors.with_opacity(0.82, BLANCO),
+                bgcolor=ft.Colors.SURFACE,
                 border=ft.Border.all(1, BORDE_SUAVE),
                 border_radius=12,
                 shadow=sombra_suave(0.06, 12, 0, 3),
@@ -307,7 +301,7 @@ class AnalizadorColoresView:
                 controls=[
                     ft.Text(
                         "Ingrese la fecha usando únicamente números.",
-                        color=TEXTO_SECUNDARIO,
+                        color=ft.Colors.ON_SURFACE_VARIANT,
                     ),
                     ft.Row(
                         tight=True,
@@ -342,8 +336,7 @@ class AnalizadorColoresView:
             self.libros_datos,
             self._importar_seleccion_cuadricula,
             titulo="Importar fragmentos de Biblia",
-            alcances=("versiculos", "capitulos", "libros"),
-            alcance_inicial="versiculos",
+            accion="Importar",
         )
         self._selector_importacion.abrir()
 
@@ -389,7 +382,7 @@ class AnalizadorColoresView:
             "Vista de CODICOLOR",
             size=self.tamano_vista,
             weight=ft.FontWeight.BOLD,
-            color=TEXTO_PRINCIPAL,
+            color=ft.Colors.ON_SURFACE,
             text_align=ft.TextAlign.CENTER,
         )
 
@@ -436,9 +429,9 @@ class AnalizadorColoresView:
                         ft.Row(
                             vertical_alignment=ft.CrossAxisAlignment.CENTER,
                             controls=[
-                                ft.Text("8", color=TEXTO_SECUNDARIO),
+                                ft.Text("8", color=ft.Colors.ON_SURFACE_VARIANT),
                                 ft.Container(expand=True, content=barra),
-                                ft.Text("22", color=TEXTO_SECUNDARIO),
+                                ft.Text("22", color=ft.Colors.ON_SURFACE_VARIANT),
                             ],
                         ),
                         valor_actual,
@@ -465,7 +458,7 @@ class AnalizadorColoresView:
         return ft.Container(
             expand=True,
             padding=4,
-            bgcolor=ft.Colors.with_opacity(0.93, BLANCO),
+            bgcolor=ft.Colors.SURFACE,
             border=ft.Border.all(1, PERLA_BORDE),
             border_radius=10,
             content=self.panel_resultado,
@@ -493,7 +486,7 @@ class AnalizadorColoresView:
                     width=self._tam(38, 34),
                     height=self._tam(38, 34),
                     alignment=ft.Alignment(0, 0),
-                    bgcolor=PERLA_PURPURA,
+                    bgcolor=ft.Colors.SECONDARY_CONTAINER,
                     border_radius=10,
                     content=ft.IconButton(
                         icon=ft.Icons.ARROW_BACK,
@@ -518,7 +511,7 @@ class AnalizadorColoresView:
                     expand=True,
                     size=self._tam(19, 16),
                     weight=ft.FontWeight.BOLD,
-                    color=TEXTO_PRINCIPAL,
+                    color=ft.Colors.ON_SURFACE,
                 ),
             ]
         )
@@ -553,7 +546,7 @@ class AnalizadorColoresView:
                         controls=[
                             ft.Text(
                                 "Escriba el texto o impórtelo desde la Santa Biblia.",
-                                color=TEXTO_SECUNDARIO,
+                                color=ft.Colors.ON_SURFACE_VARIANT,
                                 text_align=ft.TextAlign.CENTER,
                             ),
                             self.campo_texto_con_copia,
@@ -619,7 +612,7 @@ class AnalizadorColoresView:
             return
         await asyncio.sleep(1)
         self.boton_copiar_texto.icon = ft.Icons.CONTENT_COPY
-        self.boton_copiar_texto.icon_color = TEXTO_PRINCIPAL
+        self.boton_copiar_texto.icon_color = ft.Colors.ON_SURFACE
         try:
             self.boton_copiar_texto.update()
         except (RuntimeError, AssertionError):
@@ -710,7 +703,7 @@ class AnalizadorColoresView:
                             ft.Text(
                                 "Analizando el texto completo…",
                                 weight=ft.FontWeight.BOLD,
-                                color=TEXTO_SECUNDARIO,
+                                color=ft.Colors.ON_SURFACE_VARIANT,
                             ),
                         ],
                     )
@@ -868,7 +861,7 @@ class AnalizadorColoresView:
                 tarjetas_resultado.append(
                     ft.Container(
                         padding=self._tam(14, 9),
-                        bgcolor=PERLA_PANEL,
+                        bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
                         border=ft.Border.all(1, PERLA_BORDE),
                         border_radius=14,
                         content=ft.Column(
@@ -880,7 +873,7 @@ class AnalizadorColoresView:
                                     nombre,
                                     size=self._tam(18, 14),
                                     weight=ft.FontWeight.BOLD,
-                                    color=TEXTO_PRINCIPAL,
+                                    color=ft.Colors.ON_SURFACE,
                                     text_align=ft.TextAlign.CENTER,
                                 ),
                                 self._resumen_resultados_compacto(resultado),
@@ -915,7 +908,7 @@ class AnalizadorColoresView:
             width=self._tam(220 if not self.responsive.is_mobile() else 154, 138),
             height=self._tam(116 if not self.responsive.is_mobile() else 104, 90),
             padding=self._tam(12, 8),
-            bgcolor=PERLA_PANEL,
+            bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
             border=ft.Border.all(1, PERLA_BORDE),
             border_radius=14,
             ink=True,
@@ -937,13 +930,13 @@ class AnalizadorColoresView:
                     ft.Text(
                         titulo,
                         weight=ft.FontWeight.BOLD,
-                        color=TEXTO_PRINCIPAL,
+                        color=ft.Colors.ON_SURFACE,
                         text_align=ft.TextAlign.CENTER,
                     ),
                     ft.Text(
                         subtitulo,
                         size=self._tam(11, 9),
-                        color=TEXTO_SECUNDARIO,
+                        color=ft.Colors.ON_SURFACE_VARIANT,
                         text_align=ft.TextAlign.CENTER,
                         max_lines=2,
                         overflow=ft.TextOverflow.ELLIPSIS,
@@ -986,7 +979,7 @@ class AnalizadorColoresView:
                             ft.Text(
                                 resultado.get("diccionario_nombre", "ABC Bíblico"),
                                 weight=ft.FontWeight.BOLD,
-                                color=TEXTO_SECUNDARIO,
+                                color=ft.Colors.ON_SURFACE_VARIANT,
                             ),
                             ft.Row(
                                 wrap=True,
@@ -1083,7 +1076,7 @@ class AnalizadorColoresView:
 
         return ft.Container(
             padding=10,
-            bgcolor=ft.Colors.WHITE,
+            bgcolor=ft.Colors.SURFACE,
             border=ft.Border.all(1, PERLA_BORDE),
             border_radius=14,
             content=ft.Row(
@@ -1126,7 +1119,7 @@ class AnalizadorColoresView:
                                 f": {cantidad} {'vez' if int(cantidad) == 1 else 'veces'}",
                                 size=self._tam(14, 10),
                                 weight=ft.FontWeight.BOLD,
-                                color=TEXTO_PRINCIPAL,
+                                color=ft.Colors.ON_SURFACE,
                             ),
                         ],
                     )
@@ -1137,7 +1130,7 @@ class AnalizadorColoresView:
                     ft.Text(
                         "Sin valores",
                         size=self._tam(13, 9),
-                        color=TEXTO_SECUNDARIO,
+                        color=ft.Colors.ON_SURFACE_VARIANT,
                         text_align=ft.TextAlign.CENTER,
                     )
                 )
@@ -1146,7 +1139,7 @@ class AnalizadorColoresView:
                 ft.Container(
                     width=self._tam(250 if self.responsive.is_mobile() else 280, 180),
                     padding=self._tam(10, 6),
-                    bgcolor="#FFFFFF",
+                    bgcolor=ft.Colors.SURFACE,
                     border=ft.Border.all(1, PERLA_BORDE),
                     border_radius=10,
                     content=ft.Column(
@@ -1158,7 +1151,7 @@ class AnalizadorColoresView:
                                 titulo,
                                 size=self._tam(12, 9),
                                 weight=ft.FontWeight.BOLD,
-                                color=TEXTO_SECUNDARIO,
+                                color=ft.Colors.ON_SURFACE_VARIANT,
                                 text_align=ft.TextAlign.CENTER,
                             ),
                             *filas,
@@ -1189,7 +1182,7 @@ class AnalizadorColoresView:
             return ft.Container(
                 width=self._tam(210 if self.responsive.is_mobile() else 250, 150),
                 padding=self._tam(12, 7),
-                bgcolor="#FFFFFF",
+                bgcolor=ft.Colors.SURFACE,
                 border=ft.Border.all(1, PERLA_BORDE),
                 border_radius=10,
                 content=ft.Column(
@@ -1197,12 +1190,12 @@ class AnalizadorColoresView:
                     horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                     spacing=self._tam(4, 2),
                     controls=[
-                        ft.Text(etiqueta, weight=ft.FontWeight.BOLD, color=TEXTO_SECUNDARIO),
+                        ft.Text(etiqueta, weight=ft.FontWeight.BOLD, color=ft.Colors.ON_SURFACE_VARIANT),
                         ft.Text(
                             str(cantidad),
                             size=self._tam(28, 18),
                             weight=ft.FontWeight.BOLD,
-                            color=TEXTO_PRINCIPAL,
+                            color=ft.Colors.ON_SURFACE,
                             selectable=True,
                         ),
                     ],
@@ -1242,10 +1235,10 @@ class AnalizadorColoresView:
             )
 
         if not controles_texto:
-            controles_texto.append(ft.Text("Sin texto analizable.", color=TEXTO_SECUNDARIO))
+            controles_texto.append(ft.Text("Sin texto analizable.", color=ft.Colors.ON_SURFACE_VARIANT))
         return ft.Container(
             padding=self._tam(14, 8),
-            bgcolor="#FFFFFF",
+            bgcolor=ft.Colors.SURFACE,
             border=ft.Border.all(1, PERLA_BORDE),
             border_radius=10,
             content=ft.Column(
@@ -1302,7 +1295,7 @@ class AnalizadorColoresView:
             else:
                 segmentos.append((estilo, letra))
         if not segmentos:
-            segmentos = [(ft.TextStyle(color=TEXTO_SECUNDARIO), palabra)]
+            segmentos = [(ft.TextStyle(color=ft.Colors.ON_SURFACE_VARIANT), palabra)]
 
         # TextSpan no se pinta de forma confiable en Flet 0.85. Cada tramo
         # contiguo usa un Text normal con valor real y tamaño intrinseco.
@@ -1334,7 +1327,7 @@ class AnalizadorColoresView:
             control.tooltip = ft.Tooltip(
                 message=formula,
                 prefer_below=False,
-                bgcolor="#FFF8F1",
+                bgcolor=ft.Colors.SURFACE,
                 text_style=ft.TextStyle(
                     color=MARRON,
                     weight=ft.FontWeight.BOLD,
@@ -1363,7 +1356,7 @@ class AnalizadorColoresView:
             self._cerrar_detalle_palabra()
             return
         self._cerrar_detalle_palabra(actualizar=False)
-        span.bgcolor = PERLA_PURPURA
+        span.bgcolor = ft.Colors.SECONDARY_CONTAINER
         span.border = ft.Border.all(1, PURPURA_IOS)
         self._detalle_palabra_activo = {"span": span}
         self._actualizar_detalle_palabra(span)
@@ -1416,7 +1409,7 @@ class AnalizadorColoresView:
     def _panel_analisis(self, titulo, controles):
         return ft.Container(
             padding=self._tam(12, 7),
-            bgcolor=PERLA_PANEL,
+            bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
             border=ft.Border.all(1.4, NEGRO),
             border_radius=12,
             content=ft.Column(
@@ -1424,7 +1417,7 @@ class AnalizadorColoresView:
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 spacing=self._tam(11, 5),
                 controls=[
-                    ft.Text(titulo, size=self._tam(14, 10), weight=ft.FontWeight.BOLD, color=TEXTO_PRINCIPAL),
+                    ft.Text(titulo, size=self._tam(14, 10), weight=ft.FontWeight.BOLD, color=ft.Colors.ON_SURFACE),
                     *controles,
                 ],
             ),
@@ -1448,16 +1441,16 @@ class AnalizadorColoresView:
         return self._panel_analisis(
             "ANÁLISIS PRIMARIO",
             [
-                ft.Text("TOTAL DE CÓDIGOS:", size=self._tam(17, 11), weight=ft.FontWeight.BOLD, color=TEXTO_PRINCIPAL),
+                ft.Text("TOTAL DE CÓDIGOS:", size=self._tam(17, 11), weight=ft.FontWeight.BOLD, color=ft.Colors.ON_SURFACE),
                 self._digitos_en_fila(total, alineacion=ft.MainAxisAlignment.CENTER, separacion=self._tam(18, 7)),
-                ft.Text("PROCESO DE REDUCCIÓN", size=self._tam(13, 9), weight=ft.FontWeight.BOLD, color=TEXTO_SECUNDARIO),
+                ft.Text("PROCESO DE REDUCCIÓN", size=self._tam(13, 9), weight=ft.FontWeight.BOLD, color=ft.Colors.ON_SURFACE_VARIANT),
                 ft.Column(
                     tight=True,
                     horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                     spacing=self._tam(10, 5),
                     controls=self._filas_proceso_reduccion(pasos),
                 ),
-                ft.Text("RESULTADO FINAL", size=self._tam(13, 9), weight=ft.FontWeight.BOLD, color=TEXTO_SECUNDARIO),
+                ft.Text("RESULTADO FINAL", size=self._tam(13, 9), weight=ft.FontWeight.BOLD, color=ft.Colors.ON_SURFACE_VARIANT),
                 bloque_final,
             ],
         )
@@ -1473,11 +1466,11 @@ class AnalizadorColoresView:
                     "SUMA DE TODOS LOS NÚMEROS DEL ANÁLISIS PRIMARIO:",
                     size=self._tam(12, 8),
                     weight=ft.FontWeight.BOLD,
-                    color=TEXTO_PRINCIPAL,
+                    color=ft.Colors.ON_SURFACE,
                     text_align=ft.TextAlign.CENTER,
                 ),
                 self._fila_valores_secundarios(valores),
-                ft.Text("RESULTADO SIN REDUCIR:", size=self._tam(13, 9), weight=ft.FontWeight.BOLD, color=TEXTO_SECUNDARIO),
+                ft.Text("RESULTADO SIN REDUCIR:", size=self._tam(13, 9), weight=ft.FontWeight.BOLD, color=ft.Colors.ON_SURFACE_VARIANT),
                 self._digitos_en_fila(total, alineacion=ft.MainAxisAlignment.CENTER, separacion=self._tam(8, 4)),
             ],
         )
@@ -1496,7 +1489,7 @@ class AnalizadorColoresView:
                 ft.Text(
                     f"+ {faltantes} valores más incluidos en el total",
                     size=self._tam(11, 8),
-                    color=TEXTO_SECUNDARIO,
+                    color=ft.Colors.ON_SURFACE_VARIANT,
                     text_align=ft.TextAlign.CENTER,
                 )
             )
@@ -1504,7 +1497,7 @@ class AnalizadorColoresView:
         return self._panel_analisis(
             "ANÁLISIS TERCIARIO",
             [
-                ft.Text("SUMA DE RESULTADOS EN 1 DÍGITO:", size=self._tam(13, 9), weight=ft.FontWeight.BOLD, color=TEXTO_PRINCIPAL, text_align=ft.TextAlign.CENTER),
+                ft.Text("SUMA DE RESULTADOS EN 1 DÍGITO:", size=self._tam(13, 9), weight=ft.FontWeight.BOLD, color=ft.Colors.ON_SURFACE, text_align=ft.TextAlign.CENTER),
                 ft.Column(
                     tight=True,
                     horizontal_alignment=ft.CrossAxisAlignment.CENTER,
@@ -1515,7 +1508,7 @@ class AnalizadorColoresView:
                     "RESULTADO SIN REDUCIR:",
                     size=self._tam(13, 9),
                     weight=ft.FontWeight.BOLD,
-                    color=TEXTO_SECUNDARIO,
+                    color=ft.Colors.ON_SURFACE_VARIANT,
                 ),
                 self._digitos_en_fila(
                     total,
@@ -2039,7 +2032,7 @@ class AnalizadorColoresView:
                 label=ft.Text(
                     etiqueta,
                     size=13,
-                    color=TEXTO_PRINCIPAL,
+                    color=ft.Colors.ON_SURFACE,
                     no_wrap=False,
                 ),
                 value=valor,
@@ -2066,7 +2059,7 @@ class AnalizadorColoresView:
         preview = ft.Text(
             self._texto_resumen(opciones_iniciales),
             size=12,
-            color=TEXTO_SECUNDARIO,
+            color=ft.Colors.ON_SURFACE_VARIANT,
             selectable=True,
         )
 
@@ -2143,7 +2136,7 @@ class AnalizadorColoresView:
                             padding=10,
                             border=ft.Border.all(1, PERLA_BORDE),
                             border_radius=8,
-                            bgcolor=SUPERFICIE_PERLADA,
+                            bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
                             content=ft.Column(
                                 scroll=ft.ScrollMode.AUTO,
                                 controls=[preview],

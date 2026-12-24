@@ -55,6 +55,28 @@ class SelectorBibliaTests(unittest.TestCase):
             5,
         )
 
+    def test_volver_en_el_selector_conserva_los_versiculos_marcados(self):
+        confirmadas = []
+        selector = SelectorBibliaCuadricula(None, self.libros, confirmadas.append)
+        selector._renderizar()
+        selector.rejilla.controls[0].on_tap(None)  # Antiguo Testamento
+        selector.rejilla.controls[0].on_tap(None)  # Torá
+        selector.rejilla.controls[0].on_tap(None)  # Libro A
+        selector._tocar_capitulo(1)
+        selector._tocar_versiculo(2)
+
+        selector._volver()
+        self.assertEqual(selector.libro_activo, "Libro A")
+        selector._volver()
+        self.assertEqual(selector.grupo_activo[0], "TA")
+        selector._volver()
+        self.assertEqual(selector.testamento_activo, "antiguo")
+        selector._volver()
+        self.assertEqual(selector.paso, "testamentos")
+        selector._confirmar()
+
+        self.assertEqual(confirmadas[0]["versiculos"], ["Libro A|1|2"])
+
     def test_texto_literal_respeta_libro_capitulo_versiculo_y_contenido(self):
         vista = BibliaView.__new__(BibliaView)
         vista.libros = self.libros

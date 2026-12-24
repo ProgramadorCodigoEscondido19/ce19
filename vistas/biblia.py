@@ -32,6 +32,7 @@ from ui.clipboard import copiar_al_portapapeles
 from ui.compartir import compartir_archivo, descargar_archivo
 from ui.responsive import Responsive
 from ui.selector_biblia import (
+    GRUPOS_BIBLIA,
     SelectorBibliaCuadricula,
     clave_capitulo,
     clave_versiculo,
@@ -126,20 +127,6 @@ COLOR_PALABRAS_CORDERO = "#C1121F"
 COLOR_ANTIGUO_TESTAMENTO = "#20B455"
 COLOR_NUEVO_TESTAMENTO = "#F4D900"
 COLOR_BORDE_ARQUITECTURA = "#FF7A22"
-
-GRUPOS_BIBLIA = {
-    "antiguo": (
-        ("TA", "TORÁ", "Ley / Pentateuco", (0, 1, 2, 3, 4)),
-        ("NA", "PROFETAS", "Nevi'im", (5, 6, 8, 9, 10, 11, 22, 23, 25, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38)),
-        ("J", "ESCRITOS", "Ketuvim", (7, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 24, 26)),
-    ),
-    "nuevo": (
-        ("EV", "EVANGELIOS", "Mateo, Marcos, Lucas y Juan", (39, 40, 41, 42)),
-        ("HIS", "HISTÓRICO", "Hechos", (43,)),
-        ("EPIS", "EPÍSTOLAS", "Romanos a Judas", tuple(range(44, 65))),
-        ("PROF", "PROFÉTICO", "Apocalipsis", (65,)),
-    ),
-}
 
 ABREVIATURAS_LIBROS = (
     "GN", "EX", "LV", "NM", "DT", "JS", "JUE", "RT", "1S", "2S", "1R", "2R",
@@ -284,10 +271,23 @@ class BibliaView:
         return clave if clave in FONDOS_LECTURA_BIBLIA else "crema"
 
     def _fondo_lectura_hex(self):
+        if self._es_fondo_nocturno():
+            return FONDOS_LECTURA_BIBLIA["noche"]
         return FONDOS_LECTURA_BIBLIA[self._normalizar_fondo_lectura(self.fondo_lectura)]
 
     def _es_fondo_nocturno(self):
-        return self._normalizar_fondo_lectura(getattr(self, "fondo_lectura", "crema")) == "noche"
+        apariencia = getattr(getattr(self, "router", None), "apariencia", None)
+        return getattr(apariencia, "noche", False) or (
+            self._normalizar_fondo_lectura(getattr(self, "fondo_lectura", "crema")) == "noche"
+        )
+
+    def _color_palabras_cordero_lectura(self):
+        return "#FF7B83" if self._es_fondo_nocturno() else COLOR_PALABRAS_CORDERO
+
+    def _fondo_tarjeta_biblia(self, seleccionado=False):
+        if self._es_fondo_nocturno():
+            return "#44302D" if seleccionado else "#28242A"
+        return MARRON_PERLA if seleccionado else ft.Colors.WHITE
 
     def _color_texto_lectura_base(self):
         return ft.Colors.WHITE if self._es_fondo_nocturno() else ft.Colors.BLACK
@@ -1491,7 +1491,7 @@ class BibliaView:
                 height=lado,
                 padding=4,
                 border_radius=10,
-                bgcolor=MARRON_PERLA,
+                bgcolor=self._fondo_tarjeta_biblia(True),
                 content=ft.Image(
                     src="icono_tora.png" if testamento == "antiguo" else "icono_biblia.png",
                     fit=ft.BoxFit.CONTAIN,
@@ -1509,10 +1509,10 @@ class BibliaView:
                 height=32,
                 padding=ft.Padding(left=11, top=0, right=11, bottom=0),
                 alignment=ft.Alignment(0, 0),
-                bgcolor=ft.Colors.with_opacity(0.28, color) if activo else ft.Colors.WHITE,
+                bgcolor=ft.Colors.with_opacity(0.28, color) if activo else self._fondo_tarjeta_biblia(),
                 border=ft.Border.all(2 if activo else 1, color),
                 border_radius=6,
-                content=ft.Text(texto, size=11, weight=ft.FontWeight.BOLD, color=TEXTO_PRINCIPAL),
+                content=ft.Text(texto, size=11, weight=ft.FontWeight.BOLD, color=self._color_texto_lectura_base()),
             ),
         )
 
@@ -1530,14 +1530,14 @@ class BibliaView:
                 height=34,
                 padding=ft.Padding(left=5, top=0, right=5, bottom=0),
                 alignment=ft.Alignment(0, 0),
-                bgcolor=MARRON_PERLA if activo else self._fondo_lectura_hex(),
+                bgcolor=self._fondo_tarjeta_biblia(True) if activo else self._fondo_lectura_hex(),
                 border=ft.Border.all(2 if activo else 1, color),
                 border_radius=6,
                 content=ft.Text(
                     texto,
                     size=10,
                     weight=ft.FontWeight.BOLD,
-                    color=TEXTO_PRINCIPAL,
+                    color=self._color_texto_lectura_base(),
                     max_lines=1,
                     overflow=ft.TextOverflow.ELLIPSIS,
                     text_align=ft.TextAlign.CENTER,
@@ -2092,7 +2092,7 @@ class BibliaView:
                         width=52,
                         height=52,
                         alignment=ft.Alignment(0, 0),
-                        bgcolor=ft.Colors.WHITE,
+                        bgcolor=self._fondo_tarjeta_biblia(),
                         border=ft.Border.all(1, BORDE_SUAVE),
                         border_radius=10,
                         content=boton,
@@ -2102,7 +2102,7 @@ class BibliaView:
             )
         return ft.Container(
             padding=ft.Padding(left=6, top=4, right=6, bottom=4),
-            bgcolor=ft.Colors.with_opacity(0.82, ft.Colors.WHITE),
+            bgcolor=ft.Colors.with_opacity(0.82, self._fondo_tarjeta_biblia()),
             border=ft.Border.all(1, BORDE_SUAVE),
             border_radius=12,
             content=ft.Row(wrap=True, spacing=2, run_spacing=2, controls=botones),
@@ -2251,6 +2251,10 @@ class BibliaView:
     def _menu_herramientas_biblia(self):
         opciones = [
             ft.PopupMenuItem(
+                "Vistas", icon=ft.Icons.VISIBILITY_OUTLINED,
+                on_click=lambda e: self.router.abrir_vistas(e),
+            ),
+            ft.PopupMenuItem(
                 f"Tamaño y fondo ({self.tamano_fuente_lectura})",
                 icon=ft.Icons.TEXT_FIELDS,
                 mouse_cursor=ft.MouseCursor.CLICK,
@@ -2306,7 +2310,7 @@ class BibliaView:
         return ft.Container(
             width=48,
             padding=ft.Padding(left=3, top=4, right=3, bottom=4),
-            bgcolor=ft.Colors.with_opacity(0.70, ft.Colors.WHITE),
+            bgcolor=ft.Colors.with_opacity(0.70, self._fondo_tarjeta_biblia()),
             border=ft.Border.all(1, BORDE_SUAVE),
             border_radius=14,
             content=ft.Column(
@@ -3752,6 +3756,10 @@ class BibliaView:
                             alignment=ft.MainAxisAlignment.CENTER,
                             controls=[
                                 self._boton_recurso_portada(
+                                    "LEER PASAJE", ft.Icons.MENU_BOOK,
+                                    self._abrir_selector_lectura,
+                                ),
+                                self._boton_recurso_portada(
                                     "CONCORDANCIA", ft.Icons.MANAGE_SEARCH,
                                     self.abrir_concordancia,
                                 ),
@@ -3786,6 +3794,20 @@ class BibliaView:
                 ),
             )
         )
+
+    def _abrir_selector_lectura(self, e=None):
+        def leer(seleccion):
+            self.ir_a_verso_clave(seleccion["versiculos"][0])
+
+        SelectorBibliaCuadricula(
+            self.page,
+            self.libros,
+            leer,
+            titulo="Leer un pasaje",
+            alcances=("versiculos",),
+            accion="Leer",
+            versiculo_unico=True,
+        ).abrir()
 
     def _boton_recurso_portada(self, texto, icono, accion):
         return ft.GestureDetector(
@@ -4611,7 +4633,7 @@ class BibliaView:
         movil = self.responsive.is_mobile()
         clave = self._clave_libro(nombre)
         color = self._color_libro_resaltado(nombre)
-        fondo = self._hex_color(color, ft.Colors.WHITE)
+        fondo = self._hex_color(color, self._fondo_tarjeta_biblia())
         texto_color = self._texto_color(color)
         seleccionado = self._esta_marcado_para_color(clave)
 
@@ -4700,7 +4722,7 @@ class BibliaView:
             content=ft.Container(
                 padding=ft.Padding(left=12, top=10, right=10, bottom=10),
                 border_radius=12,
-                bgcolor=self._hex_color(color, MARRON_PERLA if seleccionado else ft.Colors.WHITE),
+                bgcolor=self._hex_color(color, self._fondo_tarjeta_biblia(seleccionado)),
                 border=(
                     ft.Border.all(2, MARRON_ACENTO)
                     if seleccionado
@@ -4746,13 +4768,7 @@ class BibliaView:
                 height=78,
                 padding=6,
                 border_radius=12,
-                bgcolor=(
-                    self._hex_color(color_resuelto)
-                    if color_resuelto
-                    else MARRON_PERLA
-                    if seleccionado
-                    else ft.Colors.WHITE
-                ),
+                bgcolor=self._hex_color(color_resuelto, self._fondo_tarjeta_biblia(seleccionado)),
                 border=(
                     ft.Border.all(2, MARRON_ACENTO)
                     if seleccionado
@@ -6631,7 +6647,7 @@ class BibliaView:
         )
 
         for fragmento, es_palabra_cordero in fragmentos:
-            color_fragmento = COLOR_PALABRAS_CORDERO if es_palabra_cordero else color_base
+            color_fragmento = self._color_palabras_cordero_lectura() if es_palabra_cordero else color_base
             for parte, color_palabra in self._partes_resaltado_palabras(fragmento, vid):
                 hex_color_palabra = self._hex_color(color_palabra) if color_palabra else None
                 deco = ft.TextDecoration.UNDERLINE if (color_palabra or verso_seleccionado) else None
@@ -6939,7 +6955,7 @@ class BibliaView:
             if getattr(texto_control, "spans", None):
                 for span in texto_control.spans:
                     estilo = getattr(span, "style", None)
-                    if estilo and estilo.color != COLOR_PALABRAS_CORDERO:
+                    if estilo and estilo.color != self._color_palabras_cordero_lectura():
                         estilo.color = color_texto
             else:
                 texto_control.color = color_texto

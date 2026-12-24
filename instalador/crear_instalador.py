@@ -62,6 +62,7 @@ EXCLUSIONES_PAQUETE = [
     "build",
     "dist",
     "dist_windows",
+    "output",
     "release",
     "Para_compartir",
     "CODIGO-ESCONDIDO-19-*",

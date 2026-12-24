@@ -78,11 +78,25 @@ class AppStartupService:
         cursor_boton = ft.ButtonStyle(mouse_cursor=ft.MouseCursor.CLICK)
         page.theme = ft.Theme(
             color_scheme_seed=PURPURA_IOS,
+            color_scheme=ft.ColorScheme(
+                surface=PERLA_PANEL, on_surface="#17131D", on_surface_variant="#5A5068",
+                surface_container_low=PERLA_PANEL, secondary_container=PERLA_PURPURA,
+                tertiary="#7D4937",
+            ),
             button_theme=ft.ButtonTheme(style=cursor_boton),
             outlined_button_theme=ft.OutlinedButtonTheme(style=cursor_boton),
             text_button_theme=ft.TextButtonTheme(style=cursor_boton),
             filled_button_theme=ft.FilledButtonTheme(style=cursor_boton),
             icon_button_theme=ft.IconButtonTheme(style=cursor_boton),
+        )
+        page.dark_theme = ft.Theme(
+            color_scheme_seed=PURPURA_IOS,
+            color_scheme=ft.ColorScheme(
+                surface="#211B27", surface_container_low="#27212D",
+                on_surface="#F3EAF6", on_surface_variant="#D3C4DA",
+                tertiary="#EAB59C",
+            ),
+            button_theme=ft.ButtonTheme(style=cursor_boton),
         )
         page.padding = 0
         page.spacing = 0

@@ -20,17 +20,20 @@ def _png_chunk(tipo, datos):
     return struct.pack(">I", len(datos)) + cuerpo + struct.pack(">I", zlib.crc32(cuerpo) & 0xFFFFFFFF)
 
 
-def generar_png_circulo_nativo(modelo: ModeloAro, lado=900) -> bytes:
+def generar_png_circulo_nativo(modelo: ModeloAro, lado=900, fondo="#FFFDF8") -> bytes:
     """Genera el color base del aro como PNG usando sólo la biblioteca estándar."""
     lado = max(320, min(1200, int(lado)))
     centro = (lado - 1) / 2
     radio_exterior = lado * 0.465
     radio_limite = radio_exterior * 0.76
     radio_hueco = radio_exterior * 0.23
-    fondo = _rgb("#FFFDF8")
+    fondo = _rgb(fondo)
     contorno = _rgb(COLOR_CONTORNO)
     borde_exterior = _rgb(modelo.exterior.color_borde)
     borde_interior = _rgb(modelo.interior.color_borde)
+    bordes_externos = tuple(_rgb(color) for color in modelo.bordes_externos)
+    ancho_borde_externo = lado * 0.012
+    radio_total = radio_exterior + ancho_borde_externo * len(bordes_externos)
     exterior_solido = _rgb(modelo.exterior.color_solido) if modelo.exterior.color_solido else None
     interior_solido = _rgb(modelo.interior.color_solido) if modelo.interior.color_solido else None
     colores_exterior = [_rgb(seccion.color) for seccion in modelo.exterior.secciones]
@@ -63,8 +66,11 @@ def generar_png_circulo_nativo(modelo: ModeloAro, lado=900) -> bytes:
         for x in range(lado):
             dx = x - centro
             radio = math.hypot(dx, dy)
-            if radio < radio_hueco or radio > radio_exterior:
+            if radio < radio_hueco or radio >= radio_total:
                 color = fondo
+            elif radio > radio_exterior:
+                indice = min(len(bordes_externos) - 1, int((radio - radio_exterior) / ancho_borde_externo))
+                color = bordes_externos[indice]
             else:
                 angulo = (math.atan2(dy, dx) + math.pi / 2) % tau
                 if radio >= radio_limite:
@@ -207,9 +213,9 @@ def generar_pdf_modelos_nativo(modelos, lado=900) -> bytes:
         imagen_id = pagina_id + 1
         contenido_id = pagina_id + 2
         paginas.append(pagina_id)
-        diametro_pdf = 510.0
+        diametro_pdf = 398.0
         escala = diametro_pdf / lado
-        origen_x, origen_y = 42.5, 190.0
+        origen_x, origen_y = 30.0, 226.0
         centro_x = origen_x + diametro_pdf / 2
         centro_y = origen_y + diametro_pdf / 2
         comandos = bytearray()
@@ -243,13 +249,21 @@ def generar_pdf_modelos_nativo(modelos, lado=900) -> bytes:
                     anillo.etiqueta_solida, centro_x, centro_y + radio, 7,
                     color_texto_para_digito(anillo.digito_solido), True, 0,
                 ))
-        comandos.extend(_comando_texto_pdf(modelo.texto_centro_1, centro_x, centro_y + 15, 7.2, negrita=True))
-        comandos.extend(_comando_texto_pdf(modelo.texto_centro_2, centro_x, centro_y, 6.8, negrita=True))
-        comandos.extend(_comando_texto_pdf(modelo.texto_centro_3, centro_x, centro_y - 15, 5.2, negrita=False))
-        comandos.extend(_comando_texto_pdf(
-            f"Borde exterior: {modelo.exterior.nombre} - Interior: {modelo.interior.nombre}",
-            297.5, 167, 8, negrita=True,
-        ))
+        tamano = min(24, 78 / max(len(modelo.texto_centro), 1))
+        paso = tamano * 0.60
+        posicion = centro_x - (len(modelo.texto_centro) - 1) * paso / 2
+        linea = centro_y - tamano * 0.34
+        for texto, color in modelo.centro:
+            if color in ("#FFFFFF", "#FDD835"):
+                comandos.extend(f"{_color_pdf(COLOR_CONTORNO)} {posicion - paso / 2:.2f} {linea - 2:.2f} {paso:.2f} {tamano:.2f} re f\n".encode("ascii"))
+            comandos.extend(_comando_texto_pdf(texto, posicion if color else centro_x, linea, tamano, color or COLOR_CONTORNO))
+            posicion += paso
+        comandos.extend(_comando_texto_pdf("De afuera hacia adentro", 499, centro_y + 38, 9))
+        for indice, (nombre, color) in enumerate(modelo.leyenda_bordes):
+            y = centro_y + 14 - indice * 17
+            if color:
+                comandos.extend(f"{_color_pdf(color)} 439 {y - 1:.2f} 8 8 re f\n".encode("ascii"))
+            comandos.extend(_comando_texto_pdf(nombre, 452 + len(nombre) * 8 * 0.29, y, 8, negrita=False))
         for indice in range(1, 10):
             columna = (indice - 1) % 5
             fila = (indice - 1) // 5

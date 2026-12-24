@@ -10,11 +10,13 @@ from logica.circulo_biblico import (
     COLOR_CONTORNO, color_texto_para_digito,
 )
 from services.archivo_local_service import ArchivoLocalService
+from services.biblia_service import BibliaService
 from services.circulo_biblico_service import CirculoBiblicoService
 from services.exportador_circulo_biblico import generar_pdf_modelos_nativo, generar_png_circulo_nativo
 from ui.leyenda_colores import leyenda_nueve_colores
+from ui.selector_biblia import SelectorBibliaCuadricula
 from ui.selector_pdf_arcoiris import SelectorPdfAro
-from ui.tema import BLANCO, PURPURA_IOS, TEXTO_PRINCIPAL, TEXTO_SECUNDARIO, panel_moderno
+from ui.tema import TEXTO_PRINCIPAL, TEXTO_SECUNDARIO
 
 
 class CirculoBiblicoView:
@@ -23,27 +25,12 @@ class CirculoBiblicoView:
         self.libros = CirculoBiblicoService.nombres_libros()
         self.capturador = None
         self._imagenes_circulo = {}
-        self.selector_alcance = ft.Dropdown(
-            label="¿Qué desea representar?", value=ALCANCE_BIBLIA, dense=True,
-            options=[
-                ft.dropdown.Option(ALCANCE_BIBLIA, text="Biblia completa"),
-                ft.dropdown.Option(ALCANCE_LIBRO, text="Libro"),
-                ft.dropdown.Option(ALCANCE_CAPITULO, text="Capítulo"),
-                ft.dropdown.Option(ALCANCE_VERSICULO, text="Versículo"),
-            ], on_select=self._cambiar_alcance,
-        )
-        self.selector_libro = ft.Dropdown(
-            label="Libro bíblico", value=self.libros[0] if self.libros else None, dense=True,
-            options=[ft.dropdown.Option(nombre) for nombre in self.libros], enable_filter=True, enable_search=True,
-            on_select=self._cambiar_libro,
-        )
-        self.selector_capitulo = ft.Dropdown(label="Capítulo", value="1", dense=True, on_select=self._cambiar_capitulo)
-        self.selector_versiculo = ft.Dropdown(label="Versículo", value="1", dense=True, on_select=self._cambiar_versiculo)
-        self.boton_analizar = ft.Button(
+        self.alcance = ALCANCE_BIBLIA
+        self.referencia = ()
+        self.zoom = 1.0
+        self.boton_analizar = ft.FilledButton(
             "Iniciar análisis",
             icon=ft.Icons.PLAY_ARROW,
-            bgcolor=PURPURA_IOS,
-            color=BLANCO,
             on_click=self._analizar,
         )
         self.boton_limpiar = ft.OutlinedButton(
@@ -51,57 +38,37 @@ class CirculoBiblicoView:
             icon=ft.Icons.RESTART_ALT,
             on_click=self._limpiar,
         )
-        self.boton_pdf = ft.Button("Descargar PDF", icon=ft.Icons.PICTURE_AS_PDF, bgcolor=PURPURA_IOS, color=BLANCO, on_click=self._exportar_pdf)
+        self.boton_pdf = ft.OutlinedButton("Descargar PDF", icon=ft.Icons.PICTURE_AS_PDF, on_click=self._exportar_pdf)
         self.boton_png = ft.OutlinedButton("Guardar PNG", icon=ft.Icons.IMAGE, on_click=self._exportar_png)
-        self._actualizar_opciones()
         self.modelo = None
 
     def _crear_modelo(self):
         if not self.libros:
             return None
-        return CirculoBiblicoService.crear_modelo(
-            self.selector_alcance.value,
-            self.selector_libro.value,
-            int(self.selector_capitulo.value or 1),
-            int(self.selector_versiculo.value or 1),
-        )
+        return CirculoBiblicoService.crear_modelo(self.alcance, *self.referencia)
 
-    def _actualizar_opciones(self, reiniciar_capitulo=False):
-        libro = self.selector_libro.value
-        if not libro:
+    def _elegir_alcance(self, alcance):
+        if alcance == ALCANCE_BIBLIA:
+            self.alcance, self.referencia = alcance, ()
+            self._analizar()
             return
-        if reiniciar_capitulo:
-            self.selector_capitulo.value = "1"
-        cantidad_capitulos = CirculoBiblicoService.modelo_libro(libro).interior.secciones
-        self.selector_capitulo.options = [ft.dropdown.Option(str(n)) for n in range(1, len(cantidad_capitulos)+1)]
-        capitulo = int(self.selector_capitulo.value or 1)
-        if capitulo > len(cantidad_capitulos):
-            capitulo = 1
-            self.selector_capitulo.value = "1"
-        cantidad_versiculos = CirculoBiblicoService.cantidad_versiculos(libro, capitulo)
-        self.selector_versiculo.options = [ft.dropdown.Option(str(n)) for n in range(1, cantidad_versiculos+1)]
-        if int(self.selector_versiculo.value or 1) > cantidad_versiculos:
-            self.selector_versiculo.value = "1" if cantidad_versiculos else None
+        tipo, titulo = {
+            ALCANCE_LIBRO: ("libros", "Elegir libro"),
+            ALCANCE_CAPITULO: ("capitulos", "Elegir capítulo"),
+            ALCANCE_VERSICULO: ("versiculos", "Elegir versículo"),
+        }[alcance]
 
-    def _marcar_pendiente(self):
-        self.modelo = None
-        self.router.refrescar()
+        def aplicar(seleccion):
+            self.alcance = alcance
+            self.referencia = tuple(seleccion[tipo][0].split("|"))
+            self._analizar()
 
-    def _cambiar_alcance(self, e=None):
-        self._marcar_pendiente()
-
-    def _cambiar_libro(self, e=None):
-        self.selector_versiculo.value = "1"
-        self._actualizar_opciones(reiniciar_capitulo=True)
-        self._marcar_pendiente()
-
-    def _cambiar_capitulo(self, e=None):
-        self.selector_versiculo.value = "1"
-        self._actualizar_opciones()
-        self._marcar_pendiente()
-
-    def _cambiar_versiculo(self, e=None):
-        self._marcar_pendiente()
+        inicial = {tipo: ["|".join(self.referencia)]} if self.alcance == alcance else None
+        SelectorBibliaCuadricula(
+            self.page, BibliaService.libros(), aplicar, titulo=titulo,
+            alcances=(tipo,), seleccion_unica=True, seleccion_inicial=inicial,
+            accion="Mostrar aro",
+        ).abrir()
 
     def _analizar(self, e=None):
         try:
@@ -110,16 +77,14 @@ class CirculoBiblicoView:
                 raise ValueError("No hay datos bíblicos cargados.")
             self._imagenes_circulo.clear()
             self.modelo = modelo
+            self.zoom = 1.0
             self.router.refrescar()
         except Exception as error:
             ArchivoLocalService._avisar(self.page, f"No se pudo iniciar el análisis: {error}", error=True)
 
     def _limpiar(self, e=None):
-        self.selector_alcance.value = ALCANCE_BIBLIA
-        self.selector_libro.value = self.libros[0] if self.libros else None
-        self.selector_capitulo.value = "1"
-        self.selector_versiculo.value = "1"
-        self._actualizar_opciones(reiniciar_capitulo=True)
+        self.alcance, self.referencia = ALCANCE_BIBLIA, ()
+        self.zoom = 1.0
         self.modelo = None
         self.capturador = None
         self._imagenes_circulo.clear()
@@ -127,14 +92,26 @@ class CirculoBiblicoView:
 
     def _tamano_circulo(self):
         ancho = float(getattr(self.page, "width", 0) or 900)
-        return max(250, min(760 if ancho >= 700 else 620, ancho - (340 if ancho >= 700 else 28)))
+        margen = 48
+        if ancho >= 700:
+            margen += 236 if getattr(self.router, "menu_lateral_abierto", True) else 78
+        if self._leyenda_lateral():
+            margen += 154
+        return max(100, min(760, ancho - margen))
 
-    def _circulo(self):
-        lado = self._tamano_circulo()
-        clave_imagen = (self.modelo.clave, round(lado))
+    def _leyenda_lateral(self):
+        return (getattr(self.page, "width", None) or 900) >= 950
+
+    def _circulo(self, fondo="#FFFDF8", texto_centro=COLOR_CONTORNO, zoom=1.0):
+        base = self._tamano_circulo()
+        lado = round(base * zoom)
+        resolucion = max(320, min(1200, round(base * 2)))
+        clave_imagen = (self.modelo.clave, resolucion, fondo)
         datos = self._imagenes_circulo.get(clave_imagen)
         if datos is None:
-            datos = generar_png_circulo_nativo(self.modelo, round(lado * 2))
+            datos = generar_png_circulo_nativo(self.modelo, resolucion, fondo=fondo)
+            if len(self._imagenes_circulo) >= 4:
+                self._imagenes_circulo.pop(next(iter(self._imagenes_circulo)))
             self._imagenes_circulo[clave_imagen] = datos
         imagen = ft.Image(
             src=datos,
@@ -159,18 +136,13 @@ class CirculoBiblicoView:
             width=radio_hueco * 1.84,
             height=radio_hueco * 1.52,
             alignment=ft.Alignment(0, 0),
-            content=ft.Column(
-                spacing=max(1, lado * 0.004),
-                alignment=ft.MainAxisAlignment.CENTER,
-                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                controls=[
-                    ft.Text(self.modelo.texto_centro_1, size=max(6, lado * 0.014), weight=ft.FontWeight.BOLD,
-                            color=COLOR_CONTORNO, text_align=ft.TextAlign.CENTER, max_lines=2),
-                    ft.Text(self.modelo.texto_centro_2, size=max(6, lado * 0.013), weight=ft.FontWeight.BOLD,
-                            color=COLOR_CONTORNO, text_align=ft.TextAlign.CENTER, max_lines=2),
-                    ft.Text(self.modelo.texto_centro_3, size=max(5, lado * 0.009),
-                            color=COLOR_CONTORNO, text_align=ft.TextAlign.CENTER, max_lines=3),
-                ],
+            content=ft.Text(
+                size=min(lado * 0.064, lado * 0.28 / max(1, len(self.modelo.texto_centro))),
+                max_lines=1, text_align=ft.TextAlign.CENTER, weight=ft.FontWeight.BOLD,
+                spans=[ft.TextSpan(texto, style=ft.TextStyle(
+                    color=color or texto_centro,
+                    bgcolor=COLOR_CONTORNO if color in ("#FFFFFF", "#FDD835") else None,
+                )) for texto, color in self.modelo.centro],
             ),
         ))
         grafico = ft.Stack(width=lado, height=lado, controls=controles)
@@ -223,12 +195,11 @@ class CirculoBiblicoView:
         self.page.run_task(self._exportar_png_async)
 
     def _exportar_pdf(self, e=None):
+        valores_por_defecto = (None, "1", "1")
+        libro, capitulo, versiculo = self.referencia + valores_por_defecto[len(self.referencia):]
         SelectorPdfAro(
             self.page,
-            self.selector_alcance.value,
-            self.selector_libro.value,
-            self.selector_capitulo.value,
-            self.selector_versiculo.value,
+            self.alcance, libro, capitulo, versiculo,
             self._iniciar_exportacion_pdf,
         ).mostrar()
 
@@ -236,9 +207,18 @@ class CirculoBiblicoView:
         self.page.run_task(self._exportar_pdf_async, modelos)
 
     async def _capturar_resultado(self):
-        if not self.capturador:
+        capturador = self.capturador
+        if not capturador:
             raise RuntimeError("El resultado todavía no está listo.")
-        datos = await self.capturador.capture(pixel_ratio=2)
+        vista = capturador.content
+        try:
+            capturador.content = self._resultado(noche=False, exportar=True)
+            capturador.update()
+            datos = await capturador.capture(pixel_ratio=2)
+        finally:
+            if self.capturador is capturador:
+                capturador.content = vista
+                capturador.update()
         if not datos or not bytes(datos).startswith(b"\x89PNG"):
             raise RuntimeError("No se pudo capturar el resultado visible.")
         return bytes(datos)
@@ -287,64 +267,102 @@ class CirculoBiblicoView:
             except (RuntimeError, AssertionError):
                 pass
 
+    def _vista_nocturna(self):
+        return getattr(getattr(self.router, "apariencia", None), "noche", False)
+
+    def _visor_circulo(self, circulo):
+        def ajustar(zoom):
+            self.zoom = max(0.5, min(2.0, zoom))
+            self.router.refrescar()
+
+        return ft.Column(tight=True, spacing=4, controls=[
+            ft.Row(alignment=ft.MainAxisAlignment.CENTER, spacing=4, controls=[
+                ft.IconButton(ft.Icons.ZOOM_OUT, tooltip="Achicar aro", on_click=lambda e: ajustar(self.zoom / 1.25)),
+                ft.IconButton(ft.Icons.ZOOM_IN, tooltip="Agrandar aro", on_click=lambda e: ajustar(self.zoom * 1.25)),
+                ft.IconButton(ft.Icons.FIT_SCREEN, tooltip="Ajustar aro", on_click=lambda e: ajustar(1.0)),
+            ]),
+            ft.Container(alignment=ft.Alignment.CENTER, content=ft.Row(
+                tight=True, scroll=ft.ScrollMode.AUTO, controls=[circulo],
+            )),
+        ])
+
+    def _resultado(self, noche, exportar=False):
+        fondo = "#211B27" if noche else "#FFFDF8"
+        texto = "#F3EAF6" if noche else TEXTO_PRINCIPAL
+        secundario = "#D3C4DA" if noche else TEXTO_SECUNDARIO
+        circulo = self._circulo(fondo, texto if noche else COLOR_CONTORNO, 1.0 if exportar else self.zoom)
+        dibujo = circulo if exportar else self._visor_circulo(circulo)
+        leyenda = ft.Column(tight=True, spacing=5, controls=[
+            ft.Text("De afuera hacia adentro", size=11, color=secundario),
+            *[ft.Row(tight=True, spacing=5, controls=[
+                ft.Container(width=10, height=10, border_radius=3, bgcolor=color or fondo,
+                             border=ft.Border.all(1, secundario)),
+                ft.Text(nombre, size=11, color=texto),
+            ]) for nombre, color in self.modelo.leyenda_bordes],
+        ])
+        if self._leyenda_lateral():
+            dibujo = ft.Row(alignment=ft.MainAxisAlignment.CENTER, spacing=10, controls=[
+                dibujo if exportar else ft.Container(expand=True, content=dibujo),
+                ft.Container(width=144, content=leyenda),
+            ])
+        else:
+            dibujo = ft.Column(tight=True, spacing=8, horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                               controls=[dibujo, leyenda])
+        return ft.Container(
+            bgcolor=fondo, border_radius=14, padding=12,
+            content=ft.Column(tight=True, spacing=6,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
+                    *([ft.Text("Aro Arcoiris", size=28, weight=ft.FontWeight.BOLD, color=texto)] if exportar else []),
+                    ft.Text(self.modelo.titulo, size=22, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER, color=texto),
+                    ft.Text(self.modelo.resumen, color=secundario, text_align=ft.TextAlign.CENTER),
+                    dibujo,
+                    leyenda_nueve_colores(),
+                ]),
+        )
+
     def obtener_vista(self):
         if not self.libros:
             return ft.Container(expand=True, alignment=ft.Alignment(0, 0), content=ft.Text("No hay datos bíblicos cargados."))
-        alcance = self.selector_alcance.value
-        self.selector_libro.visible = alcance != ALCANCE_BIBLIA
-        self.selector_capitulo.visible = alcance in {ALCANCE_CAPITULO, ALCANCE_VERSICULO}
-        self.selector_versiculo.visible = alcance == ALCANCE_VERSICULO
         self.boton_png.disabled = self.modelo is None
+        self.boton_png.visible = self.modelo is not None
+        self.boton_limpiar.visible = self.modelo is not None
         self.boton_pdf.disabled = not self.libros
-        selectores = ft.Row(wrap=True, spacing=10, run_spacing=10, controls=[
-            ft.Container(width=240, content=self.selector_alcance), ft.Container(width=240, content=self.selector_libro),
-            ft.Container(width=130, content=self.selector_capitulo), ft.Container(width=130, content=self.selector_versiculo),
+        selectores = ft.Row(wrap=True, spacing=8, run_spacing=8, controls=[
+            ft.GestureDetector(
+                mouse_cursor=ft.MouseCursor.CLICK,
+                on_tap=lambda e, valor=alcance: self._elegir_alcance(valor),
+                content=ft.Container(
+                    width=124, height=48, alignment=ft.Alignment.CENTER,
+                    border_radius=9, border=ft.Border.all(1, ft.Colors.OUTLINE_VARIANT),
+                    bgcolor=ft.Colors.SECONDARY_CONTAINER if alcance == self.alcance else ft.Colors.SURFACE,
+                    content=ft.Text(titulo, weight=ft.FontWeight.W_600),
+                ),
+            )
+            for alcance, titulo in (
+                (ALCANCE_BIBLIA, "Biblia completa"), (ALCANCE_LIBRO, "Libro"),
+                (ALCANCE_CAPITULO, "Capítulo"), (ALCANCE_VERSICULO, "Versículo"),
+            )
         ])
         if self.modelo:
-            contenido_exportable = ft.Container(bgcolor="#FFFDF8", padding=12, content=ft.Column(tight=True, spacing=8,
-                horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
-                    ft.Text("Aro Arcoiris", size=28, weight=ft.FontWeight.BOLD, color=TEXTO_PRINCIPAL),
-                    ft.Text(self.modelo.titulo, size=23, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER, color=TEXTO_PRINCIPAL),
-                    ft.Text(self.modelo.resumen, color=TEXTO_SECUNDARIO, text_align=ft.TextAlign.CENTER), self._circulo(),
-                    ft.Text(f"Borde exterior: {self.modelo.exterior.nombre} · Interior: {self.modelo.interior.nombre}",
-                            weight=ft.FontWeight.BOLD, color=COLOR_CONTORNO, text_align=ft.TextAlign.CENTER),
-                    leyenda_nueve_colores(),
-                ]))
-            self.capturador = ft.Screenshot(content=contenido_exportable)
+            self.capturador = ft.Screenshot(content=self._resultado(self._vista_nocturna()))
             bloque = self.capturador
         else:
             self.capturador = None
             bloque = ft.Container(
-                bgcolor="#FFFDF8",
-                padding=32,
-                alignment=ft.Alignment(0, 0),
-                content=ft.Column(
-                    height=220,
-                    alignment=ft.MainAxisAlignment.CENTER,
-                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                    controls=[
-                        ft.Icon(ft.Icons.DONUT_LARGE, size=56, color=PURPURA_IOS),
-                        ft.Text("El círculo todavía no fue generado.", size=20, weight=ft.FontWeight.BOLD, color=TEXTO_PRINCIPAL),
-                        ft.Text("Seleccione las opciones y pulse “Iniciar análisis”.", color=TEXTO_SECUNDARIO, text_align=ft.TextAlign.CENTER),
-                    ],
-                ),
+                padding=12,
+                content=ft.Text("El resultado aparecerá aquí al iniciar el análisis.", color=ft.Colors.ON_SURFACE_VARIANT),
             )
-        return ft.Column(expand=True, scroll=ft.ScrollMode.AUTO, spacing=14,
-            horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
-                panel_moderno(ft.Column(spacing=12, controls=[
-                    ft.Text("Aro Arcoiris", size=28, weight=ft.FontWeight.BOLD, color=TEXTO_PRINCIPAL),
-                    ft.Text("Primero elija qué desea representar; luego seleccione un elemento.", color=TEXTO_SECUNDARIO),
+        return ft.Column(expand=True, scroll=ft.ScrollMode.AUTO, spacing=8,
+            horizontal_alignment=ft.CrossAxisAlignment.STRETCH, controls=[
+                ft.Container(bgcolor=ft.Colors.SURFACE_CONTAINER_LOW, border_radius=14, padding=12,
+                    content=ft.Column(tight=True, spacing=8, controls=[
+                    ft.Text("Aro Arcoiris", size=22, weight=ft.FontWeight.BOLD),
                     selectores,
-                    ft.Row(wrap=True, spacing=10, run_spacing=10, controls=[
+                    ft.Row(wrap=True, spacing=8, run_spacing=6, controls=[
                         self.boton_analizar,
                         self.boton_limpiar,
                         self.boton_png, self.boton_pdf,
                     ]),
-                    ft.Text(
-                        "Al descargar PDF podrá elegir uno o más libros, capítulos o versículos."
-                        if self.modelo else "Inicie el análisis para ver el resultado; el PDF permite selección múltiple.",
-                        color=TEXTO_SECUNDARIO,
-                    ),
-                ]), padding=16),
-                bloque, ft.Container(height=10),
+                ])),
+                bloque,
             ])

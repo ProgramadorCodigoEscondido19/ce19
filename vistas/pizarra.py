@@ -5,7 +5,7 @@ import math
 import flet as ft
 import flet.canvas as cv
 
-from logica.pizarra_imagen import renderizar_lienzo_exportable_base64
+from logica.pizarra_imagen import calcular_relleno_zona, rectangulos_relleno, renderizar_lienzo_exportable_base64
 from services.archivo_local_service import ArchivoLocalService
 from ui.clipboard import copiar_al_portapapeles
 from ui.responsive import Responsive
@@ -25,6 +25,7 @@ from ui.teclado import ocultar_teclado
 COLOR_MARRON_PIZARRA = "#795548"
 COLOR_BLANCO_BORDE = "#FFFFFF"
 COLOR_BLANCO_PURO = "#FEFEFE"
+COLOR_GRIS_PIZARRA = "#757575"
 
 COLORES_PIZARRA = [
     "#111111",
@@ -35,6 +36,7 @@ COLORES_PIZARRA = [
     "#43A047",
     "#1E88E5",
     "#8E24AA",
+    COLOR_GRIS_PIZARRA,
     "#FFFFFF",
     COLOR_BLANCO_PURO,
 ]
@@ -96,6 +98,7 @@ class PizarraView:
         self._ultimo_offset_largo = None
         self.canvas_stack = None
         self.canvas = None
+        self.canvas_previsualizacion = None
         self.overlay_stack = None
         self._superficie_lienzo = None
         self.screenshot_ref = ft.Ref[ft.Screenshot]()
@@ -407,7 +410,7 @@ class PizarraView:
                 etiqueta = (
                     "Blanco con borde marron"
                     if es_blanco_borde
-                    else "Blanco puro" if es_blanco_puro else color
+                    else "Blanco puro" if es_blanco_puro else "Gris" if color == COLOR_GRIS_PIZARRA else color
                 )
 
                 return ft.GestureDetector(
@@ -488,6 +491,7 @@ class PizarraView:
             opcion_herramienta("cubo", ft.Icons.VIEW_IN_AR, "Cubo 3D"),
         ]
         acciones = [
+            ft.PopupMenuItem("Cambiar fondo", icon=ft.Icons.FORMAT_COLOR_FILL, on_click=lambda e: self.pintar_fondo()),
             ft.PopupMenuItem("Copiar ultimo", icon=ft.Icons.CONTENT_COPY, mouse_cursor=ft.MouseCursor.CLICK, on_click=lambda e: self.copiar_ultimo()),
             ft.PopupMenuItem("Pegar", icon=ft.Icons.CONTENT_PASTE, mouse_cursor=ft.MouseCursor.CLICK, on_click=lambda e: self.pegar()),
             ft.PopupMenuItem("Limpiar lienzo", icon=ft.Icons.DELETE, mouse_cursor=ft.MouseCursor.CLICK, on_click=lambda e: self.limpiar_lienzo()),
@@ -534,6 +538,7 @@ class PizarraView:
             expand=True,
             shapes=self._formas_lienzo(),
         )
+        self.canvas_previsualizacion = cv.Canvas(expand=True)
         self.overlay_stack = ft.Stack(
             expand=True,
             controls=self._overlays_lienzo(),
@@ -542,6 +547,10 @@ class PizarraView:
             expand=True,
             controls=[
                 self.canvas,
+                ft.Container(
+                    expand=True, ignore_interactions=True,
+                    content=self.canvas_previsualizacion,
+                ),
                 self.overlay_stack,
             ],
         )
@@ -725,7 +734,7 @@ class PizarraView:
             return
 
         if self.herramienta in FORMAS_DIBUJO and self._inicio:
-            self._redibujar_lienzo()
+            self._redibujar_previsualizacion()
             return
 
         if self.herramienta != "lapiz" or anterior is None:
@@ -792,20 +801,11 @@ class PizarraView:
             "color": self.color,
             "grosor": self.grosor,
         }
-        fondo = self.lienzos[self.lienzo_actual].get("fondo", "#FFFFFF")
-        if self.herramienta in ("rectangulo", "circulo"):
-            objeto["relleno"] = fondo
-        elif self.herramienta == "cubo":
-            objeto["caras"] = {
-                "frente": fondo,
-                "superior": fondo,
-                "derecha": fondo,
-                "izquierda": fondo,
-                "inferior": fondo,
-            }
         self._inicio = None
         self._ultimo = None
-        self._agregar_objeto(objeto)
+        self._redibujar_previsualizacion()
+        if objeto["desde"] != objeto["hasta"]:
+            self._agregar_objeto(objeto)
 
     def _hover_lienzo(self, e):
         if self.herramienta != "borrador" or not e.local_position:
@@ -1018,12 +1018,17 @@ class PizarraView:
         for objeto in lienzo["objetos"]:
             formas.extend(self._formas_objeto(objeto))
 
-        preview = self._objeto_previsualizacion()
-
-        if preview:
-            formas.extend(self._formas_objeto(preview))
-
         return formas
+
+    def _redibujar_previsualizacion(self):
+        if self.canvas_previsualizacion is None:
+            return
+        objeto = self._objeto_previsualizacion()
+        self.canvas_previsualizacion.shapes = self._formas_objeto(objeto) if objeto else []
+        try:
+            self.canvas_previsualizacion.update()
+        except (RuntimeError, AssertionError):
+            pass
 
     def _objeto_previsualizacion(self):
         if self.herramienta not in FORMAS_DIBUJO:
@@ -1042,6 +1047,19 @@ class PizarraView:
 
     def _formas_objeto(self, objeto):
         tipo = objeto.get("tipo")
+
+        if tipo == "relleno_zona":
+            elementos = []
+            for x, y, derecha, abajo in rectangulos_relleno(objeto):
+                x, y = self._pantalla((x, y))
+                derecha, abajo = self._pantalla((derecha, abajo))
+                elementos.extend([
+                    cv.Path.MoveTo(x, y), cv.Path.LineTo(derecha, y),
+                    cv.Path.LineTo(derecha, abajo), cv.Path.LineTo(x, abajo), cv.Path.Close(),
+                ])
+            return [cv.Path(elementos, paint=ft.Paint(
+                color=objeto["color"], style=ft.PaintingStyle.FILL, anti_alias=False,
+            ))]
 
         if tipo == "borrado":
             return self._formas_borrado(objeto)
@@ -1729,7 +1747,7 @@ class PizarraView:
         tipo = objeto["tipo"]
         margen = objeto.get("grosor", 1) + 4
 
-        if tipo in FORMAS_DIBUJO:
+        if tipo in FORMAS_DIBUJO or tipo == "relleno_zona":
             x1, y1 = objeto["desde"]
             x2, y2 = objeto["hasta"]
             return (
@@ -1786,7 +1804,7 @@ class PizarraView:
     def _bounds_movimiento(self, objeto):
         tipo = objeto["tipo"]
 
-        if tipo in FORMAS_DIBUJO:
+        if tipo in FORMAS_DIBUJO or tipo == "relleno_zona":
             x1, y1 = objeto["desde"]
             x2, y2 = objeto["hasta"]
             return (
@@ -1834,7 +1852,7 @@ class PizarraView:
         return None
 
     def _figura_rellenable_en_punto(self, punto):
-        """Devuelve la figura cerrada pulsada; si no hay una, el balde pinta el lienzo."""
+        """Identifica la figura bajo el puntero, incluidas las partes de un cubo."""
         objetos = self.lienzos[self.lienzo_actual]["objetos"]
 
         for indice in range(len(objetos) - 1, -1, -1):
@@ -2206,26 +2224,26 @@ class PizarraView:
         self.router.refrescar()
 
     def rellenar_figura(self, punto):
+        lienzo = self.lienzos[self.lienzo_actual]
         objetivo = self._figura_rellenable_en_punto(punto)
-
-        if objetivo is None:
-            self.pintar_fondo()
+        if objetivo:
+            indice, detalle = objetivo
+            objeto = lienzo["objetos"][indice]
+            if objeto["tipo"] == "cubo" and detalle:
+                parte, nombre = detalle
+                self._registrar_historial()
+                objeto.setdefault("caras" if parte == "cara" else "aristas", {})[nombre] = self.color
+                self._redibujar_lienzo()
+                return
+        zona = calcular_relleno_zona(
+            lienzo, punto, self.color, (-2, -2, self._ancho_logico_lienzo() + 2, ALTO_LIENZO + 2),
+        )
+        if zona is None:
+            self._mostrar_mensaje("Elegí una zona cerrada que tenga otro color.")
             return
-
-        indice, _ = objetivo
-        objeto = self.lienzos[self.lienzo_actual]["objetos"][indice]
-        fondo = self.lienzos[self.lienzo_actual].get("fondo", "#FFFFFF")
-        self._registrar_historial()
-
-        if self._color_coincide_con_fondo(self.color, fondo):
-            del self.lienzos[self.lienzo_actual]["objetos"][indice]
-            self._mostrar_mensaje("Objeto eliminado al coincidir con el fondo.")
-        else:
-            self._aplicar_color_uniforme(objeto, self.color)
-
         self.objeto_seleccionado = None
         self.objetos_seleccionados = []
-        self._redibujar_lienzo()
+        self._agregar_objeto(zona)
 
     def pintar_fondo(self):
         self._registrar_historial()

@@ -5,6 +5,7 @@ from core.error_logger import registrar_error, ruta_log
 from services.app_config_service import AppConfigService
 from services.app_paths import AppPaths
 from services.rutas_service import RutasService
+from ui.apariencia import Apariencia
 
 from ui.tema import (
     BLANCO,
@@ -12,8 +13,6 @@ from ui.tema import (
     FONDO_APP_IMAGEN,
     NARANJA,
     PERLA_BORDE,
-    PERLA_PURPURA,
-    ROJO,
     SUPERFICIE,
     TEXTO,
     TEXTO_MUTED,
@@ -51,6 +50,7 @@ class Router:
 
     def __init__(self, page, nivel=4):
         self.page = page
+        self.apariencia = Apariencia(page, self._aplicar_apariencia)
         self.nivel = max(1, min(4, int(nivel or 4)))
         self.vistas = {}
         self.fabricas_vistas = {}
@@ -127,6 +127,25 @@ class Router:
             except Exception as error:
                 registrar_error("Router.iniciar", error, f"ruta={ruta}")
         self.cargar_vista(ruta)
+        ejecutar = getattr(self.page, "run_task", None)
+        if callable(ejecutar):
+            ejecutar(self.apariencia.restaurar)
+
+    def abrir_vistas(self, e=None):
+        if self._es_movil() and self.menu_lateral_abierto:
+            self.menu_lateral_abierto = False
+            self.refrescar()
+        self.apariencia.abrir(e)
+
+    def _aplicar_apariencia(self, cambio_noche):
+        noche = self.apariencia.noche
+        self.page.theme_mode = ft.ThemeMode.DARK if noche else ft.ThemeMode.LIGHT
+        self.page.bgcolor = "#151219" if noche else FONDO_APP
+        if self.root is not None:
+            self.root.color_filter = self.apariencia.filtro()
+            if cambio_noche:
+                self.refrescar()
+        self.page.update()
 
     def navegar(self, ruta):
         if not self.puede_acceder(ruta):
@@ -308,7 +327,7 @@ class Router:
                             top=8,
                             width=44,
                             height=44,
-                            bgcolor=opacidad(0.96, BLANCO),
+                            bgcolor="#27212D" if self.apariencia.noche else opacidad(0.96, BLANCO),
                             border=ft.Border.all(1, opacidad(0.78, PERLA_BORDE)),
                             border_radius=14,
                             shadow=sombra_suave(0.08, 12, 0, 3),
@@ -339,10 +358,10 @@ class Router:
                         on_click=self._deseleccionar_vista_actual,
                         image=(
                             ft.DecorationImage(src=FONDO_APP_IMAGEN, fit=ft.BoxFit.COVER)
-                            if mostrar_fondo
+                            if mostrar_fondo and not self.apariencia.noche
                             else None
                         ),
-                        bgcolor=FONDO_APP,
+                        bgcolor="#151219" if self.apariencia.noche else FONDO_APP,
                     ),
 
                     # Capa mínima para que el fondo sea fuerte,
@@ -379,7 +398,7 @@ class Router:
             width=ancho,
             expand=False,
             padding=ft.Padding(left=6, top=8, right=6, bottom=8),
-            bgcolor=opacidad(0.98, BLANCO),
+            bgcolor="#211B27" if self.apariencia.noche else opacidad(0.98, BLANCO),
             border=ft.Border.only(right=ft.BorderSide(1, opacidad(0.78, PERLA_BORDE))),
             content=ft.Column(
                 expand=True,
@@ -402,7 +421,7 @@ class Router:
                         f"v{APP_VERSION}",
                         visible=not compacto,
                         size=10,
-                        color=TEXTO_MUTED,
+                        color=ft.Colors.ON_SURFACE_VARIANT,
                         text_align=ft.TextAlign.CENTER,
                     ),
                 ],
@@ -413,7 +432,7 @@ class Router:
         boton_toggle = ft.IconButton(
             icon=ft.Icons.MENU if compacto else ft.Icons.CLOSE,
             tooltip="Abrir otras funciones" if compacto else "Cerrar menú",
-            icon_color=TEXTO_MUTED,
+            icon_color=ft.Colors.ON_SURFACE_VARIANT,
             on_click=self._alternar_menu_lateral,
         )
 
@@ -435,7 +454,7 @@ class Router:
             controls=[
                 ft.Row(alignment=ft.MainAxisAlignment.END, controls=[boton_toggle]),
                 sol_icono(48),
-                ft.Text("Código Escondido", size=16, weight=ft.FontWeight.BOLD, color=TEXTO, text_align=ft.TextAlign.CENTER),
+                ft.Text("Código Escondido", size=16, weight=ft.FontWeight.BOLD, color=ft.Colors.ON_SURFACE, text_align=ft.TextAlign.CENTER),
                 ft.Text(f"Nivel {self.nivel}", size=11, color=PURPURA_IOS, weight=ft.FontWeight.BOLD),
             ],
         )
@@ -448,7 +467,7 @@ class Router:
             ft.Text(
                 "OTRAS FUNCIONES",
                 size=10,
-                color=TEXTO_MUTED,
+                color=ft.Colors.ON_SURFACE_VARIANT,
                 weight=ft.FontWeight.BOLD,
                 text_align=ft.TextAlign.CENTER,
             )
@@ -462,6 +481,7 @@ class Router:
             )
         )
         controles.append(self._item_menu("ajustes", compacto=False))
+        controles.append(self._item_accion_menu("Vistas", ft.Icons.VISIBILITY_OUTLINED, self.abrir_vistas))
         return ft.Column(spacing=4, controls=controles)
 
     def _item_accion_menu(self, label, icono, on_click):
@@ -475,8 +495,8 @@ class Router:
                 content=ft.Row(
                     spacing=10,
                     controls=[
-                        ft.Icon(icono, size=20, color=TEXTO_MUTED),
-                        ft.Text(label, size=13, color=TEXTO),
+                        ft.Icon(icono, size=20, color=ft.Colors.ON_SURFACE_VARIANT),
+                        ft.Text(label, size=13, color=ft.Colors.ON_SURFACE),
                     ],
                 ),
             ),
@@ -486,7 +506,7 @@ class Router:
         label, icono = self.meta_rutas[ruta]
         bloqueado = not self.puede_acceder(ruta)
         seleccionado = ruta == self.ruta_actual
-        fondo = PERLA_PURPURA if seleccionado else ft.Colors.TRANSPARENT
+        fondo = ft.Colors.SECONDARY_CONTAINER if seleccionado else ft.Colors.TRANSPARENT
         borde = opacidad(0.95, PERLA_BORDE) if seleccionado else ft.Colors.TRANSPARENT
 
         return ft.GestureDetector(
@@ -507,14 +527,14 @@ class Router:
                     ft.Icon(
                         ft.Icons.BLOCK if bloqueado else icono,
                         size=20,
-                        color=ROJO if bloqueado else (PURPURA_IOS if seleccionado else TEXTO_MUTED),
+                        color=ft.Colors.ERROR if bloqueado else ft.Colors.ON_SURFACE_VARIANT,
                     ),
                     ft.Text(
                         label,
                         visible=not compacto,
                         size=13,
                         weight=ft.FontWeight.BOLD if seleccionado else ft.FontWeight.NORMAL,
-                        color=ROJO if bloqueado else (PURPURA_IOS if seleccionado else TEXTO),
+                        color=ft.Colors.ERROR if bloqueado else ft.Colors.ON_SURFACE,
                     ),
                     ],
                 ),

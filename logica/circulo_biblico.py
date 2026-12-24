@@ -56,9 +56,28 @@ class ModeloAro:
     resumen: str
     exterior: AnilloAro
     interior: AnilloAro
-    texto_centro_1: str
-    texto_centro_2: str
-    texto_centro_3: str = "Inicio arriba · sentido horario"
+    texto_centro: str
+    bordes_externos: tuple[str, ...] = ()  # Del aro principal hacia afuera.
+
+    @property
+    def centro(self):
+        if self.alcance == ALCANCE_VERSICULO:
+            return tuple((cifra, color_para_numero(int(cifra))) for cifra in self.texto_centro)
+        return ((self.texto_centro, None),)
+
+    @property
+    def leyenda_bordes(self):
+        exterior, interior = {
+            ALCANCE_BIBLIA: ("Total de libros", "Libros"),
+            ALCANCE_LIBRO: ("Número de libro", "Capítulos"),
+            ALCANCE_CAPITULO: ("Número de capítulo", "Versículos"),
+            ALCANCE_VERSICULO: ("Número de versículo", "Cifras de la suma"),
+        }[self.alcance]
+        finos = ("Libro",) if self.alcance == ALCANCE_CAPITULO else ("Capítulo", "Libro")
+        return tuple(zip(finos, self.bordes_externos))[::-1] + (
+            (exterior, self.exterior.color_solido or self.exterior.color_borde),
+            (interior, None),
+        )
 
 
 def crear_secciones(cantidad: int, prefijo: str, valores=None, etiquetas=None) -> tuple[SeccionAro, ...]:

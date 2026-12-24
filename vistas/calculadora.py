@@ -276,6 +276,8 @@ class CalculadoraView:
             self.libros_biblia,
             aplicar,
             titulo="Calcular segmentos de Biblia",
+            accion="Sumar",
+            permitir_todo=True,
             seleccion_inicial=self.seleccion_suma_biblia,
             controles_extra=[
                 ft.Container(

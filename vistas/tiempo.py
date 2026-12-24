@@ -38,9 +38,6 @@ from ui.tema import (
     BLANCO,
     DORADO,
     PERLA_BORDE,
-    SUPERFICIE_PERLADA,
-    TEXTO_PRINCIPAL,
-    TEXTO_SECUNDARIO,
     panel_moderno,
 )
 from ui.teclado import ocultar_teclado
@@ -133,7 +130,7 @@ class TiempoView:
         self.alarma_anio_2000 = AlarmaAnio2000Service.inicializar(page)
         self.boton_alarma_anio_2000 = ft.IconButton(
             icon=(ft.Icons.ALARM_ON if self.alarma_anio_2000.activa else ft.Icons.ALARM_OFF),
-            icon_color=MARRON_RELOJ_MEDIO,
+            icon_color=ft.Colors.TERTIARY,
             tooltip=(
                 "Desactivar alarma diaria"
                 if self.alarma_anio_2000.activa
@@ -158,7 +155,7 @@ class TiempoView:
                 if self.sonido_reloj_activo
                 else ft.Icons.VOLUME_OFF
             ),
-            icon_color=MARRON_RELOJ_MEDIO,
+            icon_color=ft.Colors.TERTIARY,
             tooltip=(
                 "Desactivar tic-tac"
                 if self.sonido_reloj_activo
@@ -282,14 +279,14 @@ class TiempoView:
                 ft.Text(
                     "Era",
                     size=12,
-                    color=TEXTO_SECUNDARIO,
+                    color=ft.Colors.ON_SURFACE_VARIANT,
                     weight=ft.FontWeight.BOLD,
                 ),
                 self.consulta_era,
                 ft.Text(
                     "Resultado bíblico",
                     size=12,
-                    color=TEXTO_SECUNDARIO,
+                    color=ft.Colors.ON_SURFACE_VARIANT,
                     weight=ft.FontWeight.BOLD,
                 ),
                 self.consulta_alcance,
@@ -298,7 +295,7 @@ class TiempoView:
         self.consulta_resultado = ft.Text(
             "",
             selectable=True,
-            color=TEXTO_PRINCIPAL,
+            color=ft.Colors.ON_SURFACE,
         )
         self.consulta_resultado_panel = ft.Container(
             visible=False,
@@ -346,12 +343,12 @@ class TiempoView:
         self.biblica_resultado = ft.Text(
             "",
             selectable=True,
-            color=ft.Colors.BLACK,
+            color=ft.Colors.ON_SURFACE,
         )
         self.biblica_resultado_panel = ft.Container(
             visible=False,
             padding=14,
-            bgcolor=SUPERFICIE_PERLADA,
+            bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
             border=ft.Border.all(1, PERLA_BORDE),
             border_radius=16,
             content=self.biblica_resultado,
@@ -697,7 +694,7 @@ class TiempoView:
                 ft.Text(
                     etiqueta,
                     size=9 if es_movil else 11,
-                    color=TEXTO_SECUNDARIO,
+                    color=ft.Colors.ON_SURFACE_VARIANT,
                     weight=ft.FontWeight.BOLD,
                 ),
             ],
@@ -784,7 +781,7 @@ class TiempoView:
             content=ft.Text(
                 ":",
                 size=24 if es_movil else 34,
-                color=MARRON_RELOJ_MEDIO,
+                color=ft.Colors.TERTIARY,
                 weight=ft.FontWeight.BOLD,
             ),
         )
@@ -792,7 +789,7 @@ class TiempoView:
         def panel_reloj(titulo, icono, grupos, accion=None):
             return ft.Container(
                 padding=8 if muy_estrecho else (10 if es_movil else 14),
-                bgcolor=SUPERFICIE_PERLADA,
+                bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
                 border=ft.Border.all(1.5, DORADO),
                 border_radius=16,
                 content=ft.Column(
@@ -809,7 +806,7 @@ class TiempoView:
                                 ft.Text(
                                     titulo,
                                     size=11 if es_movil else 13,
-                                    color=TEXTO_PRINCIPAL,
+                                    color=ft.Colors.ON_SURFACE,
                                     weight=ft.FontWeight.BOLD,
                                 ),
                                 *([accion] if accion is not None else []),
@@ -925,7 +922,7 @@ class TiempoView:
                 height=78 if es_movil else 88,
                 padding=8,
                 alignment=ft.Alignment(0, 0),
-                bgcolor=SUPERFICIE_PERLADA,
+                bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
                 border=ft.Border.all(1.5, DORADO),
                 border_radius=14,
                 content=ft.Column(
@@ -934,12 +931,12 @@ class TiempoView:
                     alignment=ft.MainAxisAlignment.CENTER,
                     horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                     controls=[
-                        ft.Icon(icono, size=25 if es_movil else 28, color=MARRON_RELOJ_MEDIO),
+                        ft.Icon(icono, size=25 if es_movil else 28, color=ft.Colors.TERTIARY),
                         ft.Text(
                             texto,
                             size=11 if es_movil else 12,
                             weight=ft.FontWeight.BOLD,
-                            color=TEXTO_PRINCIPAL,
+                            color=ft.Colors.ON_SURFACE,
                             text_align=ft.TextAlign.CENTER,
                             max_lines=2,
                         ),
@@ -968,7 +965,7 @@ class TiempoView:
             height=126,
             padding=12,
             alignment=ft.Alignment(0, 0),
-            bgcolor=SUPERFICIE_PERLADA,
+            bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
             border=ft.Border.all(1.5, DORADO),
             border_radius=14,
             content=ft.Column(
@@ -982,13 +979,13 @@ class TiempoView:
                         spacing=6,
                         alignment=ft.MainAxisAlignment.CENTER,
                         controls=[
-                            ft.Icon(icono, color=MARRON_RELOJ_MEDIO, size=20),
+                            ft.Icon(icono, color=ft.Colors.TERTIARY, size=20),
                             ft.Text(
                                 titulo,
                                 expand=es_movil,
                                 size=12 if es_movil else 14,
                                 weight=ft.FontWeight.BOLD,
-                                color=TEXTO_PRINCIPAL,
+                                color=ft.Colors.ON_SURFACE,
                                 text_align=ft.TextAlign.CENTER,
                                 max_lines=2 if es_movil else 1,
                                 overflow=ft.TextOverflow.ELLIPSIS,
@@ -1000,12 +997,12 @@ class TiempoView:
                         f"{cantidad:,}".replace(",", "."),
                         size=28 if es_movil else 34,
                         weight=ft.FontWeight.BOLD,
-                        color=MARRON_RELOJ_MEDIO,
+                        color=ft.Colors.TERTIARY,
                     ),
                     ft.Text(
                         estado,
                         size=11,
-                        color=TEXTO_SECUNDARIO,
+                        color=ft.Colors.ON_SURFACE_VARIANT,
                         text_align=ft.TextAlign.CENTER,
                     ),
                 ],
@@ -1111,7 +1108,7 @@ class TiempoView:
             modal=False,
             title=ft.Text(
                 "Consultas",
-                color=TEXTO_PRINCIPAL,
+                color=ft.Colors.ON_SURFACE,
                 weight=ft.FontWeight.BOLD,
             ),
             content=ft.Container(
@@ -1132,7 +1129,7 @@ class TiempoView:
     def _tarjeta_paso_consulta(self, numero, titulo, contenido):
         return ft.Container(
             padding=12,
-            bgcolor=SUPERFICIE_PERLADA,
+            bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
             border=ft.Border.all(1, PERLA_BORDE),
             border_radius=14,
             content=ft.Column(
@@ -1159,7 +1156,7 @@ class TiempoView:
                                 titulo,
                                 expand=True,
                                 weight=ft.FontWeight.BOLD,
-                                color=TEXTO_PRINCIPAL,
+                                color=ft.Colors.ON_SURFACE,
                             ),
                         ],
                     ),
@@ -1192,7 +1189,7 @@ class TiempoView:
                         ft.Text(
                             "Conversión de fecha",
                             size=18 if es_movil else 20,
-                            color=TEXTO_PRINCIPAL,
+                            color=ft.Colors.ON_SURFACE,
                             weight=ft.FontWeight.BOLD,
                         ),
                         ft.IconButton(
@@ -1230,7 +1227,7 @@ class TiempoView:
                 ft.Text(
                     "Se usan variantes de cálculo documentadas. El calendario Hijri tabular puede diferir de la observación lunar local.",
                     size=11,
-                    color=TEXTO_SECUNDARIO,
+                    color=ft.Colors.ON_SURFACE_VARIANT,
                 ),
                 ft.Row(
                     spacing=8,
@@ -1250,7 +1247,10 @@ class TiempoView:
             ],
         )
         self._cambiar_operacion_consulta(actualizar=False)
-        return panel_moderno(contenido, padding=14 if es_movil else 18, expand=True)
+        return panel_moderno(
+            contenido, padding=14 if es_movil else 18, expand=True,
+            bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
+        )
 
     def _ancho_dialogo_fecha(self, es_movil):
         margen = 28 if es_movil else 120
@@ -1686,7 +1686,7 @@ class TiempoView:
             top=y,
             width=ancho_tarjeta,
             padding=ft.Padding(8, 6, 8, 6),
-            bgcolor=SUPERFICIE_PERLADA,
+            bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
             border=ft.Border.all(1, ft.Colors.with_opacity(0.55, color)),
             border_radius=8,
             shadow=ft.BoxShadow(
@@ -1775,7 +1775,7 @@ class TiempoView:
                 top=0,
                 width=ancho,
                 height=alto,
-                bgcolor=SUPERFICIE_PERLADA,
+                bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
                 border_radius=8,
                 border=ft.Border.all(1, PERLA_BORDE),
             )
@@ -1833,7 +1833,7 @@ class TiempoView:
                             padding=ft.Padding(10, 7, 10, 7),
                             border=ft.Border.all(1, ft.Colors.with_opacity(0.75, LINEA_TIEMPO_MARRON)),
                             border_radius=6,
-                            bgcolor=SUPERFICIE_PERLADA,
+                            bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
                             content=ft.Text(
                                 self._dias_hasta_texto(datetime(2029, 4, 11), "para el año 6000 bíblico"),
                                 size=11,
@@ -1852,7 +1852,7 @@ class TiempoView:
                         padding=ft.Padding(10, 7, 10, 7),
                         border=ft.Border.all(1, ft.Colors.with_opacity(0.75, LINEA_TIEMPO_VIOLETA)),
                         border_radius=6,
-                        bgcolor=SUPERFICIE_PERLADA,
+                        bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
                         content=ft.Text(
                             self._dias_hasta_texto(FECHA_APOPHIS, "para Apophis"),
                             size=11,
@@ -1871,7 +1871,7 @@ class TiempoView:
                             padding=ft.Padding(8, 5, 8, 5),
                             border=ft.Border.all(1, ft.Colors.with_opacity(0.75, LINEA_TIEMPO_MARRON)),
                             border_radius=6,
-                            bgcolor=SUPERFICIE_PERLADA,
+                            bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
                             content=ft.Text(
                                 self._dias_hasta_texto(datetime(2029, 4, 11), "para el año 6000 bíblico"),
                                 size=10,
@@ -1887,7 +1887,7 @@ class TiempoView:
                             padding=ft.Padding(8, 5, 8, 5),
                             border=ft.Border.all(1, ft.Colors.with_opacity(0.75, LINEA_TIEMPO_VIOLETA)),
                             border_radius=6,
-                            bgcolor=SUPERFICIE_PERLADA,
+                            bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
                             content=ft.Text(
                                 self._dias_hasta_texto(FECHA_APOPHIS, "para Apophis"),
                                 size=10,
@@ -1909,7 +1909,7 @@ class TiempoView:
                         padding=ft.Padding(8, 5, 8, 5),
                         border=ft.Border.all(1, ft.Colors.with_opacity(0.75, LINEA_TIEMPO_AMARILLO)),
                         border_radius=6,
-                        bgcolor=SUPERFICIE_PERLADA,
+                        bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
                         content=ft.Text(
                             self._dias_hasta_texto(datetime(2029, 4, 11), "para completar el año bíblico 6000"),
                             size=10 if es_movil else 11,
@@ -1929,13 +1929,13 @@ class TiempoView:
                         content=ft.Container(
                             padding=ft.Padding(5, 3, 5, 3),
                             border_radius=6,
-                            bgcolor=ft.Colors.with_opacity(0.07, TEXTO_SECUNDARIO),
+                            bgcolor=ft.Colors.with_opacity(0.07, ft.Colors.ON_SURFACE_VARIANT),
                             content=ft.Row(
                                 tight=True,
                                 spacing=3,
                                 controls=[
-                                    ft.Icon(ft.Icons.ARROW_BACK, size=14, color=TEXTO_SECUNDARIO),
-                                    ft.Text("Todas las edades", size=10, color=TEXTO_SECUNDARIO),
+                                    ft.Icon(ft.Icons.ARROW_BACK, size=14, color=ft.Colors.ON_SURFACE_VARIANT),
+                                    ft.Text("Todas las edades", size=10, color=ft.Colors.ON_SURFACE_VARIANT),
                                 ],
                             ),
                         ),
@@ -1996,7 +1996,7 @@ class TiempoView:
                 min(derecha - ancho_fecha_real, x_actual - (ancho_fecha_real / 2)),
             ),
             y_real + 38,
-            TEXTO_SECUNDARIO,
+            ft.Colors.ON_SURFACE_VARIANT,
             9 if es_movil else 10,
             ancho_fecha_real,
             ft.FontWeight.W_500,
@@ -2195,7 +2195,7 @@ class TiempoView:
         tarjeta_fecha_real = ft.Text(
             texto_fecha_tarjeta(fecha_real),
             size=10 if es_movil else 11,
-            color=TEXTO_PRINCIPAL,
+            color=ft.Colors.ON_SURFACE,
             weight=ft.FontWeight.BOLD,
             text_align=ft.TextAlign.CENTER,
         )
@@ -2216,7 +2216,7 @@ class TiempoView:
             top=52 if es_movil else 48,
             width=ancho_tarjeta,
             padding=ft.Padding(8, 6, 8, 6),
-            bgcolor=SUPERFICIE_PERLADA,
+            bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
             border=ft.Border.all(
                 1,
                 ft.Colors.with_opacity(0.60, LINEA_TIEMPO_VIOLETA),
@@ -2271,7 +2271,7 @@ class TiempoView:
                 top=0,
                 width=ancho,
                 height=alto,
-                bgcolor=SUPERFICIE_PERLADA,
+                bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
                 border=ft.Border.all(1, PERLA_BORDE),
                 border_radius=8,
             ),
@@ -2334,7 +2334,7 @@ class TiempoView:
                 "Dos días después del inicio del año bíblico 6000",
                 izquierda,
                 y_linea + (82 if es_movil else 68),
-                TEXTO_SECUNDARIO,
+                ft.Colors.ON_SURFACE_VARIANT,
                 8 if es_movil else 9,
                 ancho_linea,
                 ft.FontWeight.W_500,
@@ -2647,7 +2647,7 @@ class TiempoView:
                 width=ancho_dialogo,
                 height=alto,
                 padding=10 if es_movil else 14,
-                bgcolor=SUPERFICIE_PERLADA,
+                bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
                 border_radius=8,
                 border=ft.Border.all(1, PERLA_BORDE),
                 content=ft.Column(
@@ -2894,7 +2894,7 @@ class TiempoView:
                 width=ancho_dialogo,
                 height=alto,
                 padding=10 if es_movil else 14,
-                bgcolor=SUPERFICIE_PERLADA,
+                bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
                 border=ft.Border.all(1, PERLA_BORDE),
                 border_radius=8,
                 content=ft.Column(
@@ -3127,7 +3127,7 @@ class TiempoView:
             content=ft.Container(
                 width=ancho_dialogo,
                 height=alto_dialogo,
-                bgcolor="#F6FBF7",
+                bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
                 border_radius=14,
                 padding=10 if es_movil else 16,
                 content=panel_desplazable,
@@ -3196,7 +3196,7 @@ class TiempoView:
                     ft.Text(
                         "Elija un segmento de años. Excel crea una hoja por año y PDF una página por año.",
                         size=13,
-                        color=TEXTO_SECUNDARIO,
+                        color=ft.Colors.ON_SURFACE_VARIANT,
                     ),
                     ft.Row(wrap=True, spacing=10, controls=[desde, hasta]),
                     aviso,

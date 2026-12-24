@@ -9,8 +9,6 @@ from ui.compartir import compartir_texto, descargar_archivo
 from ui.tema import (
     PERLA_BORDE,
     PERLA_PURPURA,
-    TEXTO_PRINCIPAL,
-    TEXTO_SECUNDARIO,
     PURPURA_IOS,
     sombra_suave,
 )
@@ -85,10 +83,10 @@ class InicioView:
             max_lines=3,
             expand=False,
             text_size=16,
-            label_style=ft.TextStyle(size=13, color=TEXTO_SECUNDARIO),
+            label_style=ft.TextStyle(size=13, color=ft.Colors.ON_SURFACE_VARIANT),
             border_radius=14,
             filled=True,
-            bgcolor="#FAF7FF",
+            bgcolor=ft.Colors.SURFACE,
             border_color="#D8C8F0",
             focused_border_color="#9B72CC",
             content_padding=ft.Padding(left=16, top=14, right=16, bottom=14),
@@ -104,7 +102,7 @@ class InicioView:
             ],
             border_radius=14,
             filled=True,
-            bgcolor="#FAF7FF",
+            bgcolor=ft.Colors.SURFACE,
             border_color="#D8C8F0",
             focused_border_color="#9B72CC",
             text_size=14,
@@ -115,7 +113,7 @@ class InicioView:
         self.alfabeto_selector = ft.Dropdown(
             border_radius=14,
             filled=True,
-            bgcolor="#FAF7FF",
+            bgcolor=ft.Colors.SURFACE,
             border_color="#D8C8F0",
             focused_border_color="#9B72CC",
             text_size=14,
@@ -126,14 +124,14 @@ class InicioView:
         self._modo_cod_wrapper = ft.Column(
             spacing=4,
             controls=[
-                ft.Text("Tipo de codificación", size=12, color=TEXTO_SECUNDARIO, weight=ft.FontWeight.W_500),
+                ft.Text("Tipo de codificación", size=12, color=ft.Colors.ON_SURFACE_VARIANT, weight=ft.FontWeight.W_500),
                 self.modo_codificacion,
             ],
         )
         self._alfabeto_wrapper = ft.Column(
             spacing=4,
             controls=[
-                ft.Text("Alfabeto", size=12, color=TEXTO_SECUNDARIO, weight=ft.FontWeight.W_500),
+                ft.Text("Alfabeto", size=12, color=ft.Colors.ON_SURFACE_VARIANT, weight=ft.FontWeight.W_500),
                 self.alfabeto_selector,
             ],
         )
@@ -161,7 +159,7 @@ class InicioView:
             style=ft.ButtonStyle(
                 side={"": ft.BorderSide(1.5, "#D8C8F0")},
                 shape=ft.RoundedRectangleBorder(radius=12),
-                color={"": TEXTO_SECUNDARIO},
+                color={"": ft.Colors.ON_SURFACE_VARIANT},
             ),
             on_click=self.limpiar_codificador,
         )
@@ -173,7 +171,7 @@ class InicioView:
             style=ft.ButtonStyle(
                 side={"": ft.BorderSide(1.5, "#D8C8F0")},
                 shape=ft.RoundedRectangleBorder(radius=12),
-                color={"": TEXTO_SECUNDARIO},
+                color={"": ft.Colors.ON_SURFACE_VARIANT},
             ),
             on_click=self.abrir_comparacion,
         )
@@ -201,7 +199,7 @@ class InicioView:
         return ft.Container(
             expand=expand,
             padding=padding,
-            bgcolor="#FAF7FF",
+            bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
             border=ft.Border.all(1.2, "#D8C8F0"),
             border_radius=18,
             shadow=sombra_suave(0.045, 22, 0, 5),
@@ -284,7 +282,7 @@ class InicioView:
                                 "Entrada",
                                 size=15,
                                 weight=ft.FontWeight.W_600,
-                                color=TEXTO_PRINCIPAL,
+                                color=ft.Colors.ON_SURFACE,
                             ),
                             self.referencias_inicio,
                         ],
@@ -333,7 +331,7 @@ class InicioView:
                                         "Resultado",
                                         size=15,
                                         weight=ft.FontWeight.W_600,
-                                        color=TEXTO_PRINCIPAL,
+                                        color=ft.Colors.ON_SURFACE,
                                     ),
                                 ],
                             ),
