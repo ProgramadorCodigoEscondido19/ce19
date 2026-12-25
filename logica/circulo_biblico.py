@@ -61,22 +61,40 @@ class ModeloAro:
 
     @property
     def centro(self):
-        if self.alcance == ALCANCE_VERSICULO:
-            return tuple((cifra, color_para_numero(int(cifra))) for cifra in self.texto_centro)
-        return ((self.texto_centro, None),)
+        return tuple(
+            (caracter, color_para_numero(int(caracter)) if caracter in "0123456789" else None)
+            for caracter in self.texto_centro
+        )
+
+    def radios(self, lado):
+        exterior = lado * 0.465
+        if self.alcance == ALCANCE_CAPITULO:
+            return exterior, exterior, exterior * 0.29
+        return exterior, exterior * 0.76, exterior * 0.23
+
+    def anillos_con_radio(self, lado):
+        exterior, limite, hueco = self.radios(lado)
+        interior = (self.interior, (hueco + limite) / 2)
+        if self.alcance == ALCANCE_CAPITULO:
+            return (interior,)
+        return ((self.exterior, (limite + exterior) / 2), interior)
 
     @property
     def leyenda_bordes(self):
+        if self.alcance == ALCANCE_CAPITULO:
+            return (
+                ("Número de capítulo", self.exterior.color_borde),
+                ("Versículos", self.interior.color_borde),
+            )
         exterior, interior = {
             ALCANCE_BIBLIA: ("Total de libros", "Libros"),
             ALCANCE_LIBRO: ("Número de libro", "Capítulos"),
-            ALCANCE_CAPITULO: ("Número de capítulo", "Versículos"),
             ALCANCE_VERSICULO: ("Número de versículo", "Cifras de la suma"),
         }[self.alcance]
-        finos = ("Libro",) if self.alcance == ALCANCE_CAPITULO else ("Capítulo", "Libro")
+        finos = ("Capítulo", "Libro")
         return tuple(zip(finos, self.bordes_externos))[::-1] + (
             (exterior, self.exterior.color_solido or self.exterior.color_borde),
-            (interior, None),
+            (interior, self.interior.color_borde if self.alcance == ALCANCE_VERSICULO else None),
         )
 
 

@@ -31,6 +31,7 @@ from services.palabras_jesus_service import PalabrasJesusService
 from ui.clipboard import copiar_al_portapapeles
 from ui.compartir import compartir_archivo, descargar_archivo
 from ui.responsive import Responsive
+from ui.voz_biblia import DialogoVozBiblia, servicio_voz_biblia, voz_biblia_disponible
 from ui.selector_biblia import (
     GRUPOS_BIBLIA,
     SelectorBibliaCuadricula,
@@ -201,6 +202,7 @@ class BibliaView:
         self._version_redimension_biblia = 0
         self._barra_ruta_control = None
         self._riel_lectura_control = None
+        self._dialogo_voz_biblia = None
         self._teclado_lectura_control = None
         self._desplazamiento_horizontal_lectura = 0.0
         self._espaciador_final_lectura = ft.Container(height=0)
@@ -637,7 +639,6 @@ class BibliaView:
                 renderizar()
 
             editor = ft.AlertDialog(
-                modal=True,
                 title=ft.Text("Renombrar tema"),
                 content=campo,
                 actions=[
@@ -926,7 +927,6 @@ class BibliaView:
                 )
             )
         dialog = ft.AlertDialog(
-            modal=True,
             title=ft.Text(self._referencia_comentario(objetivo)),
             content=ft.Container(width=460, content=lista),
             actions=[
@@ -1019,7 +1019,6 @@ class BibliaView:
                 self._snack("Nota eliminada.")
 
             confirmacion = ft.AlertDialog(
-                modal=True,
                 title=self._titulo_seccion(
                     "Eliminar nota",
                     ft.Icons.DELETE_OUTLINE,
@@ -1240,7 +1239,8 @@ class BibliaView:
             return
         if any(getattr(evento, modificador, False) for modificador in ("ctrl", "alt", "meta")):
             return
-        if any(getattr(control, "open", False) for control in getattr(self.page, "overlay", [])):
+        if any(getattr(control, "open", False) or getattr(control, "_cerrar_al_presionar_esc", None)
+               for control in getattr(self.page, "overlay", [])):
             return
         tecla = str(getattr(evento, "key", "") or "").lower().replace(" ", "")
         if not self.responsive.is_mobile() and self.modo_vista == "Versiculos":
@@ -2082,6 +2082,7 @@ class BibliaView:
         ]
         if self.modo_vista == "Versiculos":
             botones.insert(0, self._menu_herramientas_biblia())
+            botones[1:1] = self._controles_voz_lectura()
         if self.responsive.width() < 820:
             return ft.Column(
                 tight=True,
@@ -2248,6 +2249,42 @@ class BibliaView:
         )
         self._abrir_dialogo_biblia(dialog)
 
+    async def _abrir_voz_biblia(self, e=None, verso=None):
+        if not voz_biblia_disponible(self.page) or (not verso and self.modo_vista != "Versiculos"):
+            return
+        if self._dialogo_voz_biblia and self._dialogo_voz_biblia.dialogo in self.page.overlay:
+            return
+        if verso:
+            libro, capitulo, inicial = self._desarmar_clave_verso(verso)
+        else:
+            libro, capitulo, inicial = self.libro_actual, self.capitulo_actual, None
+        numero_libro = next((i for i, item in enumerate(self.libros, 1) if item["nombre"] == libro), None)
+        versos = BibliaService.obtener_capitulo(libro, capitulo) if numero_libro and capitulo else []
+        if not versos:
+            return
+        try:
+            servicio = servicio_voz_biblia(self.page)
+            self._dialogo_voz_biblia = DialogoVozBiblia(
+                self.page, servicio, numero_libro, libro, capitulo, versos, inicial,
+            )
+            await self._dialogo_voz_biblia.abrir()
+        except Exception as error:
+            self._snack(f"No se pudo abrir Mi voz: {error}")
+
+    def _controles_voz_lectura(self):
+        if self.modo_vista != "Versiculos" or not self.capitulo_actual or not voz_biblia_disponible(self.page):
+            return []
+        return [
+            self._boton_lateral(ft.Icons.MIC, "Mi voz · Grabar", self._abrir_voz_biblia),
+            self._boton_lateral(ft.Icons.STOP, "Detener audio de Mi voz", self._detener_voz_lectura),
+        ]
+
+    async def _detener_voz_lectura(self, e):
+        try:
+            await servicio_voz_biblia(self.page).ejecutar("detener")
+        except Exception as error:
+            self._snack(f"No se pudo detener el audio: {error}")
+
     def _menu_herramientas_biblia(self):
         opciones = [
             ft.PopupMenuItem(
@@ -2307,6 +2344,7 @@ class BibliaView:
 
     def _riel_lateral_resaltado(self):
         self._boton_seleccion_multiple_control = None
+        botones = [self._menu_herramientas_biblia(), *self._controles_voz_lectura()]
         return ft.Container(
             width=48,
             padding=ft.Padding(left=3, top=4, right=3, bottom=4),
@@ -2317,7 +2355,7 @@ class BibliaView:
                 tight=True,
                 spacing=4,
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                controls=[self._menu_herramientas_biblia()],
+                controls=botones,
             ),
         )
 
@@ -3756,10 +3794,6 @@ class BibliaView:
                             alignment=ft.MainAxisAlignment.CENTER,
                             controls=[
                                 self._boton_recurso_portada(
-                                    "LEER PASAJE", ft.Icons.MENU_BOOK,
-                                    self._abrir_selector_lectura,
-                                ),
-                                self._boton_recurso_portada(
                                     "CONCORDANCIA", ft.Icons.MANAGE_SEARCH,
                                     self.abrir_concordancia,
                                 ),
@@ -3794,20 +3828,6 @@ class BibliaView:
                 ),
             )
         )
-
-    def _abrir_selector_lectura(self, e=None):
-        def leer(seleccion):
-            self.ir_a_verso_clave(seleccion["versiculos"][0])
-
-        SelectorBibliaCuadricula(
-            self.page,
-            self.libros,
-            leer,
-            titulo="Leer un pasaje",
-            alcances=("versiculos",),
-            accion="Leer",
-            versiculo_unico=True,
-        ).abrir()
 
     def _boton_recurso_portada(self, texto, icono, accion):
         return ft.GestureDetector(
@@ -5020,11 +5040,8 @@ class BibliaView:
 
         def _cerrar_hoja(e=None):
             bs = bs_ref["control"]
-            if bs is not None:
-                try:
-                    bs.open = False
-                except Exception:
-                    pass
+            if bs in self.page.overlay:
+                self.page.overlay.remove(bs)
             self.verso_seleccionado = None
             self.objetivos_color.clear()
             self.objetivo_color = None
@@ -5041,8 +5058,10 @@ class BibliaView:
                     self.resaltados.pop(verso, None)
                 else:
                     self.resaltados[verso] = color_original
-                self._refrescar_lectura_colores({verso})
             _cerrar_hoja()
+
+        async def cerrar_con_escape(e):
+            cerrar(e)
 
         def comentar(e=None):
             _cerrar_hoja()
@@ -5120,11 +5139,55 @@ class BibliaView:
             for nombre, color_hex in COLORES_RESALTADO.items()
         ]
 
-        bs = ft.BottomSheet(
-            open=True,
-            on_dismiss=cerrar,
+        async def abrir_voz(e):
+            cerrar()
+            await self._abrir_voz_biblia(verso=verso)
+
+        async def escuchar_verso(e):
+            cerrar()
+            try:
+                await servicio_voz_biblia(self.page).ejecutar(
+                    "reproducir", libro=numero_libro, capitulo=capitulo,
+                    versiculos=[numero_verso], referencia=f"{libro} {capitulo}",
+                )
+            except Exception as error:
+                self._snack(f"No se pudo reproducir el audio: {error}")
+
+        async def mostrar_escucha_disponible():
+            try:
+                tomas = await servicio_voz_biblia(self.page).ejecutar("listar", libro=numero_libro, capitulo=capitulo)
+            except Exception:
+                return
+            if bs in self.page.overlay and numero_verso in (tomas or ()):
+                acciones.controls.append(self._boton_herramienta_verso("Escuchar", ft.Icons.PLAY_ARROW, escuchar_verso))
+                acciones.update()
+
+        voz_disponible = voz_biblia_disponible(self.page)
+        acciones = ft.Row(
+            wrap=True, spacing=5, alignment=ft.MainAxisAlignment.SPACE_AROUND,
+            controls=[
+                self._boton_herramienta_verso("Copiar", ft.Icons.COPY_OUTLINED, copiar_verso),
+                self._boton_herramienta_verso("Crear imagen", ft.Icons.IMAGE_OUTLINED, lambda e: (cerrar(), self.abrir_creador_imagen_versiculo(verso))),
+                self._boton_herramienta_verso("Despintar", ft.Icons.FORMAT_COLOR_RESET, despintar_verso),
+            ],
+        )
+        if voz_disponible:
+            libro, capitulo, numero_verso = self._desarmar_clave_verso(verso)
+            numero_libro = next((i for i, item in enumerate(self.libros, 1) if item["nombre"] == libro), None)
+            acciones.controls.append(self._boton_herramienta_verso("Mi voz", ft.Icons.MIC, abrir_voz))
+
+        bs = ft.Container(
+            data="biblia_flotante",
+            left=0, right=0, top=0, bottom=0,
+            alignment=ft.Alignment.BOTTOM_CENTER,
+            bgcolor=ft.Colors.BLACK54,
+            on_click=cerrar,
             content=ft.Container(
+                width=min(640, self.responsive.width()),
                 padding=ft.Padding(left=20, top=16, right=20, bottom=24),
+                border_radius=ft.BorderRadius.only(top_left=24, top_right=24),
+                bgcolor=ft.Colors.SURFACE,
+                on_click=lambda e: None,
                 content=ft.Column(
                     tight=True,
                     spacing=14,
@@ -5152,21 +5215,17 @@ class BibliaView:
                             controls=muestras_verso,
                         ),
                         ft.Divider(height=1, color=BORDE_SUAVE),
-                        ft.Row(
-                            alignment=ft.MainAxisAlignment.SPACE_AROUND,
-                            controls=[
-                                self._boton_herramienta_verso("Copiar", ft.Icons.COPY_OUTLINED, copiar_verso),
-                                self._boton_herramienta_verso("Crear imagen", ft.Icons.IMAGE_OUTLINED, lambda e: (cerrar(), self.abrir_creador_imagen_versiculo(verso))),
-                                self._boton_herramienta_verso("Despintar", ft.Icons.FORMAT_COLOR_RESET, despintar_verso),
-                            ],
-                        ),
+                        acciones,
                     ],
                 ),
             ),
         )
+        bs._cerrar_al_presionar_esc = cerrar_con_escape
         bs_ref["control"] = bs
         self.page.overlay.append(bs)
         self.page.update()
+        if voz_disponible and numero_libro and capitulo and numero_verso:
+            self.page.run_task(mostrar_escucha_disponible)
 
     def _rango_versiculos_valido(self, claves):
         """Acepta un versículo o un tramo continuo dentro del mismo libro."""
@@ -7983,7 +8042,6 @@ class BibliaView:
             )
 
         dialog = ft.AlertDialog(
-            modal=True,
             title=ft.Text("Codificar Biblia en números", weight=ft.FontWeight.BOLD),
             content=ft.Container(
                 width=470,

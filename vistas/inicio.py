@@ -440,7 +440,6 @@ class InicioView:
             cerrar_dialogo(self.page, dialog)
 
         dialog = ft.AlertDialog(
-            modal=True,
             bgcolor=ft.Colors.TRANSPARENT,
             content_padding=0,
             inset_padding=ft.Padding(

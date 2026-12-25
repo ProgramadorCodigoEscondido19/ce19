@@ -11,9 +11,10 @@ from ui.tema import PURPURA_IOS, BLANCO, TEXTO_SECUNDARIO
 
 
 class SelectorPdfAro:
-    def __init__(self, page, alcance, libro, capitulo, versiculo, al_confirmar):
+    def __init__(self, page, alcance, libro, capitulo, versiculo, al_confirmar, *, accion="Descargar seleccionados"):
         self.page = page
         self.al_confirmar = al_confirmar
+        self.accion = accion
         self.libros = CirculoBiblicoService.nombres_libros()
         self.alcance_inicial = alcance
         self.libro_inicial = libro or (self.libros[0] if self.libros else None)
@@ -125,7 +126,6 @@ class SelectorPdfAro:
 
     def mostrar(self):
         self.dialogo = ft.AlertDialog(
-            modal=True,
             title=ft.Text("Seleccionar círculos para el PDF", weight=ft.FontWeight.BOLD),
             content=ft.Container(width=520, content=ft.Column(tight=True, spacing=10, controls=[
                 ft.Text("Cada elemento seleccionado se exportará como un círculo en una página independiente.",
@@ -144,9 +144,9 @@ class SelectorPdfAro:
             ])),
             actions=[
                 ft.TextButton("Cancelar", on_click=lambda e: cerrar_dialogo(self.page, self.dialogo)),
-                ft.Button("Descargar seleccionados", icon=ft.Icons.PICTURE_AS_PDF,
+                ft.Button(self.accion, icon=ft.Icons.PICTURE_AS_PDF,
                           bgcolor=PURPURA_IOS, color=BLANCO, on_click=self._confirmar),
             ],
         )
-        mostrar_dialogo(self.page, self.dialogo, cerrar_al_tocar_fuera=False)
+        mostrar_dialogo(self.page, self.dialogo)
         return self.dialogo

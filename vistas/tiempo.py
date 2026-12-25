@@ -3089,7 +3089,6 @@ class TiempoView:
             cerrar_dialogo(self.page, dialog)
 
         dialog = ft.AlertDialog(
-            modal=True,
             title=ft.Column(
                 tight=True,
                 spacing=8,

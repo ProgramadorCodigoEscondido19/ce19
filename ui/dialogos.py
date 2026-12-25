@@ -7,9 +7,9 @@ class DialogManager:
     def __init__(self, page: ft.Page):
         self.page = page
 
-    def mostrar(self, dialogo: ft.AlertDialog, cerrar_al_tocar_fuera=True):
-        """Abre un diálogo nativo y permite cerrar tocando fuera por defecto."""
-        dialogo.modal = not cerrar_al_tocar_fuera
+    def mostrar(self, dialogo: ft.AlertDialog):
+        """Abre un diálogo que se cierra al tocar fuera."""
+        dialogo.modal = False
         mostrar_nativo = getattr(self.page, "show_dialog", None)
         if callable(mostrar_nativo):
             try:
@@ -54,8 +54,45 @@ class DialogManager:
         except Exception:
             pass
 
-def mostrar_dialogo(page: ft.Page, dialogo: ft.AlertDialog, cerrar_al_tocar_fuera=True):
-    return DialogManager(page).mostrar(dialogo, cerrar_al_tocar_fuera)
+def teclado_dialogos_windows(page, alternativa=None):
+    if getattr(page, "platform", None) != ft.PagePlatform.WINDOWS or getattr(page, "web", False):
+        return alternativa
+
+    async def manejar(evento):
+        if evento.key.lower() not in {"esc", "escape"}:
+            if alternativa:
+                alternativa(evento)
+            return
+
+        if evento.alt or evento.ctrl or evento.meta or evento.shift:
+            return
+
+        dialogos = getattr(getattr(page, "_dialogs", None), "controls", ())
+        activos = [
+            control for control in (*page.overlay, *dialogos)
+            if (isinstance(control, ft.DialogControl) and control.open)
+            or getattr(control, "_cerrar_al_presionar_esc", None)
+        ]
+        if not activos:
+            return
+
+        dialogo = activos[-1]
+        cerrar = getattr(dialogo, "_cerrar_al_presionar_esc", None)
+        if cerrar:
+            await cerrar(evento)
+        elif getattr(dialogo, "modal", False) or not getattr(dialogo, "dismissible", True):
+            # Flutter ya cierra los diálogos descartables con Esc.
+            if dialogo in dialogos:
+                page.pop_dialog()
+            else:
+                dialogo.open = False
+                dialogo.update()
+
+    return manejar
+
+
+def mostrar_dialogo(page: ft.Page, dialogo: ft.AlertDialog):
+    return DialogManager(page).mostrar(dialogo)
 
 
 def cerrar_dialogo(page: ft.Page, dialogo: ft.AlertDialog | None = None):

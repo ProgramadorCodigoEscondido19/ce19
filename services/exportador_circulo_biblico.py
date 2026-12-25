@@ -4,8 +4,7 @@ import math
 import struct
 import zlib
 
-from logica.analizador_colores import DIGITO_COLORES
-from logica.circulo_biblico import COLOR_CONTORNO, ModeloAro, color_texto_para_digito
+from logica.circulo_biblico import ALCANCE_CAPITULO, ALCANCE_VERSICULO, COLOR_CONTORNO, ModeloAro, color_texto_para_digito
 
 MULTIPLICADOR_BORDE_SUMA = 4
 
@@ -24,9 +23,8 @@ def generar_png_circulo_nativo(modelo: ModeloAro, lado=900, fondo="#FFFDF8") -> 
     """Genera el color base del aro como PNG usando sólo la biblioteca estándar."""
     lado = max(320, min(1200, int(lado)))
     centro = (lado - 1) / 2
-    radio_exterior = lado * 0.465
-    radio_limite = radio_exterior * 0.76
-    radio_hueco = radio_exterior * 0.23
+    radio_exterior, radio_limite, radio_hueco = modelo.radios(lado)
+    capitulo = modelo.alcance == ALCANCE_CAPITULO
     fondo = _rgb(fondo)
     contorno = _rgb(COLOR_CONTORNO)
     borde_exterior = _rgb(modelo.exterior.color_borde)
@@ -45,6 +43,10 @@ def generar_png_circulo_nativo(modelo: ModeloAro, lado=900, fondo="#FFFDF8") -> 
     # queda fino y suavizado sin dominar los colores del aro.
     grosor = max(0.65, lado / 1000)
     grosor_borde_suma = grosor * MULTIPLICADOR_BORDE_SUMA
+    grosor_interior = (
+        max(grosor_borde_suma, lado * 0.009)
+        if capitulo or modelo.alcance == ALCANCE_VERSICULO else grosor_borde_suma
+    )
 
     def color_anillo(solido, colores, cantidad, angulo):
         if solido:
@@ -73,7 +75,7 @@ def generar_png_circulo_nativo(modelo: ModeloAro, lado=900, fondo="#FFFDF8") -> 
                 color = bordes_externos[indice]
             else:
                 angulo = (math.atan2(dy, dx) + math.pi / 2) % tau
-                if radio >= radio_limite:
+                if not capitulo and radio >= radio_limite:
                     color = color_anillo(exterior_solido, colores_exterior, cantidad_exterior, angulo)
                     division = es_division(cantidad_exterior, angulo, radio)
                 else:
@@ -81,11 +83,11 @@ def generar_png_circulo_nativo(modelo: ModeloAro, lado=900, fondo="#FFFDF8") -> 
                     division = es_division(cantidad_interior, angulo, radio)
                 if division:
                     color = contorno
-                if abs(radio - radio_exterior) <= grosor_borde_suma:
+                if not capitulo and abs(radio - radio_exterior) <= grosor_borde_suma:
                     color = borde_exterior
                 elif (
-                    abs(radio - radio_limite) <= grosor_borde_suma
-                    or abs(radio - radio_hueco) <= grosor_borde_suma
+                    abs(radio - radio_limite) <= grosor_interior
+                    or abs(radio - radio_hueco) <= grosor_interior
                 ):
                     color = borde_interior
             fila.extend(color)
@@ -222,13 +224,7 @@ def generar_pdf_modelos_nativo(modelos, lado=900) -> bytes:
         comandos.extend(f"q {diametro_pdf} 0 0 {diametro_pdf} {origen_x} {origen_y} cm /Img Do Q\n".encode("ascii"))
         comandos.extend(_comando_texto_pdf(modelo.titulo, 297.5, 806, 18, negrita=True))
         comandos.extend(_comando_texto_pdf(modelo.resumen, 297.5, 784, 9, negrita=False))
-        radio_exterior = lado * 0.465 * escala
-        radio_limite = radio_exterior * 0.76
-        radio_hueco = radio_exterior * 0.23
-        for anillo, radio in (
-            (modelo.exterior, (radio_limite + radio_exterior) / 2),
-            (modelo.interior, (radio_hueco + radio_limite) / 2),
-        ):
+        for anillo, radio in modelo.anillos_con_radio(lado * escala):
             cantidad = len(anillo.secciones)
             if cantidad:
                 tamano = max(3.2, min(8.2, 360 / max(45, cantidad * 0.72)))
@@ -254,9 +250,9 @@ def generar_pdf_modelos_nativo(modelos, lado=900) -> bytes:
         posicion = centro_x - (len(modelo.texto_centro) - 1) * paso / 2
         linea = centro_y - tamano * 0.34
         for texto, color in modelo.centro:
-            if color in ("#FFFFFF", "#FDD835"):
+            if color == "#FFFFFF":
                 comandos.extend(f"{_color_pdf(COLOR_CONTORNO)} {posicion - paso / 2:.2f} {linea - 2:.2f} {paso:.2f} {tamano:.2f} re f\n".encode("ascii"))
-            comandos.extend(_comando_texto_pdf(texto, posicion if color else centro_x, linea, tamano, color or COLOR_CONTORNO))
+            comandos.extend(_comando_texto_pdf(texto, posicion, linea, tamano, color or COLOR_CONTORNO))
             posicion += paso
         comandos.extend(_comando_texto_pdf("De afuera hacia adentro", 499, centro_y + 38, 9))
         for indice, (nombre, color) in enumerate(modelo.leyenda_bordes):
@@ -264,16 +260,6 @@ def generar_pdf_modelos_nativo(modelos, lado=900) -> bytes:
             if color:
                 comandos.extend(f"{_color_pdf(color)} 439 {y - 1:.2f} 8 8 re f\n".encode("ascii"))
             comandos.extend(_comando_texto_pdf(nombre, 452 + len(nombre) * 8 * 0.29, y, 8, negrita=False))
-        for indice in range(1, 10):
-            columna = (indice - 1) % 5
-            fila = (indice - 1) // 5
-            x, y = 46 + columna * 108, 125 - fila * 27
-            color = DIGITO_COLORES[indice]["hex"]
-            comandos.extend(f"{_color_pdf(color)} {x:.2f} {y:.2f} 11 11 re f\n".encode("ascii"))
-            comandos.extend(_comando_texto_pdf(
-                f"{indice} {DIGITO_COLORES[indice]['nombre']}", x + 16, y + 2, 6.4,
-                COLOR_CONTORNO, False,
-            ))
         comprimido = zlib.compress(pixeles, 7)
         objetos.extend([
             f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /Img {imagen_id} 0 R >> >> /Contents {contenido_id} 0 R >>".encode("ascii"),

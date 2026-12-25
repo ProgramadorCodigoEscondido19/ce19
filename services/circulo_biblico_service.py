@@ -53,7 +53,7 @@ class CirculoBiblicoService:
 
     @classmethod
     def modelo_capitulo(cls, nombre, capitulo):
-        libro, numero_libro = cls._libro(nombre)
+        libro, _ = cls._libro(nombre)
         capitulos = libro.get("capitulos", [])
         capitulo = int(capitulo)
         if capitulo < 1 or capitulo > len(capitulos):
@@ -63,9 +63,9 @@ class CirculoBiblicoService:
             ALCANCE_CAPITULO, f"capitulo-{nombre}-{capitulo}", f"{nombre.upper()} {capitulo}",
             f"{len(capitulos)} capítulos · capítulo {capitulo}: {cantidad_versiculos} versículos",
             anillo_solido("Número del capítulo", capitulo, f"C{capitulo}"),
-            anillo_dividido("Versículos del capítulo", cantidad_versiculos, "V", valor_borde=capitulo),
+            anillo_dividido("Versículos del capítulo", cantidad_versiculos, "V", valor_borde=cantidad_versiculos),
             f"C{capitulo}",
-            bordes_externos=(color_para_numero(numero_libro),),
+            bordes_externos=(color_para_numero(capitulo),),
         )
 
     @classmethod
@@ -90,7 +90,7 @@ class CirculoBiblicoService:
             anillo_solido("Número de versículo", versiculo, f"V{versiculo}"),
             anillo_dividido(
                 "Cifras de la suma alfabética", len(cifras), "D", valores=cifras,
-                etiquetas=[f"D{cifra}" for cifra in cifras], valor_borde=capitulo,
+                etiquetas=[f"D{cifra}" for cifra in cifras], valor_borde=suma,
             ),
             str(abs(suma)),
             bordes_externos=(color_para_numero(capitulo), color_para_numero(numero_libro)),

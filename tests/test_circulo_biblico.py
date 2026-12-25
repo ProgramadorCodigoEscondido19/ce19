@@ -2,7 +2,7 @@ import re
 import struct
 import unittest
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import flet as ft
 
@@ -49,7 +49,7 @@ class CirculoBiblicoTest(unittest.TestCase):
         self.assertEqual(len(salmos.exterior.secciones), 19)
         self.assertEqual(len(salmos.interior.secciones), 150)
 
-    def test_capitulo_tiene_aro_solido_y_versiculos_divididos(self):
+    def test_capitulo_muestra_solo_el_anillo_de_versiculos(self):
         for modelo, capitulos, versos in (
             (self.genesis_1, "C1", 31), (self.genesis_24, "C24", 67),
             (self.apocalipsis_1, "C1", 20), (self.apocalipsis_22, "C22", 21),
@@ -57,11 +57,24 @@ class CirculoBiblicoTest(unittest.TestCase):
             self.assertFalse(modelo.exterior.secciones)
             self.assertEqual(modelo.exterior.etiqueta_solida, capitulos)
             self.assertEqual(len(modelo.interior.secciones), versos)
+            self.assertEqual([anillo for anillo, _ in modelo.anillos_con_radio(400)], [modelo.interior])
         self.assertEqual(self.genesis_24.exterior.color_borde, "#003BB1")
-        self.assertEqual(self.genesis_24.bordes_externos, ("#795548",))
-        self.assertEqual(self.apocalipsis_22.bordes_externos, ("#FB8C00",))
-        self.assertEqual(self.apocalipsis_22.centro, (("C22", None),))
-        self.assertEqual(self.genesis.centro, (("1", None),))
+        self.assertEqual(self.genesis_24.bordes_externos, ("#003BB1",))
+        self.assertEqual(self.apocalipsis_22.bordes_externos, ("#FDD835",))
+        self.assertEqual(self.apocalipsis_22.centro, (("C", None), ("2", "#E53935"), ("2", "#E53935")))
+        self.assertEqual(self.genesis_24.centro, (("C", None), ("2", "#E53935"), ("4", "#FDD835")))
+        self.assertEqual(self.biblia.centro, (("6", "#003BB1"), ("6", "#003BB1")))
+        self.assertEqual(self.genesis.centro, (("1", "#795548"),))
+
+    def test_png_de_capitulo_22_con_30_versiculos(self):
+        libro = {"capitulos": [[""] for _ in range(21)] + [[""] * 30]}
+        with patch.object(CirculoBiblicoService, "_libro", return_value=(libro, 66)):
+            modelo = CirculoBiblicoService.modelo_capitulo("Ejemplo", 22)
+        self.assertEqual(modelo.leyenda_bordes, (("Número de capítulo", "#FDD835"), ("Versículos", "#FB8C00")))
+        ancho, _, pixeles = _decodificar_png_rgb(generar_png_circulo_nativo(modelo, 400))
+        for x, color in ((254, "fb8c00"), (370, "757575"), (383, "fb8c00"), (388, "fdd835")):
+            inicio = (200 * ancho + x) * 3
+            self.assertEqual(bytes(pixeles[inicio:inicio + 3]).hex(), color)
 
     def test_colores_de_sectores(self):
         self.assertEqual(self.genesis_1.exterior.color_solido, "#795548")
@@ -103,6 +116,25 @@ class CirculoBiblicoTest(unittest.TestCase):
             colores.append(bytes(pixeles[inicio:inicio + 3]).hex())
         self.assertEqual(colores, ["795548", "e53935", "fb8c00"])
 
+    def test_bordes_interiores_toman_el_color_de_la_suma(self):
+        with patch("services.circulo_biblico_service.analizar_codigo_visual",
+                   return_value={"total_codigo": 2077, "resultado_final": 7}):
+            modelo = CirculoBiblicoService.modelo_versiculo("Apocalipsis", 2, 13)
+        self.assertEqual(modelo.interior.color_borde, "#AB6DD6")
+        self.assertEqual(modelo.bordes_externos, ("#E53935", "#FB8C00"))
+        ancho, _, pixeles = _decodificar_png_rgb(generar_png_circulo_nativo(modelo, 400))
+        for x in (243, 341):
+            inicio = (200 * ancho + x) * 3
+            self.assertEqual(bytes(pixeles[inicio:inicio + 3]).hex(), "ab6dd6")
+
+    def test_hechos_mantiene_bordes_y_colorea_el_numero_del_libro(self):
+        modelo = CirculoBiblicoService.modelo_libro("Hechos")
+        self.assertEqual(modelo.centro, (("4", "#FDD835"), ("4", "#FDD835")))
+        ancho, _, pixeles = _decodificar_png_rgb(generar_png_circulo_nativo(modelo, 400))
+        for x, color in ((243, "795548"), (341, "795548"), (384, "757575")):
+            inicio = (200 * ancho + x) * 3
+            self.assertEqual(bytes(pixeles[inicio:inicio + 3]).hex(), color)
+
     def test_exportacion_png_y_pdf_multipagina(self):
         png_nativo = generar_png_circulo_nativo(self.genesis_1, lado=500)
         self.assertTrue(png_nativo.startswith(b"\x89PNG\r\n\x1a\n"))
@@ -110,6 +142,7 @@ class CirculoBiblicoTest(unittest.TestCase):
         pdf_modelos = generar_pdf_modelos_nativo([self.genesis_1, self.apocalipsis_22], lado=700)
         self.assertTrue(pdf_modelos.startswith(b"%PDF"))
         self.assertEqual(len(re.findall(rb"/Type /Page\b", pdf_modelos)), 2)
+        self.assertNotIn(b"(1 MARRON)", pdf_modelos)
 
     def test_ruta_vista_responsive(self):
         self.assertTrue(RutasService.existe("aro_arcoiris"))
@@ -119,15 +152,14 @@ class CirculoBiblicoTest(unittest.TestCase):
         self.assertLessEqual(vista._tamano_circulo(), page.width)
         control = vista.obtener_vista()
         self.assertIsNotNone(control)
-        self.assertIn("Iniciar análisis", repr(control))
+        self.assertIn("Sección", repr(control))
         self.assertNotIn("Volver", repr(control))
         self.assertIsNone(vista.modelo)
-        self.assertTrue(vista.boton_png.disabled)
-        self.assertFalse(vista.boton_pdf.disabled)
+        self.assertTrue(control.controls[0].content.controls[-1].disabled)
         vista._analizar()
         self.assertIsNotNone(vista.modelo)
-        vista.obtener_vista()
-        resultado = vista.capturador.content.content.controls
+        control = vista.obtener_vista()
+        resultado = control.controls[1].content.controls
         visor = resultado[2].controls[0]
         self.assertIsInstance(visor.controls[1].content.controls[0].content, ft.Stack)
         visor.controls[0].controls[1].on_click(None)
@@ -139,8 +171,8 @@ class CirculoBiblicoTest(unittest.TestCase):
         self.assertIsInstance(grafico.controls[0], ft.Image)
         self.assertTrue(grafico.controls[0].src.startswith(b"\x89PNG"))
         self.assertTrue(any(getattr(control, "rotate", None) for control in grafico.controls[1:]))
-        self.assertFalse(vista.boton_png.disabled)
-        self.assertFalse(vista.boton_pdf.disabled)
+        self.assertFalse(control.controls[0].content.controls[-1].disabled)
+        self.assertEqual(control.controls[-1].content.tooltip, "Vista previa y descarga")
         self.assertNotIn("Agregar otro círculo", repr(vista.obtener_vista()))
         vista.alcance = "versiculo"
         vista.referencia = ("Génesis", "2", "3")
@@ -151,14 +183,24 @@ class CirculoBiblicoTest(unittest.TestCase):
         page.width = 1280
         self.assertEqual(vista._tamano_circulo(), 760)
 
-    def test_exportacion_se_programa_sin_bloquear(self):
+    @patch("vistas.circulo_biblico.mostrar_dialogo")
+    def test_descarga_abre_vista_previa_de_png_y_pdf(self, mostrar):
         page = SimpleNamespace(width=390, services=[], run_task=MagicMock(), update=MagicMock())
         router = SimpleNamespace(refrescar=MagicMock(), navegar=MagicMock())
         vista = CirculoBiblicoView(page, router)
         vista._analizar()
-        vista._iniciar_exportacion_pdf([vista.modelo])
+        vista._abrir_descarga()
+        dialogo = mostrar.call_args.args[1]
+        formatos, elegir_paginas, _, previa = dialogo.content.content.controls
+        self.assertIsInstance(previa.content, ft.Screenshot)
+        self.assertFalse(elegir_paginas.visible)
+        dialogo.update = MagicMock()
+        formatos.selected = ["pdf"]
+        formatos.on_change(None)
+        self.assertTrue(elegir_paginas.visible)
+        self.assertIsInstance(previa.content, ft.Container)
+        dialogo.actions[-1].on_click(None)
         page.run_task.assert_called_once()
-        self.assertEqual(page.run_task.call_args.args[0], vista._exportar_pdf_async)
 
     def test_selector_pdf_admite_varios_capitulos(self):
         page = SimpleNamespace(update=MagicMock())

@@ -1719,7 +1719,6 @@ class AnalizadorColoresView:
             self.descargar_pdf_resultado(formato=formato, completo=bool(completo.value))
 
         dialog = ft.AlertDialog(
-            modal=True,
             title=ft.Text("Formato del PDF"),
             content=ft.Column(
                 tight=True,

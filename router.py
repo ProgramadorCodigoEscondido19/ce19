@@ -319,8 +319,8 @@ class Router:
                     ]
                 )
             else:
-                menu_integrado_biblia = self.ruta_actual == "biblia"
-                if not menu_integrado_biblia:
+                menu_integrado = self.ruta_actual in {"biblia", "aro_arcoiris"}
+                if not menu_integrado:
                     capas_movil.append(
                         ft.Container(
                             left=8,

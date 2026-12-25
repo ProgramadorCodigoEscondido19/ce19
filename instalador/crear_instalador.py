@@ -11,6 +11,7 @@ import zipfile
 import ast
 import tempfile
 import tomllib
+import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
 
@@ -58,6 +59,7 @@ EXCLUSIONES_PAQUETE = [
     ".git",
     ".github",
     ".venv",
+    ".vscode",
     "env",
     "build",
     "dist",
@@ -595,6 +597,8 @@ def reconstruir_windows_con_icono_multiresolucion():
     if not set(tamanos).issubset(generados):
         raise RuntimeError("No se pudieron generar todas las escalas del icono Windows.")
 
+    integrar_voz_biblia_windows(flutter_dir)
+
     comando = [
         str(flutter_ejecutable()),
         "build",
@@ -625,6 +629,8 @@ def copiar_salida_windows():
     destino.mkdir(parents=True, exist_ok=True)
 
     for elemento in origen.iterdir():
+        if elemento.name == "flet.exe":
+            continue
         salida = destino / elemento.name
         if elemento.is_dir():
             if salida.exists():
@@ -789,7 +795,7 @@ def validar_app_zip_bytes(datos, origen, plataforma=None):
         prohibidos = [
             nombre
             for nombre in nombres
-            if nombre.startswith((".git/", ".codex/", ".agents/", "env/", "build/"))
+            if nombre.startswith((".git/", ".codex/", ".agents/", ".vscode/", "env/", "build/"))
             or fnmatch.fnmatch(nombre.rsplit("/", 1)[-1], "CODIGO-ESCONDIDO-19-*.apk")
             or fnmatch.fnmatch(nombre.rsplit("/", 1)[-1], "CODIGO-ESCONDIDO-19-*.zip")
         ]
@@ -923,6 +929,78 @@ def reconstruir_apk_android_con_app_zip_actualizado():
         raise RuntimeError("No se pudo reconstruir el APK Android con el app.zip corregido.")
 
 
+def integrar_voz_biblia_flutter(flutter_dir, origen):
+    lib = flutter_dir / "lib"
+    shutil.copy2(origen / "voz_biblia_extension.dart", lib / "voz_biblia_extension.dart")
+    principal = lib / "main.dart"
+    texto = principal.read_text(encoding="utf-8")
+    importacion = "import 'voz_biblia_extension.dart';"
+    registro = "  VozBibliaExtension(),"
+    if importacion not in texto:
+        texto = importacion + "\n" + texto
+    if registro not in texto:
+        punto = "List<FletExtension> extensions = ["
+        if punto not in texto:
+            raise RuntimeError("No se encontró dónde registrar la grabadora de voz de Biblia.")
+        texto = texto.replace(punto, punto + "\n" + registro, 1)
+    principal.write_text(texto, encoding="utf-8")
+
+
+def integrar_voz_biblia_windows(flutter_dir):
+    integrar_voz_biblia_flutter(flutter_dir, ROOT / "windows_resources")
+    pubspec = flutter_dir / "pubspec.yaml"
+    texto = pubspec.read_text(encoding="utf-8")
+    # El programador de alarmas de CE19 usa esta extensión únicamente en Android.
+    # Windows reproduce la alarma mediante flet-audio y no necesita este plugin.
+    texto = re.sub(r"(?m)^  flet_notifications:[^\n]*\n(?:^    .*\n)*", "", texto)
+    principal = flutter_dir / "lib" / "main.dart"
+    contenido = principal.read_text(encoding="utf-8")
+    contenido = re.sub(r"(?m)^import .*package:flet_notifications/[^\n]*\n", "", contenido)
+    contenido = re.sub(r"(?m)^\s*flet_notifications\.Extension\(\),[ \t]*\n", "\n", contenido)
+    principal.write_text(contenido, encoding="utf-8")
+    dependencias = "dependencies:\n"
+    if not texto.startswith(dependencias) and "\n" + dependencias not in texto:
+        raise RuntimeError("No se encontró la sección de dependencias de Flutter.")
+    adicionales = ""
+    for nombre, version in (("record", "6.2.0"), ("audioplayers", "6.7.1")):
+        if not re.search(rf"(?m)^  {nombre}:", texto):
+            adicionales += f"  {nombre}: {version}\n"
+    if adicionales:
+        texto = re.sub(r"(?m)^dependencies:\n", dependencias + adicionales, texto, count=1)
+    pubspec.write_text(texto, encoding="utf-8")
+
+
+def integrar_voz_biblia_android(flutter_dir):
+    origen = ROOT / "android_resources" / "voz_biblia"
+    android = flutter_dir / "android" / "app" / "src" / "main"
+    actividad = android / "kotlin" / "com" / "flet" / "app_ce_19"
+    for nombre in ("MainActivity.kt", "VozBibliaPlayback.kt"):
+        shutil.copy2(origen / nombre, actividad / nombre)
+    integrar_voz_biblia_flutter(flutter_dir, origen)
+
+    manifest = android / "AndroidManifest.xml"
+    espacio = "http://schemas.android.com/apk/res/android"
+    ET.register_namespace("android", espacio)
+    nombre_attr = f"{{{espacio}}}name"
+    arbol = ET.parse(manifest)
+    raiz = arbol.getroot()
+    for permiso in ("RECORD_AUDIO", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "WAKE_LOCK"):
+        nombre = "android.permission." + permiso
+        if not any(x.get(nombre_attr) == nombre for x in raiz.findall("uses-permission")):
+            raiz.insert(0, ET.Element("uses-permission", {nombre_attr: nombre}))
+    aplicacion = raiz.find("application")
+    if aplicacion is None:
+        raise RuntimeError("El manifiesto Android no tiene una aplicación.")
+    nombre_servicio = ".VozBibliaPlayback"
+    if not any(x.get(nombre_attr) == nombre_servicio for x in aplicacion.findall("service")):
+        ET.SubElement(aplicacion, "service", {
+            nombre_attr: nombre_servicio,
+            f"{{{espacio}}}exported": "false",
+            f"{{{espacio}}}foregroundServiceType": "mediaPlayback",
+        })
+    arbol.write(manifest, encoding="utf-8", xml_declaration=True)
+
+
 def finalizar_android_con_audio_y_alarma():
     flutter_dir = ROOT / "build" / "flutter"
     android_dir = flutter_dir / "android"
@@ -955,6 +1033,7 @@ def finalizar_android_con_audio_y_alarma():
         ROOT / "android_resources" / "raw" / "keep.xml",
         recursos / "keep.xml",
     )
+    integrar_voz_biblia_android(flutter_dir)
 
     resultado = subprocess.run(
         [str(gradle), "assembleRelease"],

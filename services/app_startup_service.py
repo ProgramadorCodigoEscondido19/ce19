@@ -1,8 +1,12 @@
 from pathlib import Path
+import os
+import shutil
+import sys
 import traceback
 
 import flet as ft
 
+from ui.dialogos import teclado_dialogos_windows
 from ui.tema import APP_NAME, APP_VERSION, FONDO_APP, PERLA_PANEL, PERLA_PURPURA, PURPURA_IOS, icono_estrella
 from services.rutas_service import RutasService
 from services.vistas_registry_service import VistasRegistryService
@@ -23,6 +27,31 @@ class AppStartupService:
     """
 
     RUTAS_BASE = ("datos", "logs")
+
+    @staticmethod
+    def preparar_visor_windows_local():
+        """Usa el visor compilado con Mi voz al ejecutar main.py en Windows."""
+        if sys.platform != "win32" or os.getenv("FLET_PLATFORM") or os.getenv("FLET_VIEW_PATH"):
+            return
+
+        compilacion = Path(__file__).resolve().parents[1] / "build"
+        preferido = Path.cwd() / "build" / "windows"
+        if any(preferido.glob("*.exe")):
+            if (preferido / "record_windows_plugin.dll").is_file():
+                os.environ["CE19_VISOR_VOZ_WINDOWS"] = "1"
+            return
+
+        visor = compilacion / "flutter/build/windows/x64/runner/Release"
+        ejecutable = visor / f"{APP_NAME}.exe"
+        if not ejecutable.is_file() or not (visor / "record_windows_plugin.dll").is_file():
+            return
+
+        # Flet busca flet.exe en el directorio indicado por FLET_VIEW_PATH.
+        alias = visor / "flet.exe"
+        if not alias.is_file() or alias.stat().st_mtime_ns != ejecutable.stat().st_mtime_ns:
+            shutil.copy2(ejecutable, alias)
+        os.environ["FLET_VIEW_PATH"] = str(visor)
+        os.environ["CE19_VISOR_VOZ_WINDOWS"] = "1"
 
     @staticmethod
     def preparar_estructura_base():
@@ -72,6 +101,7 @@ class AppStartupService:
 
     @staticmethod
     def configurar_page(page):
+        page.on_keyboard_event = teclado_dialogos_windows(page, getattr(page, "on_keyboard_event", None))
         page.title = f"{APP_NAME} v{APP_VERSION}"
         page.bgcolor = FONDO_APP
         page.theme_mode = ft.ThemeMode.LIGHT

@@ -4,6 +4,7 @@ import flet as ft
 
 from services.biblia_service import BibliaService
 from services.calculadora_biblia_service import CalculadoraBibliaService
+from ui.dialogos import teclado_dialogos_windows
 from ui.responsive import Responsive
 from ui.selector_biblia import (
     SelectorBibliaCuadricula,
@@ -53,8 +54,10 @@ class CalculadoraView:
     def on_enter(self):
         # Activa el teclado antes de construir la vista para que responda
         # desde el mismo instante en que se abre la calculadora.
-        if self.page.on_keyboard_event != self._teclado_fisico:
-            self.page.on_keyboard_event = self._teclado_fisico
+        if self.page.on_keyboard_event != getattr(self, "_manejador_teclado", None) or not self.page.on_keyboard_event:
+            self._teclado_anterior = self.page.on_keyboard_event
+            self._manejador_teclado = teclado_dialogos_windows(self.page, self._teclado_fisico)
+            self.page.on_keyboard_event = self._manejador_teclado
             try:
                 # Los eventos de Page necesitan una actualización de Page;
                 # actualizar solo el contenedor de la ruta no los registra.
@@ -63,8 +66,8 @@ class CalculadoraView:
                 pass
 
     def on_leave(self):
-        if self.page.on_keyboard_event == self._teclado_fisico:
-            self.page.on_keyboard_event = None
+        if self.page.on_keyboard_event == getattr(self, "_manejador_teclado", None) and self.page.on_keyboard_event:
+            self.page.on_keyboard_event = self._teclado_anterior
             try:
                 self.page.update()
             except (RuntimeError, AssertionError):

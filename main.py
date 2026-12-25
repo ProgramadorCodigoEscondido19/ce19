@@ -429,4 +429,5 @@ def main(page: ft.Page):
 
 
 if __name__ == "__main__":
+    AppStartupService.preparar_visor_windows_local()
     ft.run(main, assets_dir="assets", name=APP_NAME)
