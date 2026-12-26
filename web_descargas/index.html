@@ -47,6 +47,16 @@
       letter-spacing: -.035em;
     }
     .cabecera p { margin: 0; color: #e3d2ee; font-size: 1.0625rem; }
+    .cabecera .actualizacion {
+      display: inline-block;
+      margin-bottom: .65rem;
+      padding: .35rem .75rem;
+      border: 1px solid #9c71b2;
+      border-radius: 999px;
+      background: #432050;
+      color: #fff;
+      font-size: .9rem;
+    }
     .emblema {
       width: clamp(6rem, 21vw, 12rem);
       height: auto;
@@ -113,6 +123,7 @@
       <div class="cabecera">
         <div>
           <h1>Descarga la aplicación</h1>
+          <p class="actualizacion">Actualización <time datetime="{{FECHA_ISO}}">{{FECHA_VISIBLE}}</time> · Versión web</p>
           <p>Versión 1.9 para Windows y Android.</p>
         </div>
         <img class="emblema" src="../icon.png" alt="" width="192" height="192">

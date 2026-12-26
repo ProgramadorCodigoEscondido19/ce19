@@ -17,10 +17,11 @@ class RutasService:
         "tiempo",
         "calculadora",
         "ajustes",
+        "actualizacion",
     ]
     ORDEN_NAVEGACION = [
         ruta for ruta in ORDEN_RUTAS
-        if ruta != "ajustes"
+        if ruta not in {"ajustes", "actualizacion"}
     ]
 
     META_RUTAS = {
@@ -32,6 +33,7 @@ class RutasService:
         "tiempo": {"label": "Tiempo", "icon": ft.Icons.SCHEDULE},
         "calculadora": {"label": "Calc", "icon": ft.Icons.CALCULATE},
         "ajustes": {"label": "Ajustes", "icon": ft.Icons.SETTINGS},
+        "actualizacion": {"label": "Actualizar app", "icon": ft.Icons.SYSTEM_UPDATE_ALT},
     }
 
     @classmethod

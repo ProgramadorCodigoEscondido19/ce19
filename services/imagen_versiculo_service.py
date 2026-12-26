@@ -11,6 +11,7 @@ from services.app_paths import AppPaths
 
 class ImagenVersiculoService:
     CLAVE_PREDETERMINADA = "imagen_versiculo_predeterminada"
+    PLANTILLAS = AppPaths.ROOT / "datos" / "plantillas_biblicas"
     EXTENSIONES = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
     FUENTES = {
         "lora": AppPaths.ASSETS / "fonts" / "Lora.ttf",
@@ -55,11 +56,16 @@ class ImagenVersiculoService:
             self.salidas.mkdir(parents=True, exist_ok=True)
 
     def listar(self):
-        return tuple(
+        locales = tuple(
             ruta
             for ruta in sorted(self.carpeta.iterdir(), key=lambda item: item.stat().st_mtime, reverse=True)
             if ruta.is_file() and ruta.suffix.lower() in self.EXTENSIONES
         )
+        plantillas = tuple(sorted(self.PLANTILLAS.glob("*.webp")))
+        return locales + plantillas
+
+    def es_plantilla_incluida(self, ruta):
+        return Path(ruta).resolve().parent == self.PLANTILLAS.resolve()
 
     def importar(self, origen):
         origen = Path(origen)
@@ -96,10 +102,19 @@ class ImagenVersiculoService:
 
     def cargar_predeterminada(self):
         datos_app = AppConfigService.leer_json(AppPaths.CONFIG_APP, {}) or {}
-        datos = datos_app.get(self.CLAVE_PREDETERMINADA)
+        local = self._leer_estilo(datos_app.get(self.CLAVE_PREDETERMINADA))
+        if local is not None:
+            return local
+        base = AppConfigService.leer_json(self.PLANTILLAS / "estilo.json", {})
+        return self._leer_estilo(base)
+
+    def _leer_estilo(self, datos):
         if not isinstance(datos, dict):
             return None
-        fondo = self.carpeta / Path(str(datos.get("fondo") or "")).name
+        nombre = Path(str(datos.get("fondo") or "")).name
+        fondo = self.carpeta / nombre
+        if not fondo.is_file():
+            fondo = self.PLANTILLAS / nombre
         fuente = str(datos.get("fuente") or "")
         color = str(datos.get("color") or "")
         try:
@@ -134,7 +149,9 @@ class ImagenVersiculoService:
         incluir_sello=True,
     ):
         fondo = Path(fondo).resolve()
-        if fondo.parent != self.carpeta.resolve() or not fondo.is_file():
+        if (
+            fondo.parent != self.carpeta.resolve() and not self.es_plantilla_incluida(fondo)
+        ) or not fondo.is_file() or fondo.suffix.lower() not in self.EXTENSIONES:
             raise ValueError("Seleccione una imagen guardada en la biblioteca.")
         fuente = str(fuente or "").lower()
         color = str(color or "").lower()

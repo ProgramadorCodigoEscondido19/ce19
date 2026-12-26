@@ -30,6 +30,7 @@ from services.imagen_versiculo_service import ImagenVersiculoService
 from services.palabras_jesus_service import PalabrasJesusService
 from ui.clipboard import copiar_al_portapapeles
 from ui.compartir import compartir_archivo, descargar_archivo
+from ui.desplazamiento import teclado_flotante
 from ui.responsive import Responsive
 from ui.voz_biblia import DialogoVozBiblia, servicio_voz_biblia, voz_biblia_disponible
 from ui.selector_biblia import (
@@ -203,7 +204,6 @@ class BibliaView:
         self._barra_ruta_control = None
         self._riel_lectura_control = None
         self._dialogo_voz_biblia = None
-        self._teclado_lectura_control = None
         self._desplazamiento_horizontal_lectura = 0.0
         self._espaciador_final_lectura = ft.Container(height=0)
         self.exportador_biblia_codificada = ExportadorBibliaCodificada()
@@ -1226,44 +1226,10 @@ class BibliaView:
 
     def on_leave(self):
         self._limpiar_seleccion_transitoria()
-        if getattr(self.page, "on_keyboard_event", None) == self._teclado_lectura:
-            self.page.on_keyboard_event = None
-            try:
-                self.page.update()
-            except (RuntimeError, AssertionError):
-                pass
 
-    def _teclado_lectura(self, evento):
-        """Desplaza el lector con cada repetición de las flechas físicas."""
-        if getattr(self.router, "activo", None) != "biblia":
-            return
-        if any(getattr(evento, modificador, False) for modificador in ("ctrl", "alt", "meta")):
-            return
-        if any(getattr(control, "open", False) or getattr(control, "_cerrar_al_presionar_esc", None)
-               for control in getattr(self.page, "overlay", [])):
-            return
-        tecla = str(getattr(evento, "key", "") or "").lower().replace(" ", "")
-        if not self.responsive.is_mobile() and self.modo_vista == "Versiculos":
-            if tecla in {"arrowleft", "left"}:
-                self.cambiar_capitulo_con_flecha(-1)
-                return
-            if tecla in {"arrowright", "right"}:
-                self.cambiar_capitulo_con_flecha(1)
-                return
-        delta = -58 if tecla in {"arrowup", "up"} else 58 if tecla in {"arrowdown", "down"} else 0
-        if not delta:
-            return
-        try:
-            self.page.run_task(
-                self.panel_lectura.scroll_to,
-                delta=delta,
-                # Windows repite el evento mientras la tecla sigue presionada.
-                # Sin animaciones pendientes, cada repetición avanza de forma
-                # continua en vez de acumular saltos.
-                duration=0,
-            )
-        except (RuntimeError, AssertionError, AttributeError):
-            pass
+    def teclado_capitulos(self, tecla):
+        if self.aviso_aceptado and not self.responsive.is_mobile() and self.modo_vista == "Versiculos":
+            self.cambiar_capitulo_con_flecha(-1 if tecla in {"arrowleft", "left"} else 1)
 
     def _limpiar_seleccion_transitoria(self):
         """Descarta marcas pendientes antes de abandonar una lectura."""
@@ -1325,38 +1291,12 @@ class BibliaView:
             spacing=6,
             controls=[self._contenido()],
         )
-        vista = ft.Container(
+        return ft.Container(
             expand=True,
             padding=self._padding(),
             bgcolor=self._fondo_lectura_hex(),
             content=contenido,
         )
-        if not self.responsive.is_mobile():
-            self._teclado_lectura_control = ft.KeyboardListener(
-                expand=True,
-                autofocus=True,
-                on_key_down=self._teclado_lectura,
-                on_key_repeat=self._teclado_lectura,
-                content=vista,
-            )
-            try:
-                self.page.run_task(
-                    self._enfocar_teclado_lectura,
-                    self._teclado_lectura_control,
-                )
-            except (RuntimeError, AssertionError, AttributeError):
-                pass
-            return self._teclado_lectura_control
-        return vista
-
-    async def _enfocar_teclado_lectura(self, control):
-        await asyncio.sleep(0.05)
-        if getattr(self.router, "activo", None) != "biblia":
-            return
-        try:
-            await control.focus()
-        except (RuntimeError, AssertionError, AttributeError):
-            pass
 
     def _aviso_inicial(self):
         return ft.Container(
@@ -1968,7 +1908,9 @@ class BibliaView:
             # Herramientas solo acompaña la lectura del capítulo. En las demás
             # vistas se reserva únicamente el alto del menú lateral.
             self._espaciador_final_lectura.height = (
-                132 if self.modo_vista == "Versiculos" else 74
+                132 if self.modo_vista == "Versiculos" and not getattr(
+                    self.router, "usa_barra_superior", False
+                ) else 74
             )
             if self._espaciador_final_lectura.height:
                 self.panel_lectura.controls.append(self._espaciador_final_lectura)
@@ -2073,7 +2015,7 @@ class BibliaView:
         self.cambiar_capitulo_con_flecha(1 if direccion < 0 else -1)
 
     def _barra_compacta_lectura(self):
-        botones = [
+        botones = [] if getattr(self.router, "usa_barra_superior", False) else [
             self._boton_lateral(
                 ft.Icons.MENU,
                 "Abrir menú lateral",
@@ -4050,7 +3992,7 @@ class BibliaView:
                                     border_radius=8,
                                     clip_behavior=ft.ClipBehavior.HARD_EDGE,
                                     content=ft.Image(
-                                        src=str(ruta),
+                                        src=ruta.read_bytes() if self.page.web else str(ruta),
                                         width=140,
                                         height=220,
                                         fit=ft.BoxFit.CONTAIN,
@@ -4120,6 +4062,7 @@ class BibliaView:
         alto_pantalla = getattr(self.page, "height", None) or 760
         alto = max(320, min(760, alto_pantalla - (100 if es_movil else 150)))
 
+                                    visible=not servicio.es_plantilla_incluida(ruta),
         def cerrar(e=None):
             self._cerrar_dialogo_biblia(dialog)
 
@@ -5461,7 +5404,7 @@ class BibliaView:
                                                 border_radius=8,
                                                 clip_behavior=ft.ClipBehavior.HARD_EDGE,
                                                 content=ft.Image(
-                                                    src=str(ruta),
+                                                    src=ruta.read_bytes() if self.page.web else str(ruta),
                                                     width=140,
                                                     height=220,
                                                     fit=ft.BoxFit.CONTAIN,
@@ -5544,6 +5487,7 @@ class BibliaView:
             picker = ArchivoLocalService._picker(self.page)
             try:
                 archivos = await picker.pick_files(
+                                    visible=not servicio_imagen.es_plantilla_incluida(ruta),
                     dialog_title="Cargar imagen de fondo",
                     file_type=ft.FilePickerFileType.IMAGE,
                     allow_multiple=False,
@@ -5783,10 +5727,7 @@ class BibliaView:
                         horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                         controls=[
                             ft.Image(
-                                # La galería ya renderiza correctamente las imágenes
-                                # locales mediante su ruta. Usar bytes aquí dejaba el
-                                # control vacío en Flet Desktop aunque el archivo existía.
-                                src=str(ruta_fondo),
+                                src=ruta_fondo.read_bytes() if self.page.web else str(ruta_fondo),
                                 height=280 if modo == "configuracion" else 215,
                                 fit=ft.BoxFit.CONTAIN,
                                 border_radius=10,
@@ -8236,7 +8177,7 @@ class BibliaView:
                         ft.Container(
                             expand=True,
                             alignment=ft.Alignment(0, 0),
-                            content=contenido,
+                            content=teclado_flotante(contenido),
                         ),
                         acciones_control,
                     ],

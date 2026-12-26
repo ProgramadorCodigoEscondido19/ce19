@@ -117,6 +117,7 @@ def main(page: ft.Page):
                     router.menu_lateral_abierto = not modo_movil
                     router.refrescar()
                 else:
+                    router.actualizar_barra_superior()
                     router._actualizar_barra_inferior()
 
             page.on_resize = adaptar_al_tamano

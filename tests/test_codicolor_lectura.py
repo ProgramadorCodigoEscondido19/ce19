@@ -1,10 +1,11 @@
 """Casos de diccionarios de CODICOLOR y lectura bíblica."""
+import asyncio
 import os
 import re
 import tempfile
 import unittest
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 _storage = tempfile.TemporaryDirectory()
 os.environ["FLET_APP_STORAGE_DATA"] = _storage.name
@@ -488,6 +489,7 @@ class CodicolorTest(unittest.TestCase):
         page = pagina(1280)
         vista = BibliaView(page, Router(page, 4))
         vista.router.ruta_actual = "biblia"
+        vista.router._contenido_teclado = vista.panel_lectura
         evento = SimpleNamespace(
             key="Arrow Down",
             ctrl=False,
@@ -495,20 +497,20 @@ class CodicolorTest(unittest.TestCase):
             meta=False,
         )
 
-        vista._teclado_lectura(evento)
-        vista._teclado_lectura(evento)
-
-        self.assertEqual(page.run_task.call_count, 2)
-        llamada = page.run_task.call_args
-        self.assertEqual(llamada.kwargs["delta"], 58)
-        self.assertEqual(llamada.kwargs["duration"], 0)
+        with patch.object(vista.panel_lectura, "scroll_to", new_callable=AsyncMock) as desplazar:
+            asyncio.run(vista.router._desplazar_con_flechas(evento))
+            asyncio.run(vista.router._desplazar_con_flechas(evento))
+            self.assertEqual(desplazar.await_count, 2)
+            desplazar.assert_awaited_with(delta=58, duration=0)
 
     def test_lector_pc_escucha_pulsacion_y_repeticion_de_tecla(self):
         page = pagina(1280)
         vista = BibliaView(page, Router(page, 4))
         vista.aviso_aceptado = True
 
-        control = vista.obtener_vista()
+        vista.router.root = ft.Container()
+        vista.router._montar_contenido(vista.obtener_vista())
+        control = vista.router.root.content
 
         self.assertIsInstance(control, ft.KeyboardListener)
         self.assertIsNotNone(control.on_key_down)
@@ -519,13 +521,15 @@ class CodicolorTest(unittest.TestCase):
         page = pagina(1280)
         vista = BibliaView(page, Router(page, 4))
         vista.router.ruta_actual = "biblia"
+        vista.router.vistas["biblia"] = vista
+        vista.aviso_aceptado = True
         vista.modo_vista = "Versiculos"
         vista.cambiar_capitulo_con_flecha = MagicMock()
 
         for tecla, direccion in (("Arrow Left", -1), ("Arrow Right", 1)):
-            vista._teclado_lectura(SimpleNamespace(
+            asyncio.run(vista.router._desplazar_con_flechas(SimpleNamespace(
                 key=tecla, ctrl=False, alt=False, meta=False,
-            ))
+            )))
             vista.cambiar_capitulo_con_flecha.assert_called_with(direccion)
 
     def test_deslizamiento_horizontal_cambia_capitulo_en_celular(self):

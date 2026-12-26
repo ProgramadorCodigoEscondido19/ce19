@@ -1,5 +1,7 @@
 import flet as ft
 
+from ui.desplazamiento import desplazador_vertical, teclado_flotante
+
 
 class DialogManager:
     """Punto común para las ventanas flotantes de la aplicación."""
@@ -10,6 +12,13 @@ class DialogManager:
     def mostrar(self, dialogo: ft.AlertDialog):
         """Abre un diálogo que se cierra al tocar fuera."""
         dialogo.modal = False
+        contenido = dialogo.content
+        if desplazador_vertical(contenido) is not None:
+            if isinstance(contenido, ft.Container):
+                if not isinstance(contenido.content, ft.KeyboardListener):
+                    contenido.content = teclado_flotante(contenido.content)
+            elif not isinstance(contenido, ft.KeyboardListener):
+                dialogo.content = teclado_flotante(contenido)
         mostrar_nativo = getattr(self.page, "show_dialog", None)
         if callable(mostrar_nativo):
             try:
@@ -54,6 +63,15 @@ class DialogManager:
         except Exception:
             pass
 
+def dialogos_activos(page):
+    dialogos = getattr(getattr(page, "_dialogs", None), "controls", ()) or ()
+    return [
+        control for control in (*getattr(page, "overlay", ()), *dialogos)
+        if (isinstance(control, ft.DialogControl) and control.open)
+        or getattr(control, "_cerrar_al_presionar_esc", None)
+    ]
+
+
 def teclado_dialogos_windows(page, alternativa=None):
     if getattr(page, "platform", None) != ft.PagePlatform.WINDOWS or getattr(page, "web", False):
         return alternativa
@@ -68,11 +86,7 @@ def teclado_dialogos_windows(page, alternativa=None):
             return
 
         dialogos = getattr(getattr(page, "_dialogs", None), "controls", ())
-        activos = [
-            control for control in (*page.overlay, *dialogos)
-            if (isinstance(control, ft.DialogControl) and control.open)
-            or getattr(control, "_cerrar_al_presionar_esc", None)
-        ]
+        activos = dialogos_activos(page)
         if not activos:
             return
 

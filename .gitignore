@@ -40,6 +40,7 @@ datos/*
 !datos/palabras_jesus.json.gz
 !datos/LICENCIA_PALABRAS_JESUS.txt
 !datos/.gitkeep
+!datos/plantillas_biblicas/
 
 # Exportaciones generadas por el usuario
 datos/exportaciones/

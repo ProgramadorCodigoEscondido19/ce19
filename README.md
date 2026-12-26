@@ -19,6 +19,8 @@ https://programadorcodigoescondido19.github.io/ce19/
 
 ## Descargar la aplicación
 
+[![Fecha de la última actualización web](https://programadorcodigoescondido19.github.io/ce19/actualizacion.svg)](https://programadorcodigoescondido19.github.io/ce19/descargas/)
+
 - [Descargar para Windows o Android](https://programadorcodigoescondido19.github.io/ce19/descargas/)
 - [Consultar todas las publicaciones de GitHub](https://github.com/ProgramadorCodigoEscondido19/ce19/releases)
 

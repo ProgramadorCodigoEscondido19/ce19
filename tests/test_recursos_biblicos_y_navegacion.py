@@ -276,9 +276,9 @@ class RecursosBiblicosTests(unittest.TestCase):
                     "La imagen debe poder generarse sin el sello circular.",
                 )
             self.assertEqual(salida.suffix.lower(), ".jpg")
-            self.assertEqual(servicio.listar(), (fondo,))
+            self.assertEqual(servicio.listar()[0], fondo)
             self.assertTrue(servicio.eliminar(fondo))
-            self.assertEqual(servicio.listar(), ())
+            self.assertTrue(all(servicio.es_plantilla_incluida(ruta) for ruta in servicio.listar()))
 
     def test_configuracion_predeterminada_exige_fondo_y_conserva_dos_tamanos(self):
         with tempfile.TemporaryDirectory() as temporal:
@@ -319,9 +319,12 @@ class RecursosBiblicosTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporal:
             raiz = Path(temporal)
             vista.imagen_versiculo_service = ImagenVersiculoService(raiz / "biblioteca")
-            with patch.object(AppPaths, "CONFIG_APP", raiz / "config.json"):
+            with (
+                patch.object(AppPaths, "CONFIG_APP", raiz / "config.json"),
+                patch.object(ImagenVersiculoService, "PLANTILLAS", raiz / "sin_plantillas"),
+            ):
                 vista.abrir_biblioteca_imagenes()
-                contenido = page.overlay[-1].content.content.controls[1].content
+                contenido = page.overlay[-1].content.content.controls[1].content.content
                 self.assertTrue(contenido.controls[3].disabled)
                 clave = verso_id(vista.libros[0]["nombre"], 1, 1)
                 self.assertIsNone(vista.abrir_creador_imagen_versiculo(clave))
@@ -338,10 +341,10 @@ class RecursosBiblicosTests(unittest.TestCase):
             vista.imagen_versiculo_service = servicio
             with patch.object(AppPaths, "CONFIG_APP", raiz / "config.json"):
                 dialogo_config = vista.abrir_creador_imagen_versiculo(modo="configuracion")
-                contenido = dialogo_config.content.content.controls[1].content
+                contenido = dialogo_config.content.content.controls[1].content.content
                 contenido.controls[1].controls[1].on_click(None)
                 galeria = page.overlay[-1]
-                biblioteca = galeria.content.content.controls[1].content.controls[1]
+                biblioteca = galeria.content.content.controls[1].content.content.controls[1]
                 biblioteca.controls[0].content.controls[0].on_tap(None)
                 contenido.controls[-1].controls[-1].content.on_click(None)
                 self.assertIn("PASO 3", contenido.controls[0].value)
@@ -352,7 +355,7 @@ class RecursosBiblicosTests(unittest.TestCase):
                 configuracion_reabierta = vista.abrir_creador_imagen_versiculo(
                     modo="configuracion"
                 )
-                contenido_config = configuracion_reabierta.content.content.controls[1].content
+                contenido_config = configuracion_reabierta.content.content.controls[1].content.content
                 self.assertEqual(
                     contenido_config.controls[2].value,
                     "Imagen predeterminada actual",
@@ -375,13 +378,13 @@ class RecursosBiblicosTests(unittest.TestCase):
 
                 clave = verso_id(vista.libros[0]["nombre"], 1, 1)
                 dialogo_final = vista.abrir_creador_imagen_versiculo(clave)
-                contenido_final = dialogo_final.content.content.controls[1].content
+                contenido_final = dialogo_final.content.content.controls[1].content.content
                 self.assertIn("PASO 4", contenido_final.controls[0].controls[0].value)
                 self.assertIsInstance(contenido_final.controls[1].content, ft.GestureDetector)
                 self.assertIn("Imagen creada correctamente", contenido_final.controls[2].value)
                 contenido_final.controls[0].controls[1].on_click(None)
                 editor = page.overlay[-1]
-                cuerpo_editor = editor.content.content.controls[1].content
+                cuerpo_editor = editor.content.content.controls[1].content.content
                 cuerpo_editor.controls[1].on_click(None)
                 botones_predeterminados = contenido_final.controls[1]
                 self.assertEqual(len(botones_predeterminados.controls), 1)
@@ -435,9 +438,9 @@ class RecursosBiblicosTests(unittest.TestCase):
             vista.imagen_versiculo_service = servicio
             vista._abrir_gestor_biblioteca_laminas()
             dialogo = page.overlay[-1]
-            contenido = dialogo.content.content.controls[1].content
+            contenido = dialogo.content.content.controls[1].content.content
             biblioteca = contenido.controls[2]
-            self.assertEqual(len(biblioteca.controls), 1)
+            self.assertGreater(len(biblioteca.controls), 1)
             imagen = biblioteca.controls[0].content.controls[0].content
             self.assertEqual(imagen.fit, ft.BoxFit.CONTAIN)
             dialogo.on_click(None)
@@ -455,7 +458,7 @@ class RecursosBiblicosTests(unittest.TestCase):
         self.assertEqual(len(page.overlay), 1)
         flotante = page.overlay[0]
         self.assertEqual(flotante.data, "biblia_flotante")
-        contenido = flotante.content.content.controls[1].content
+        contenido = flotante.content.content.controls[1].content.content
         self.assertEqual(contenido.scroll, ft.ScrollMode.AUTO)
         navegacion_inicial = contenido.controls[-1]
         self.assertFalse(navegacion_inicial.controls[0].visible)
@@ -471,7 +474,7 @@ class RecursosBiblicosTests(unittest.TestCase):
         self.assertEqual(len(page.overlay), 2)
         galeria = page.overlay[-1]
         self.assertEqual(galeria.content.content.controls[0].controls[0].value, "Mis imágenes")
-        biblioteca = galeria.content.content.controls[1].content.controls[1]
+        biblioteca = galeria.content.content.controls[1].content.content.controls[1]
         imagen = biblioteca.controls[0].content.controls[0].content.controls[0].content
         self.assertEqual(imagen.fit, ft.BoxFit.CONTAIN)
         biblioteca.controls[0].content.controls[0].on_tap(None)

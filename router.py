@@ -6,6 +6,8 @@ from services.app_config_service import AppConfigService
 from services.app_paths import AppPaths
 from services.rutas_service import RutasService
 from ui.apariencia import Apariencia
+from ui.desplazamiento import desplazar_con_flecha
+from ui.dialogos import dialogos_activos
 
 from ui.tema import (
     BLANCO,
@@ -60,6 +62,9 @@ class Router:
         self._refrescando = False
         self._ultimo_modo_movil = self._es_movil()
         self.menu_lateral_abierto = not self._ultimo_modo_movil
+        self._menu_superior = None
+        self._contenido_teclado = None
+        self._teclado_desplazamiento = None
         self.orden_rutas = RutasService.orden()
         self.orden_navegacion = RutasService.orden_navegacion()
         self.orden_navegacion_principal = [
@@ -69,7 +74,9 @@ class Router:
         self.meta_rutas["ajustes"] = ("Ajustes", ft.Icons.SETTINGS)
 
     def puede_acceder(self, ruta):
-        return ruta in self.RUTAS_POR_NIVEL.get(self.nivel, self.RUTAS_POR_NIVEL[4])
+        return ruta == "actualizacion" or ruta in self.RUTAS_POR_NIVEL.get(
+            self.nivel, self.RUTAS_POR_NIVEL[4],
+        )
 
     def tiene_capacidad(self, capacidad):
         nivel_requerido = self.CAPACIDADES_POR_NIVEL.get(capacidad, 4)
@@ -193,8 +200,9 @@ class Router:
 
     def cargar_vista(self, ruta):
         if ruta not in self.vistas:
-            self.root.content = self._envolver_en_marco(self._vista_error("Vista no encontrada", f"No existe una vista registrada con el nombre: {ruta}"))
-            self._actualizar_root()
+            self._montar_contenido(self._vista_error(
+                "Vista no encontrada", f"No existe una vista registrada con el nombre: {ruta}",
+            ))
             return
 
         try:
@@ -206,7 +214,19 @@ class Router:
             registrar_error("Router.cargar_vista", error, f"ruta={ruta}")
             contenido = self._vista_error("La vista no pudo cargarse", f"{error}\n\nSe guardó el detalle en: {ruta_log()}")
 
-        self.root.content = self._envolver_en_marco(contenido)
+        self._montar_contenido(contenido)
+
+    def _montar_contenido(self, contenido):
+        marco = self._envolver_en_marco(contenido)
+        if self._teclado_desplazamiento is None:
+            self._teclado_desplazamiento = ft.KeyboardListener(
+                expand=True, autofocus=True, content=marco,
+                on_key_down=self._desplazar_con_flechas,
+                on_key_repeat=self._desplazar_con_flechas,
+            )
+        else:
+            self._teclado_desplazamiento.content = marco
+        self.root.content = self._teclado_desplazamiento
         self._actualizar_root()
 
     def _actualizar_root(self):
@@ -259,6 +279,15 @@ class Router:
     def _es_movil(self):
         return self._ancho() < 700
 
+    @property
+    def usa_barra_superior(self):
+        if self._es_movil():
+            return False
+        plataforma = getattr(self.page, "platform", None)
+        if not getattr(self.page, "web", False):
+            return plataforma == ft.PagePlatform.WINDOWS
+        return plataforma not in {ft.PagePlatform.ANDROID, ft.PagePlatform.IOS}
+
     def _deseleccionar_vista_actual(self, e=None):
         vista = self.vistas.get(self.ruta_actual)
         metodo = getattr(vista, "deseleccionar_actual", None)
@@ -271,12 +300,29 @@ class Router:
         except Exception as error:
             registrar_error("Router.deseleccionar_vista_actual", error, f"ruta={self.ruta_actual}")
 
+    async def _desplazar_con_flechas(self, evento):
+        tecla = evento.key.lower().replace(" ", "")
+        if tecla not in {"arrowleft", "left", "arrowright", "right", "arrowup", "up", "arrowdown", "down"}:
+            return
+        if (
+            dialogos_activos(self.page)
+            or any(getattr(control, "data", None) == "biblia_flotante" for control in self.page.overlay)
+            or (self._es_movil() and self.menu_lateral_abierto)
+        ):
+            return
+        if tecla in {"arrowleft", "left", "arrowright", "right"}:
+            if self.ruta_actual == "biblia" and "biblia" in self.vistas:
+                self.vistas["biblia"].teclado_capitulos(tecla)
+        else:
+            await desplazar_con_flecha(evento, self._contenido_teclado)
+
     def _envolver_en_marco(self, contenido):
-        # Escritorio reserva una columna completa para la navegación. En móvil
-        # la columna desaparece y el mismo menú se abre temporalmente encima.
         self._actualizar_barra_inferior()
 
         es_movil = self._es_movil()
+        barra_superior = self.usa_barra_superior
+        if not barra_superior:
+            self._menu_superior = None
         if es_movil != self._ultimo_modo_movil:
             self._ultimo_modo_movil = es_movil
             self.menu_lateral_abierto = not es_movil
@@ -284,11 +330,12 @@ class Router:
         mostrar_fondo = preferencias.get("fondo_decorativo", True) if isinstance(preferencias, dict) else True
         padding = 4 if es_movil else 10
         bottom_padding = 6 if es_movil else 10
+        self._contenido_teclado = contenido
         contenido_principal = ft.Container(
             expand=True,
             padding=ft.Padding(
                 left=4 if es_movil else 10,
-                top=4 if es_movil else 10,
+                top=4 if es_movil or barra_superior else 10,
                 right=4 if es_movil else 12,
                 bottom=4 if es_movil else 10,
             ),
@@ -299,7 +346,13 @@ class Router:
             ),
         )
 
-        if es_movil:
+        if barra_superior:
+            contenido_responsivo = ft.Column(
+                expand=True,
+                spacing=2,
+                controls=[self._barra_superior(), contenido_principal],
+            )
+        elif es_movil:
             capas_movil = [contenido_principal]
             if self.menu_lateral_abierto:
                 capas_movil.extend(
@@ -389,6 +442,85 @@ class Router:
                 ],
             ),
         )
+
+    def _estilo_boton_menu_superior(self, seleccionado, compacto):
+        return ft.ButtonStyle(
+            bgcolor=ft.Colors.SECONDARY_CONTAINER if seleccionado else ft.Colors.TRANSPARENT,
+            side=ft.BorderSide(1, PURPURA_IOS if seleccionado else ft.Colors.OUTLINE_VARIANT),
+            shape=ft.RoundedRectangleBorder(radius=6),
+            padding=ft.Padding(left=7 if compacto else 10, top=0, right=7 if compacto else 10, bottom=0),
+        )
+
+    def _opciones_menu_superior(self, compacto):
+        opciones = []
+        for ruta in self.orden_navegacion_principal:
+            etiqueta, icono = self.meta_rutas[ruta]
+            seleccionado = ruta == self.ruta_actual
+            bloqueado = not self.puede_acceder(ruta)
+            opciones.append(ft.MenuItemButton(
+                height=32,
+                tooltip=etiqueta,
+                semantic_label=etiqueta,
+                leading=ft.Icon(ft.Icons.BLOCK if bloqueado else icono, size=16,
+                                color=ft.Colors.ERROR if bloqueado else ft.Colors.ON_SURFACE_VARIANT),
+                content=None if compacto else ft.Text(etiqueta, size=12, weight=(
+                    ft.FontWeight.BOLD if seleccionado else ft.FontWeight.NORMAL
+                )),
+                style=self._estilo_boton_menu_superior(seleccionado, compacto),
+                on_click=lambda e, destino=ruta: self.navegar(destino),
+            ))
+
+        otras = [
+            ("Pizarra", self.meta_rutas["pizarra"][1], lambda e: self.navegar("pizarra")),
+            ("Seleccionar nivel", ft.Icons.LAYERS_OUTLINED, self.cambiar_nivel),
+            ("Ajustes", self.meta_rutas["ajustes"][1], lambda e: self.navegar("ajustes")),
+            ("Actualizar app", self.meta_rutas["actualizacion"][1], lambda e: self.navegar("actualizacion")),
+            ("Vistas", ft.Icons.VISIBILITY_OUTLINED, self.abrir_vistas),
+        ]
+        opciones.append(ft.SubmenuButton(
+            height=32,
+            tooltip="Otras funciones",
+            leading=ft.Icon(ft.Icons.MORE_HORIZ, size=16),
+            content=None if compacto else ft.Text("Otras funciones", size=12),
+            trailing=ft.Icon(ft.Icons.KEYBOARD_ARROW_DOWN, size=16),
+            style=self._estilo_boton_menu_superior(
+                self.ruta_actual in {"pizarra", "ajustes", "actualizacion"}, compacto,
+            ),
+            menu_style=ft.MenuStyle(
+                bgcolor=ft.Colors.SURFACE,
+                side=ft.BorderSide(1, ft.Colors.OUTLINE_VARIANT),
+                shape=ft.RoundedRectangleBorder(radius=6),
+            ),
+            controls=[
+                ft.MenuItemButton(
+                    content=ft.Text(etiqueta, size=13), leading=ft.Icon(icono, size=18), on_click=accion,
+                ) for etiqueta, icono, accion in otras
+            ],
+        ))
+        return opciones
+
+    def _barra_superior(self):
+        compacto = self._ancho() < 790
+        self._menu_superior = ft.MenuBar(
+            data=compacto,
+            controls=self._opciones_menu_superior(compacto),
+            style=ft.MenuStyle(
+                bgcolor=ft.Colors.SURFACE,
+                side=ft.BorderSide(1, ft.Colors.OUTLINE_VARIANT),
+                shape=ft.RoundedRectangleBorder(radius=6),
+                padding=4,
+                elevation=0,
+            ),
+        )
+        return ft.Row(scroll=ft.ScrollMode.AUTO, controls=[self._menu_superior])
+
+    def actualizar_barra_superior(self):
+        menu = self._menu_superior
+        compacto = self._ancho() < 790
+        if menu is not None and menu.data != compacto:
+            menu.controls = self._opciones_menu_superior(compacto)
+            menu.data = compacto
+            menu.update()
 
     def _menu_lateral(self):
         compacto = not self.menu_lateral_abierto
@@ -481,6 +613,7 @@ class Router:
             )
         )
         controles.append(self._item_menu("ajustes", compacto=False))
+        controles.append(self._item_menu("actualizacion", compacto=False))
         controles.append(self._item_accion_menu("Vistas", ft.Icons.VISIBILITY_OUTLINED, self.abrir_vistas))
         return ft.Column(spacing=4, controls=controles)
 
@@ -542,6 +675,8 @@ class Router:
         )
 
     def _alternar_menu_lateral(self, e=None):
+        if self.usa_barra_superior:
+            return
         self.menu_lateral_abierto = not self.menu_lateral_abierto
         self.refrescar()
 

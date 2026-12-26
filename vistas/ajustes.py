@@ -4,16 +4,11 @@ from services.alfabetos_service import AlfabetosService
 from services.app_config_service import AppConfigService
 from services.app_paths import AppPaths
 from services.alarma_anio_2000_service import AlarmaAnio2000Service
-from ui.compartir import _abrir_url
 from ui.tema import PERLA_BORDE, PERLA_PANEL, PURPURA_IOS
 from ui.dialogos import cerrar_dialogo, mostrar_dialogo
 
-GITHUB_RELEASES = "https://github.com/ProgramadorCodigoEscondido19/ce19/releases"
-GITHUB_LATEST = f"{GITHUB_RELEASES}/latest"
-
-
 class AjustesView:
-    """Preferencias de la app y descargas locales por nivel."""
+    """Preferencias de la app y del codificador."""
 
     def __init__(self, page, router):
         self.page = page
@@ -74,9 +69,6 @@ class AjustesView:
         datos = self._config()
         datos[clave] = valor
         AppConfigService.guardar_json(AppPaths.CONFIG_APP, datos)
-
-    def _abrir_descargas(self, e=None):
-        _abrir_url(self.page, GITHUB_LATEST)
 
     def _cambiar_fondo(self, e):
         self._guardar_config("fondo_decorativo", bool(e.control.value))
@@ -432,44 +424,6 @@ class AjustesView:
             ]),
         )
 
-    def _descargas_app(self):
-        return ft.Container(
-            padding=16,
-            border_radius=16,
-            bgcolor=PERLA_PANEL,
-            border=ft.Border.all(1, PERLA_BORDE),
-            content=ft.Column(
-                spacing=12,
-                controls=[
-                    ft.Row(
-                        controls=[
-                            ft.Icon(ft.Icons.INSTALL_MOBILE, color=PURPURA_IOS),
-                            ft.Text("Descarga local de la app", size=18, weight=ft.FontWeight.BOLD, expand=True),
-                        ],
-                    ),
-                    ft.Text(
-                        "Los instaladores de Windows y Android se descargan manualmente desde GitHub.",
-                        size=12,
-                        color="#6E6374",
-                    ),
-                    ft.Row(
-                        wrap=True,
-                        spacing=10,
-                        run_spacing=8,
-                        controls=[
-                            ft.ElevatedButton(
-                                "Abrir descargas en GitHub",
-                                icon=ft.Icons.OPEN_IN_NEW,
-                                bgcolor=PURPURA_IOS,
-                                color=ft.Colors.WHITE,
-                                on_click=self._abrir_descargas,
-                            ),
-                        ],
-                    ),
-                ],
-            ),
-        )
-
     def obtener_vista(self):
         nivel = getattr(self.router, "nivel", 4)
         if nivel >= 4:
@@ -486,14 +440,9 @@ class AjustesView:
                     spacing=4,
                     controls=[
                         ft.Text("Ajustes", size=27, weight=ft.FontWeight.BOLD),
-                        ft.Text(
-                            "Descargas manuales y configuracion del codificador.",
-                            color="#6E6374",
-                        ),
                     ],
                 ),
             ),
-            self._descargas_app(),
             self._preferencias(),
         ]
 

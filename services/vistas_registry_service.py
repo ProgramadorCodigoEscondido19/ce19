@@ -42,6 +42,10 @@ class VistasRegistryService:
             from vistas.ajustes import AjustesView
             return AjustesView(page, router)
 
+        def crear_actualizacion():
+            from vistas.actualizacion import ActualizacionView
+            return ActualizacionView(page, router)
+
         fabricas = {
             "inicio": crear_inicio,
             "pizarra": crear_pizarra,
@@ -51,6 +55,7 @@ class VistasRegistryService:
             "tiempo": crear_tiempo,
             "calculadora": crear_calculadora,
             "ajustes": crear_ajustes,
+            "actualizacion": crear_actualizacion,
         }
 
         for ruta, fabrica in fabricas.items():
