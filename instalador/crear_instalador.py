@@ -6,13 +6,14 @@ import shutil
 import fnmatch
 import hashlib
 import io
+import json
 import re
 import zipfile
 import ast
 import tempfile
+import time
 import tomllib
 import xml.etree.ElementTree as ET
-from datetime import datetime
 from pathlib import Path
 
 from PIL import Image
@@ -51,7 +52,10 @@ def leer_constante_tema(nombre, predeterminado):
 
 
 VERSION = leer_constante_tema("APP_VERSION", "1.9")
-BUILD_NUMBER = datetime.now().strftime("%Y%m%d")
+# Supera los versionCode anteriores (AAAAMMDD) y avanza por minuto.
+BUILD_NUMBER = str(int(time.time() // 60))
+# Cada componente de la versión de un ejecutable de Windows ocupa 16 bits.
+WINDOWS_BUILD_NUMBER = str(int(BUILD_NUMBER) % 65_536)
 VERSION_NATIVA = VERSION if VERSION.count(".") >= 2 else f"{VERSION}.0"
 EXCLUSIONES_PAQUETE = [
     ".agents",
@@ -133,6 +137,8 @@ ARCHIVOS_REQUERIDOS_APP_ZIP = [
     *RECURSOS_CONTENIDO_BIBLIA,
 ]
 ARCHIVOS_REQUERIDOS_WINDOWS_APP_ZIP = [
+    "datos/version_nativa.json",
+    "services/actualizar_windows.ps1",
     "main.pyc",
     "core/__init__.pyc",
     "ui/__init__.pyc",
@@ -157,6 +163,7 @@ ARCHIVOS_REQUERIDOS_WINDOWS_APP_ZIP = [
     *RECURSOS_CONTENIDO_BIBLIA,
 ]
 ARCHIVOS_REQUERIDOS_ANDROID_APP_ZIP = [
+    "datos/version_nativa.json",
     "main.pyc",
     "core/__init__.pyc",
     "ui/__init__.pyc",
@@ -346,7 +353,7 @@ def comando_build(destino):
         "--build-version",
         VERSION_NATIVA,
         "--build-number",
-        BUILD_NUMBER,
+        WINDOWS_BUILD_NUMBER if destino == "windows" else BUILD_NUMBER,
         "--no-rich-output",
         "--yes",
         "--skip-flutter-doctor",
@@ -607,7 +614,7 @@ def reconstruir_windows_con_icono_multiresolucion():
         "--build-name",
         VERSION_NATIVA,
         "--build-number",
-        BUILD_NUMBER,
+        WINDOWS_BUILD_NUMBER,
     ]
     return subprocess.run(comando, cwd=flutter_dir).returncode
 
@@ -646,6 +653,7 @@ def copiar_salida_windows():
         zip_path.unlink()
     shutil.make_archive(str(zip_base), "zip", root_dir=raiz, base_dir=APP_NOMBRE)
     validar_zip_windows(zip_path)
+    escribir_version_nativa(zip_path.parent / "CE19-Windows-actualizacion.json", "windows")
     return destino, zip_path
 
 
@@ -694,6 +702,13 @@ def copiar_fuente_limpia(destino):
             shutil.copy2(ruta, salida)
 
 
+def escribir_version_nativa(ruta, plataforma):
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    ruta.write_text(json.dumps({
+        "version": VERSION, "compilacion": int(BUILD_NUMBER), "plataforma": plataforma,
+    }) + "\n", encoding="utf-8")
+
+
 def recrear_app_zip_compilado(app_dir, plataforma, incluir_dependencias=False):
     flutter_dir = ROOT / "build" / "flutter"
     if not (flutter_dir / "pubspec.yaml").exists():
@@ -705,6 +720,7 @@ def recrear_app_zip_compilado(app_dir, plataforma, incluir_dependencias=False):
     with tempfile.TemporaryDirectory(prefix=f"ce19_{plataforma.lower()}_app_") as temp:
         fuente = Path(temp) / "app"
         copiar_fuente_limpia(fuente)
+        escribir_version_nativa(fuente / "datos" / "version_nativa.json", plataforma.lower())
 
         comando = [
             str(dart_ejecutable()),
@@ -775,6 +791,12 @@ def validar_app_zip_bytes(datos, origen, plataforma=None):
         for requerido in requeridos:
             if requerido not in nombres:
                 errores.append(f"Falta {requerido} en {origen}")
+        if plataforma in {"windows", "android"} and "datos/version_nativa.json" in nombres:
+            version_empaquetada = json.loads(paquete.read("datos/version_nativa.json"))
+            if version_empaquetada != {
+                "version": VERSION, "compilacion": int(BUILD_NUMBER), "plataforma": plataforma,
+            }:
+                errores.append(f"La versión empaquetada no corresponde a esta compilación de {plataforma}.")
 
         if plataforma in {"windows", "android"}:
             for requerido in ("services/permisos_service.pyc",):
@@ -984,13 +1006,32 @@ def integrar_voz_biblia_android(flutter_dir):
     nombre_attr = f"{{{espacio}}}name"
     arbol = ET.parse(manifest)
     raiz = arbol.getroot()
-    for permiso in ("RECORD_AUDIO", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "WAKE_LOCK"):
+    for permiso in ("RECORD_AUDIO", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+                    "WAKE_LOCK", "REQUEST_INSTALL_PACKAGES"):
         nombre = "android.permission." + permiso
         if not any(x.get(nombre_attr) == nombre for x in raiz.findall("uses-permission")):
             raiz.insert(0, ET.Element("uses-permission", {nombre_attr: nombre}))
     aplicacion = raiz.find("application")
     if aplicacion is None:
         raise RuntimeError("El manifiesto Android no tiene una aplicación.")
+    autoridad = f"{BUNDLE_ID}.actualizaciones"
+    if not any(x.get(f"{{{espacio}}}authorities") == autoridad for x in aplicacion.findall("provider")):
+        proveedor = ET.SubElement(aplicacion, "provider", {
+            nombre_attr: "androidx.core.content.FileProvider",
+            f"{{{espacio}}}authorities": autoridad,
+            f"{{{espacio}}}exported": "false",
+            f"{{{espacio}}}grantUriPermissions": "true",
+        })
+        ET.SubElement(proveedor, "meta-data", {
+            nombre_attr: "android.support.FILE_PROVIDER_PATHS",
+            f"{{{espacio}}}resource": "@xml/ce19_actualizacion",
+        })
+    rutas = android / "res" / "xml"
+    rutas.mkdir(parents=True, exist_ok=True)
+    (rutas / "ce19_actualizacion.xml").write_text(
+        '<paths><cache-path name="actualizacion" path="ce19_update/" /></paths>\n',
+        encoding="utf-8",
+    )
     nombre_servicio = ".VozBibliaPlayback"
     if not any(x.get(nombre_attr) == nombre_servicio for x in aplicacion.findall("service")):
         ET.SubElement(aplicacion, "service", {
@@ -1069,6 +1110,7 @@ def copiar_salida_android():
     if destino.exists():
         destino.unlink()
     shutil.copy2(origen, destino)
+    escribir_version_nativa(destino.parent / "CE19-Android-actualizacion.json", "android")
     return destino
 
 

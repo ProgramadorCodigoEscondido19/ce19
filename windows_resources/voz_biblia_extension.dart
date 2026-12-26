@@ -95,6 +95,8 @@ class VozBibliaWindows extends FletService {
 
   Future<dynamic> _ejecutar(String metodo, Map<String, dynamic> datos) async {
     switch (metodo) {
+      case 'ubicacion_actualizacion':
+        return {'ejecutable': Platform.resolvedExecutable, 'pid': pid};
       case 'listar':
         final carpeta = await _carpeta(datos);
         if (!await carpeta.exists()) return <int>[];

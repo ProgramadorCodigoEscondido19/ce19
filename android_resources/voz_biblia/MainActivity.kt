@@ -4,8 +4,11 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaRecorder
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.system.Os
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
@@ -40,6 +43,8 @@ class MainActivity : FlutterActivity() {
     private fun atender(call: MethodCall, result: MethodChannel.Result) {
         try {
             when (call.method) {
+                "ruta_actualizacion" -> result.success(archivoActualizacion().absolutePath)
+                "instalar_actualizacion" -> result.success(instalarActualizacion())
                 "listar" -> result.success(carpeta(call).listFiles().orEmpty().mapNotNull { archivo ->
                     archivo.nameWithoutExtension.toIntOrNull()?.takeIf {
                         archivo.extension == "m4a" && archivo.length() > 0 && it in 0..176
@@ -106,6 +111,26 @@ class MainActivity : FlutterActivity() {
         } catch (error: Exception) {
             result.error("voz_biblia", error.message ?: "No se pudo completar la acción.", null)
         }
+    }
+
+    private fun archivoActualizacion() = File(cacheDir, "ce19_update/actualizacion.apk")
+
+    private fun instalarActualizacion(): Boolean {
+        val apk = archivoActualizacion()
+        check(apk.isFile) { "No se encontró el paquete de actualización." }
+        @Suppress("DEPRECATION")
+        val paquete = packageManager.getPackageArchiveInfo(apk.absolutePath, 0)
+        check(paquete?.packageName == packageName) { "El paquete no corresponde a Código Escondido 19." }
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            return false
+        }
+        val uri = FileProvider.getUriForFile(this, "$packageName.actualizaciones", apk)
+        val instalador = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        startActivity(instalador)
+        return true
     }
 
     private fun iniciarGrabacion(call: MethodCall) {

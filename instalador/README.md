@@ -11,6 +11,11 @@ Los instaladores terminados quedan en `Para_compartir/`:
 - Windows: `CODIGO-ESCONDIDO-19-Windows-v1.9.zip`
 
 La versión se lee de `APP_VERSION` en `ui/tema.py`. El número técnico de compilación de
-Android se genera automaticamente y no modifica la version visible de la app.
+Windows y Android se genera automáticamente y permite detectar nuevas compilaciones
+aunque la versión visible siga siendo la misma.
+
+Para que la app encuentre una actualización, publica el paquete junto con su archivo
+`CE19-Windows-actualizacion.json` o `CE19-Android-actualizacion.json` en la misma
+publicación estable de GitHub. Android requiere la misma firma que la versión anterior.
 
 Nota: Windows necesita Visual Studio Build Tools con desarrollo de escritorio en C++.
