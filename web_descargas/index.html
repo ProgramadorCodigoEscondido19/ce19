@@ -9,13 +9,13 @@
   <style>
     :root {
       color-scheme: light dark;
-      --fondo: #f7f2fc;
+      --fondo: #fbf3fa;
       --panel: #fff;
-      --texto: #241633;
-      --secundario: #594764;
-      --borde: #e1d5eb;
-      --enlace: #60378a;
-      --boton: #673b96;
+      --texto: #29162a;
+      --secundario: #60475f;
+      --borde: #ebd6e8;
+      --enlace: #71106f;
+      --boton: #71106f;
     }
     * { box-sizing: border-box; }
     body {
@@ -25,19 +25,19 @@
       font: 1rem/1.55 system-ui, sans-serif;
     }
     a { color: var(--enlace); text-underline-offset: .2em; }
-    a:focus-visible { outline: 3px solid #bc87fb; outline-offset: 4px; }
+    a:focus-visible { outline: 3px solid #aa47a2; outline-offset: 4px; }
     .contenedor { width: min(65rem, calc(100% - 2.5rem)); margin-inline: auto; }
     .portada {
       color: #fff;
-      background: radial-gradient(ellipse at 86% 30%, #552665 0, transparent 46%),
-                  linear-gradient(135deg, #241336, #170d25);
+      background: radial-gradient(ellipse at 86% 30%, #71106f 0, transparent 56%),
+                  linear-gradient(135deg, #3c143b, #210d22);
       padding-block: 1.25rem clamp(3rem, 9vw, 6rem);
     }
     .barra, .marca, .cabecera { display: flex; align-items: center; }
     .barra { justify-content: space-between; flex-wrap: wrap; gap: .75rem 1.25rem; }
     .marca { gap: .6rem; font-weight: 650; }
     .marca img { width: 2.5rem; height: 2.5rem; object-fit: contain; }
-    .barra a { color: #f0dcff; font-weight: 600; }
+    .barra a { color: #ffe2fc; font-weight: 600; }
     .cabecera { justify-content: space-between; gap: 2rem; margin-top: clamp(2rem, 7vw, 4.25rem); }
     .cabecera h1 {
       max-width: 13ch;
@@ -46,14 +46,14 @@
       line-height: 1.08;
       letter-spacing: -.035em;
     }
-    .cabecera p { margin: 0; color: #e3d2ee; font-size: 1.0625rem; }
+    .cabecera p { margin: 0; color: #f0d8ed; font-size: 1.0625rem; }
     .cabecera .actualizacion {
       display: inline-block;
       margin-bottom: .65rem;
       padding: .35rem .75rem;
-      border: 1px solid #9c71b2;
+      border: 1px solid #b974b0;
       border-radius: 999px;
-      background: #432050;
+      background: #581855;
       color: #fff;
       font-size: .9rem;
     }
@@ -61,7 +61,7 @@
       width: clamp(6rem, 21vw, 12rem);
       height: auto;
       margin-inline: clamp(0rem, 4vw, 4rem);
-      filter: drop-shadow(0 0 1.7rem #a25ece66);
+      filter: drop-shadow(0 0 1.7rem #db76cf66);
     }
     .plataformas {
       display: grid;
@@ -76,7 +76,7 @@
       background: var(--panel);
       border: 1px solid var(--borde);
       border-radius: 1.15rem;
-      box-shadow: 0 .45rem 1.5rem #280f3a0b;
+      box-shadow: 0 .45rem 1.5rem #380f360b;
     }
     .plataforma h2 { margin: 0; font-size: 1.55rem; line-height: 1.2; }
     .plataforma p { color: var(--secundario); margin: .55rem 0 1.1rem; }
@@ -94,7 +94,7 @@
       text-decoration: none;
       font-weight: 650;
     }
-    .descargar:hover { background: #794aaa; }
+    .descargar:hover { background: #861e80; }
     .pie { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; padding-block: 1.5rem 2.25rem; }
     @media (max-width: 42rem) {
       .plataformas { grid-template-columns: 1fr; }
@@ -102,13 +102,13 @@
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --fondo: #18101f;
-        --panel: #24192d;
-        --texto: #f1e8fa;
-        --secundario: #d1bedb;
-        --borde: #4b3756;
-        --enlace: #e2b9ff;
-        --boton: #7747a5;
+        --fondo: #1c111d;
+        --panel: #29192a;
+        --texto: #f8ebf6;
+        --secundario: #dcc2d9;
+        --borde: #553651;
+        --enlace: #f0b9eb;
+        --boton: #932889;
       }
     }
   </style>
