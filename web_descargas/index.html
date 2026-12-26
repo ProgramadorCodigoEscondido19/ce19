@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Descarga Código Escondido 19 para Windows y Android o abre la aplicación en el navegador.">
+  <title>Descargar Código Escondido 19</title>
+  <link rel="icon" href="../icon.png">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --fondo: #f7f2fc;
+      --panel: #fff;
+      --texto: #241633;
+      --secundario: #594764;
+      --borde: #e1d5eb;
+      --enlace: #60378a;
+      --boton: #673b96;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--texto);
+      background: var(--fondo);
+      font: 1rem/1.55 system-ui, sans-serif;
+    }
+    a { color: var(--enlace); text-underline-offset: .2em; }
+    a:focus-visible { outline: 3px solid #bc87fb; outline-offset: 4px; }
+    .contenedor { width: min(65rem, calc(100% - 2.5rem)); margin-inline: auto; }
+    .portada {
+      color: #fff;
+      background: radial-gradient(ellipse at 86% 30%, #552665 0, transparent 46%),
+                  linear-gradient(135deg, #241336, #170d25);
+      padding-block: 1.25rem clamp(3rem, 9vw, 6rem);
+    }
+    .barra, .marca, .cabecera { display: flex; align-items: center; }
+    .barra { justify-content: space-between; flex-wrap: wrap; gap: .75rem 1.25rem; }
+    .marca { gap: .6rem; font-weight: 650; }
+    .marca img { width: 2.5rem; height: 2.5rem; object-fit: contain; }
+    .barra a { color: #f0dcff; font-weight: 600; }
+    .cabecera { justify-content: space-between; gap: 2rem; margin-top: clamp(2rem, 7vw, 4.25rem); }
+    .cabecera h1 {
+      max-width: 13ch;
+      margin: 0 0 .75rem;
+      font-size: clamp(2rem, 7vw, 4rem);
+      line-height: 1.08;
+      letter-spacing: -.035em;
+    }
+    .cabecera p { margin: 0; color: #e3d2ee; font-size: 1.0625rem; }
+    .emblema {
+      width: clamp(6rem, 21vw, 12rem);
+      height: auto;
+      margin-inline: clamp(0rem, 4vw, 4rem);
+      filter: drop-shadow(0 0 1.7rem #a25ece66);
+    }
+    .plataformas {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1rem;
+      margin-top: -1.5rem;
+    }
+    .plataforma {
+      display: flex;
+      flex-direction: column;
+      padding: clamp(1.15rem, 3.5vw, 2rem);
+      background: var(--panel);
+      border: 1px solid var(--borde);
+      border-radius: 1.15rem;
+      box-shadow: 0 .45rem 1.5rem #280f3a0b;
+    }
+    .plataforma h2 { margin: 0; font-size: 1.55rem; line-height: 1.2; }
+    .plataforma p { color: var(--secundario); margin: .55rem 0 1.1rem; }
+    .plataforma .formato { margin-bottom: 0; font-size: .9rem; }
+    .descargar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: .6rem;
+      margin-top: auto;
+      padding: .75rem 1.15rem;
+      color: #fff;
+      background: var(--boton);
+      border-radius: .65rem;
+      text-decoration: none;
+      font-weight: 650;
+    }
+    .descargar:hover { background: #794aaa; }
+    .pie { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; padding-block: 1.5rem 2.25rem; }
+    @media (max-width: 42rem) {
+      .plataformas { grid-template-columns: 1fr; }
+      .emblema { display: none; }
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --fondo: #18101f;
+        --panel: #24192d;
+        --texto: #f1e8fa;
+        --secundario: #d1bedb;
+        --borde: #4b3756;
+        --enlace: #e2b9ff;
+        --boton: #7747a5;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="portada">
+    <div class="contenedor">
+      <div class="barra">
+        <div class="marca"><img src="../icon.png" alt="" width="40" height="40"> Código Escondido 19</div>
+        <a href="../">Abrir la app web <span aria-hidden="true">↗</span></a>
+      </div>
+      <div class="cabecera">
+        <div>
+          <h1>Descarga la aplicación</h1>
+          <p>Versión 1.9 para Windows y Android.</p>
+        </div>
+        <img class="emblema" src="../icon.png" alt="" width="192" height="192">
+      </div>
+    </div>
+  </header>
+  <main class="contenedor">
+    <div class="plataformas">
+      <section class="plataforma" aria-labelledby="windows">
+        <h2 id="windows">Windows</h2>
+        <p class="formato">Archivo ZIP · 66 MB</p>
+        <p>Descomprime el archivo y abre <strong>CODIGO ESCONDIDO 19.exe</strong>.</p>
+        <a class="descargar" href="https://github.com/ProgramadorCodigoEscondido19/ce19/releases/download/v1.9-mi-voz-20261225-30c211a/CODIGO-ESCONDIDO-19-Windows-v1.9.zip">
+          <span aria-hidden="true">↓</span> Descargar para Windows
+        </a>
+      </section>
+      <section class="plataforma" aria-labelledby="android">
+        <h2 id="android">Android</h2>
+        <p class="formato">Archivo APK · 120 MB</p>
+        <p>Abre el APK descargado desde tu celular para iniciar la instalación.</p>
+        <a class="descargar" href="https://github.com/ProgramadorCodigoEscondido19/ce19/releases/download/v1.9-mi-voz-20261225-30c211a/CODIGO-ESCONDIDO-19-Android-v1.9.apk">
+          <span aria-hidden="true">↓</span> Descargar para Android
+        </a>
+      </section>
+    </div>
+    <nav class="pie" aria-label="Archivos y versiones">
+      <a href="https://github.com/ProgramadorCodigoEscondido19/ce19/releases/tag/v1.9-mi-voz-20261225-30c211a">Notas de la versión</a>
+      <a href="https://github.com/ProgramadorCodigoEscondido19/ce19/releases/download/v1.9-mi-voz-20261225-30c211a/SHA256SUMS.txt">Sumas SHA-256</a>
+      <a href="https://github.com/ProgramadorCodigoEscondido19/ce19/releases">Todas las versiones</a>
+    </nav>
+  </main>
+</body>
+</html>

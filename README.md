@@ -19,8 +19,7 @@ https://programadorcodigoescondido19.github.io/ce19/
 
 ## Descargar la aplicación
 
-- [Abrir la última publicación de GitHub](https://github.com/ProgramadorCodigoEscondido19/ce19/releases/latest)
-
-En la publicación, descarga el APK de Android o el ZIP de Windows.
+- [Descargar para Windows o Android](https://programadorcodigoescondido19.github.io/ce19/descargas/)
+- [Consultar todas las publicaciones de GitHub](https://github.com/ProgramadorCodigoEscondido19/ce19/releases)
 
 En Windows, descomprime el archivo ZIP y ejecuta `CODIGO ESCONDIDO 19.exe`.
