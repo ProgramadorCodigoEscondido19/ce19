@@ -65,11 +65,13 @@ class VozBibliaAndroid(ft.Service):
 
 
 class DialogoVozBiblia:
-    def __init__(self, page, servicio, numero_libro, nombre, capitulo, versos, inicial=None):
+    def __init__(self, page, servicio, numero_libro, nombre, capitulo, versos, inicial=None,
+                 *, al_cambiar_toma_capitulo=None):
         self.page, self.servicio = page, servicio
         self.ubicacion = {"libro": numero_libro, "capitulo": capitulo}
         self.referencia = f"{nombre} {capitulo}"
         self.versos = versos
+        self.al_cambiar_toma_capitulo = al_cambiar_toma_capitulo
         self.actual = inicial if inicial and 1 <= inicial <= len(versos) else 1
         self.grabados = set()
         self.estado_toma = "vacia"
@@ -221,6 +223,8 @@ class DialogoVozBiblia:
             await self._nativo("guardar")
             self.estado_toma = "vacia"
             self.grabados.add(self.actual)
+            if self.actual == TOMA_CAPITULO and self.al_cambiar_toma_capitulo:
+                self.al_cambiar_toma_capitulo(True)
         await self._operar(accion)
 
     async def _descartar(self, e=None):
@@ -238,6 +242,8 @@ class DialogoVozBiblia:
             async def accion():
                 await self._nativo("borrar", versiculo=numero)
                 self.grabados.discard(numero)
+                if numero == TOMA_CAPITULO and self.al_cambiar_toma_capitulo:
+                    self.al_cambiar_toma_capitulo(False)
             await self._operar(accion)
 
         referencia = self.referencia if numero == TOMA_CAPITULO else f"{self.referencia}:{numero}"

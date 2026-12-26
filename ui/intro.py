@@ -43,6 +43,7 @@ ROMANOS_10_9 = (
     "que si confesares con tu boca que Jes\u00fas es el Se\u00f1or, y creyeres en tu coraz\u00f3n "
     "que Dios le levant\u00f3 de los muertos, ser\u00e1s salvo."
 )
+MATEO_10_30 = "Pues aun vuestros cabellos están todos contados."
 
 ALFABETO_29_INTRO = [
     "A", "B", "C", "CH", "D", "E", "F", "G", "H", "I", "J", "K", "L",
@@ -205,7 +206,7 @@ def construir_intro(page, on_ingresar):
     versos = ft.Container(
         left=24,
         right=24,
-        bottom=94 if es_movil else 108,
+        bottom=42 if alto < 520 else (94 if es_movil else 108),
         opacity=0,
         animate_opacity=ft.Animation(1500, ft.AnimationCurve.EASE_IN_OUT),
         content=ft.Container(
@@ -247,6 +248,20 @@ def construir_intro(page, on_ingresar):
                         text_align=ft.TextAlign.CENTER,
                         max_lines=3 if es_movil else 2,
                         overflow=ft.TextOverflow.ELLIPSIS,
+                    ),
+                    ft.Divider(height=8, color=ft.Colors.with_opacity(0.18, ft.Colors.WHITE)),
+                    ft.Text(
+                        "Mateo 10:30",
+                        size=versiculo_titulo_size,
+                        weight=ft.FontWeight.BOLD,
+                        color=DORADO,
+                        text_align=ft.TextAlign.CENTER,
+                    ),
+                    ft.Text(
+                        MATEO_10_30,
+                        size=versiculo_texto_size,
+                        color=ft.Colors.WHITE,
+                        text_align=ft.TextAlign.CENTER,
                     ),
                 ],
             ),

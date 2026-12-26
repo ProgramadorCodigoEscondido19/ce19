@@ -1,6 +1,6 @@
 [project]
 name = "codigo-escondido-19"
-version = "1.9"
+version = "1.9.1"
 description = "CODIGO ESCONDIDO 19"
 dependencies = [
     "flet==0.85.3",

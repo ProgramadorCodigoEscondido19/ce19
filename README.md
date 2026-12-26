@@ -1,6 +1,6 @@
 # CODIGO ESCONDIDO 19
 
-## Versión: 1.9
+## Versión: 1.9.1
 
 Los paquetes nuevos se reúnen en `Para_compartir/`. En Ajustes se puede silenciar
 el añeñe del resultado 8. Tiempo y Apophis están disponibles desde el nivel 1.
@@ -25,3 +25,4 @@ https://programadorcodigoescondido19.github.io/ce19/
 - [Consultar todas las publicaciones de GitHub](https://github.com/ProgramadorCodigoEscondido19/ce19/releases)
 
 En Windows, descomprime el archivo ZIP y ejecuta `CODIGO ESCONDIDO 19.exe`.
+Desde la versión 1.9.1, busca nuevas versiones en **Otras funciones → Actualizar app**.

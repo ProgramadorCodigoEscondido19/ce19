@@ -32,7 +32,7 @@ from ui.clipboard import copiar_al_portapapeles
 from ui.compartir import compartir_archivo, descargar_archivo
 from ui.desplazamiento import teclado_flotante
 from ui.responsive import Responsive
-from ui.voz_biblia import DialogoVozBiblia, servicio_voz_biblia, voz_biblia_disponible
+from ui.voz_biblia import TOMA_CAPITULO, DialogoVozBiblia, servicio_voz_biblia, voz_biblia_disponible
 from ui.selector_biblia import (
     GRUPOS_BIBLIA,
     SelectorBibliaCuadricula,
@@ -204,6 +204,7 @@ class BibliaView:
         self._barra_ruta_control = None
         self._riel_lectura_control = None
         self._dialogo_voz_biblia = None
+        self._boton_escuchar_capitulo = None
         self._desplazamiento_horizontal_lectura = 0.0
         self._espaciador_final_lectura = ft.Container(height=0)
         self.exportador_biblia_codificada = ExportadorBibliaCodificada()
@@ -2024,7 +2025,6 @@ class BibliaView:
         ]
         if self.modo_vista == "Versiculos":
             botones.insert(0, self._menu_herramientas_biblia())
-            botones[1:1] = self._controles_voz_lectura()
         if self.responsive.width() < 820:
             return ft.Column(
                 tight=True,
@@ -2208,18 +2208,60 @@ class BibliaView:
             servicio = servicio_voz_biblia(self.page)
             self._dialogo_voz_biblia = DialogoVozBiblia(
                 self.page, servicio, numero_libro, libro, capitulo, versos, inicial,
+                al_cambiar_toma_capitulo=lambda disponible: self._actualizar_audio_capitulo(
+                    libro, capitulo, disponible, cambio=True,
+                ),
             )
             await self._dialogo_voz_biblia.abrir()
         except Exception as error:
             self._snack(f"No se pudo abrir Mi voz: {error}")
 
-    def _controles_voz_lectura(self):
-        if self.modo_vista != "Versiculos" or not self.capitulo_actual or not voz_biblia_disponible(self.page):
-            return []
-        return [
-            self._boton_lateral(ft.Icons.MIC, "Mi voz · Grabar", self._abrir_voz_biblia),
-            self._boton_lateral(ft.Icons.STOP, "Detener audio de Mi voz", self._detener_voz_lectura),
-        ]
+    async def _reproducir_toma_lectura(self, libro, numero_libro, capitulo, toma):
+        try:
+            await servicio_voz_biblia(self.page).ejecutar(
+                "reproducir", libro=numero_libro, capitulo=capitulo,
+                versiculos=[toma], referencia=f"{libro} {capitulo}",
+            )
+        except Exception as error:
+            self._snack(f"No se pudo reproducir el audio: {error}")
+
+    def _actualizar_audio_capitulo(self, libro, capitulo, disponible, *, cambio=False):
+        boton = self._boton_escuchar_capitulo
+        if boton is None or boton.data["ubicacion"] != (libro, capitulo):
+            return
+        boton.data["cambio"] = boton.data["cambio"] or cambio
+        boton.disabled = not disponible
+        boton.tooltip = "Escuchar capítulo completo" if disponible else "Capítulo sin grabar"
+        try:
+            boton.update()
+        except RuntimeError:
+            # Si aún no se montó, el estado se enviará con el primer dibujo.
+            pass
+
+    def _crear_boton_escuchar_capitulo(self, libro, capitulo):
+        numero_libro = next((i for i, item in enumerate(self.libros, 1) if item["nombre"] == libro), None)
+
+        async def escuchar(e):
+            if not boton.disabled:
+                await self._reproducir_toma_lectura(libro, numero_libro, capitulo, TOMA_CAPITULO)
+
+        async def consultar():
+            try:
+                tomas = await asyncio.wait_for(servicio_voz_biblia(self.page).ejecutar(
+                    "listar", libro=numero_libro, capitulo=capitulo,
+                ), timeout=8)
+            except Exception:
+                return
+            if self._boton_escuchar_capitulo is boton and not boton.data["cambio"]:
+                self._actualizar_audio_capitulo(libro, capitulo, TOMA_CAPITULO in (tomas or ()))
+
+        boton = self._boton_lateral(ft.Icons.PLAY_ARROW, "Capítulo sin grabar", escuchar)
+        boton.disabled = True
+        boton.data = {"ubicacion": (libro, capitulo), "cambio": False}
+        self._boton_escuchar_capitulo = boton
+        if numero_libro:
+            self.page.run_task(consultar)
+        return boton
 
     async def _detener_voz_lectura(self, e):
         try:
@@ -2246,6 +2288,11 @@ class BibliaView:
                 on_click=lambda e: self.dialog_exportar_biblia_codificada(),
             ),
         ]
+        if self.modo_vista == "Versiculos" and voz_biblia_disponible(self.page):
+            opciones[0:0] = [
+                ft.PopupMenuItem("Grabar", icon=ft.Icons.MIC, on_click=self._abrir_voz_biblia),
+                ft.PopupMenuItem("Detener audio", icon=ft.Icons.STOP, on_click=self._detener_voz_lectura),
+            ]
         if self._puede("biblia_cordero"):
             opciones.append(
                 ft.PopupMenuItem(
@@ -2286,7 +2333,7 @@ class BibliaView:
 
     def _riel_lateral_resaltado(self):
         self._boton_seleccion_multiple_control = None
-        botones = [self._menu_herramientas_biblia(), *self._controles_voz_lectura()]
+        botones = [self._menu_herramientas_biblia()]
         return ft.Container(
             width=48,
             padding=ft.Padding(left=3, top=4, right=3, bottom=4),
@@ -3611,6 +3658,7 @@ class BibliaView:
         return libro["capitulos"][indice]
 
     def _render_lectura(self):
+        self._boton_escuchar_capitulo = None
         self._cache_primer_resaltado = {}
         self._cache_partes_resaltado_palabras.clear()
         self._controles_versiculos.clear()
@@ -4014,6 +4062,7 @@ class BibliaView:
                                     icon=ft.Icons.DELETE_OUTLINE,
                                     icon_size=18,
                                     tooltip="Eliminar de la biblioteca",
+                                    visible=not servicio.es_plantilla_incluida(ruta),
                                     on_click=lambda e, valor=ruta: eliminar(valor),
                                 ),
                             ],
@@ -4062,7 +4111,6 @@ class BibliaView:
         alto_pantalla = getattr(self.page, "height", None) or 760
         alto = max(320, min(760, alto_pantalla - (100 if es_movil else 150)))
 
-                                    visible=not servicio.es_plantilla_incluida(ruta),
         def cerrar(e=None):
             self._cerrar_dialogo_biblia(dialog)
 
@@ -5088,13 +5136,7 @@ class BibliaView:
 
         async def escuchar_verso(e):
             cerrar()
-            try:
-                await servicio_voz_biblia(self.page).ejecutar(
-                    "reproducir", libro=numero_libro, capitulo=capitulo,
-                    versiculos=[numero_verso], referencia=f"{libro} {capitulo}",
-                )
-            except Exception as error:
-                self._snack(f"No se pudo reproducir el audio: {error}")
+            await self._reproducir_toma_lectura(libro, numero_libro, capitulo, numero_verso)
 
         async def mostrar_escucha_disponible():
             try:
@@ -5445,6 +5487,7 @@ class BibliaView:
                                     icon=ft.Icons.DELETE_OUTLINE,
                                     icon_size=18,
                                     tooltip="Eliminar de la biblioteca",
+                                    visible=not servicio_imagen.es_plantilla_incluida(ruta),
                                     on_click=lambda e, valor=ruta: eliminar_fondo(valor),
                                 ),
                             ],
@@ -5487,7 +5530,6 @@ class BibliaView:
             picker = ArchivoLocalService._picker(self.page)
             try:
                 archivos = await picker.pick_files(
-                                    visible=not servicio_imagen.es_plantilla_incluida(ruta),
                     dialog_title="Cargar imagen de fondo",
                     file_type=ft.FilePickerFileType.IMAGE,
                     allow_multiple=False,
@@ -6182,7 +6224,7 @@ class BibliaView:
                 "Titulo del capitulo seleccionado.",
             )
 
-        return ft.GestureDetector(
+        encabezado = ft.GestureDetector(
             mouse_cursor=ft.MouseCursor.CLICK,
             on_tap=tocar_titulo,
             on_long_press=tocar_titulo,
@@ -6212,6 +6254,14 @@ class BibliaView:
                     ],
                 ),
             ),
+        )
+        if not voz_biblia_disponible(self.page):
+            return encabezado
+        encabezado.expand = True
+        encabezado.expand_loose = True
+        return ft.Row(
+            spacing=6,
+            controls=[encabezado, self._crear_boton_escuchar_capitulo(libro, capitulo)],
         )
 
     def _estilo_texto_lectura(self, libro, capitulo, bloques):

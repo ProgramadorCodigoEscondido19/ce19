@@ -66,6 +66,15 @@ jobs:
           python scripts/integrar_voz_biblia_web.py build/web
           sed -i "s|assets/app/app.zip\"|assets/app/app.zip?v=${GITHUB_SHA}\"|" build/web/index.html
           cp datos/version_web.json build/web/actualizacion.json
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          raiz = Path("build/web")
+          with ZipFile(raiz / "assets/app/app.zip") as paquete:
+              assert paquete.read("datos/version_web.json") == (raiz / "actualizacion.json").read_bytes()
+              assert "vistas/actualizacion.py" in paquete.namelist()
+          PY
 
       - name: Preparar página de descargas
         run: |

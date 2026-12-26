@@ -79,7 +79,7 @@ class CirculoBiblicoView:
     def _tamano_circulo(self):
         ancho = float(getattr(self.page, "width", 0) or 900)
         margen = 48
-        if ancho >= 700:
+        if ancho >= 700 and not getattr(self.router, "usa_barra_superior", False):
             margen += 236 if getattr(self.router, "menu_lateral_abierto", True) else 78
         if self._leyenda_lateral():
             margen += 154
@@ -351,13 +351,14 @@ class CirculoBiblicoView:
 
     def _barra_acciones(self):
         compacto = (getattr(self.page, "width", None) or 900) < 700
+        mostrar_menu_lateral = compacto and not getattr(self.router, "usa_barra_superior", False)
         seleccion = {
             ALCANCE_BIBLIA: "Biblia", ALCANCE_LIBRO: "Libro",
             ALCANCE_CAPITULO: "Capítulo", ALCANCE_VERSICULO: "Versículo",
         }.get(self.modelo.alcance) if self.modelo else None
         acciones = ft.Row(spacing=6, controls=[
             *([ft.IconButton(ft.Icons.MENU, tooltip="Abrir menú lateral",
-                             on_click=lambda e: self.router.alternar_menu_lateral(e))] if compacto else []),
+                             on_click=lambda e: self.router.alternar_menu_lateral(e))] if mostrar_menu_lateral else []),
             ft.OutlinedButton("Sección", icon=ft.Icons.GRID_VIEW, on_click=self._abrir_secciones),
             ft.Container(expand=True, content=ft.Text(
                 seleccion, size=12, color=ft.Colors.ON_SURFACE_VARIANT,
