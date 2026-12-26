@@ -49,11 +49,17 @@ jobs:
           import os
           import subprocess
           import tomllib
+          from datetime import datetime
           from pathlib import Path
 
           version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
-          fecha = subprocess.check_output(["git", "show", "-s", "--format=%cs", "HEAD"], text=True).strip()
-          manifiesto = {"version": version, "revision": os.environ["GITHUB_SHA"], "fecha": fecha}
+          fecha_hora = datetime.fromisoformat(
+              subprocess.check_output(["git", "show", "-s", "--format=%cI", "HEAD"], text=True).strip()
+          )
+          manifiesto = {
+              "version": version, "revision": os.environ["GITHUB_SHA"],
+              "fecha": fecha_hora.date().isoformat(), "fecha_hora": fecha_hora.isoformat(),
+          }
           Path("datos/version_web.json").write_text(json.dumps(manifiesto))
           PY
           flet build web --base-url /ce19/ --yes --no-rich-output --skip-flutter-doctor --cleanup-app --exclude .git .github .venv env build dist dist_windows backups logs storage instalador tmp __pycache__ "*.pyc" README.md .gitignore assets/investigacion.jpg datos/exportaciones datos/historial.json datos/guardados.json datos/carpetas.json datos/config_tiempo.json datos/analisis_colores_historial.json datos/historial_referencias_biblia.json datos/favoritos_biblia.json datos/notas_biblia.json datos/resaltados_biblia.json datos/ultima_lectura_biblia.json web_descargas
@@ -65,21 +71,22 @@ jobs:
         run: |
           python - <<'PY'
           import json
-          from datetime import date
+          from datetime import datetime
           from pathlib import Path
 
           manifiesto = json.loads(Path("build/web/actualizacion.json").read_text())
-          fecha = date.fromisoformat(manifiesto["fecha"])
-          etiqueta = f"Actualización {fecha:%d/%m/%Y}"
+          fecha_hora = datetime.fromisoformat(manifiesto["fecha_hora"])
+          visible = fecha_hora.strftime("%d/%m/%Y · %H:%M")
+          etiqueta = f"Actualización {visible}"
           destino = Path("build/web/descargas/index.html")
           destino.parent.mkdir(exist_ok=True)
           html = Path("web_descargas/index.html").read_text(encoding="utf-8")
-          html = html.replace("{{FECHA_ISO}}", fecha.isoformat())
-          destino.write_text(html.replace("{{FECHA_VISIBLE}}", fecha.strftime("%d/%m/%Y")), encoding="utf-8")
+          html = html.replace("{{FECHA_ISO}}", fecha_hora.isoformat())
+          destino.write_text(html.replace("{{FECHA_VISIBLE}}", visible), encoding="utf-8")
           Path("build/web/actualizacion.svg").write_text(
-              '<svg xmlns="http://www.w3.org/2000/svg" width="204" height="32" role="img">'
-              f'<title>{etiqueta}</title><rect width="204" height="32" rx="8" fill="#432050"/>'
-              '<text x="102" y="21" text-anchor="middle" fill="#fff" font-family="sans-serif" font-size="14">'
+              '<svg xmlns="http://www.w3.org/2000/svg" width="250" height="32" role="img">'
+              f'<title>{etiqueta}</title><rect width="250" height="32" rx="8" fill="#432050"/>'
+              '<text x="125" y="21" text-anchor="middle" fill="#fff" font-family="sans-serif" font-size="14">'
               f'{etiqueta}</text></svg>', encoding="utf-8",
           )
           PY
