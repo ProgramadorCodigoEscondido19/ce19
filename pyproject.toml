@@ -8,6 +8,7 @@ dependencies = [
     "flet-notifications==0.1.4",
     "certifi>=2025.1.31",
     "pillow",
+    "segno>=1.6,<2",
 ]
 
 [tool.flet]
