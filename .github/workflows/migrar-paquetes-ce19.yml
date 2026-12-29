@@ -1,0 +1,91 @@
+name: Migrar paquetes CE19 verificados
+on:
+  push:
+    branches: [migracion-ce19-compilaciones-20261229]
+    paths: ['.github/workflows/migrar-paquetes-ce19.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: migrar-ce19-220683693
+  cancel-in-progress: false
+
+jobs:
+  migrar:
+    if: github.repository == 'ProgramadorCodigoEscondido19/ce19'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v1.9_nc.220683693
+      BASE: https://github.com/CODIGOESCONDIDO19APP/ce19/releases/download/v1.9_nc.220683693
+    steps:
+      - name: Descargar archivos originales y verificar SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir paquetes
+          cd paquetes
+          cat > SHA256SUMS.txt <<'EOF'
+          e7df44f5d471d5931eea131e63f1713b9586f981dce4166cfe8021083db3bfc3  CODIGO-ESCONDIDO-19-Android-v1.9_nc.220683693.apk
+          5110af9112b5595ff0392fd81e9b920f38cc1b79b8e4878b471fecde40b486ae  CODIGO-ESCONDIDO-19-Windows-v1.9_nc.220683693.exe
+          44aad8cdd32fba32a80fb79a89bad72589b4d394b4ee96cc46f014411ce68d4b  CODIGO-ESCONDIDO-19-Windows-v1.9_nc.220683693.zip
+          EOF
+          while read -r hash nombre; do
+            curl --fail --location --silent --show-error --retry 2 --max-time 300 --proto '=https' --proto-redir '=https' "$BASE/$nombre" --output "$nombre"
+          done < SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          apk = next(Path(".").glob("*.apk"))
+          exe = next(Path(".").glob("*.exe"))
+          winzip = next(Path(".").glob("*.zip"))
+          with ZipFile(apk) as f:
+              assert f.testzip() is None, "APK corrupto"
+              assert "AndroidManifest.xml" in f.namelist(), "Falta AndroidManifest"
+          with ZipFile(winzip) as f:
+              assert f.testzip() is None, "ZIP corrupto"
+              assert any(n.lower().endswith(".exe") for n in f.namelist()), "Falta ejecutable Windows"
+          with exe.open("rb") as f:
+              assert f.read(2) == b"MZ", "EXE no es un ejecutable Windows"
+          print("SHA-256 y estructura básica de los tres archivos verificados; no se ejecutaron los binarios.")
+          PY
+
+      - name: Copiar paquetes a un borrador y comprobar la publicación
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd paquetes
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Ya existe una publicación con esa etiqueta; no se sobrescribirá."
+            exit 1
+          fi
+          cat > notas.md <<'EOF'
+          Migración de los paquetes oficiales de Código Escondido 19, versión visible 1.9, compilación 220683693. Los archivos son copias exactas de la publicación original, comprobados por SHA-256.
+
+          Descarga manual: Windows EXE o ZIP y Android APK. Esta publicación no anuncia una actualización automática: falta verificar la compatibilidad de firmas, manifiestos y datos con las instalaciones anteriores. No corresponde a una nueva compilación del código fuente de la etiqueta: el código fuente más reciente aún debe integrarse.
+          EOF
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target e6ce0765668f59d6d9caeb8362f70ef55889a90a --title "Código Escondido 19 · v1.9 · Compilación 220683693" --notes-file notas.md --draft
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" ./*.apk ./*.exe ./*.zip SHA256SUMS.txt
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.tag_name == "v1.9_nc.220683693")' > release.json
+          python - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+          r = json.loads(Path("release.json").read_text())
+          assert r["draft"] is True
+          assets = {a["name"]: a for a in r["assets"]}
+          expected = [*Path(".").glob("*.apk"), *Path(".").glob("*.exe"), *Path(".").glob("*.zip"), Path("SHA256SUMS.txt")]
+          for p in expected:
+              asset = assets[p.name]
+              with p.open("rb") as f:
+                  sha = hashlib.file_digest(f, "sha256").hexdigest()
+              assert asset["state"] == "uploaded" and asset["size"] == p.stat().st_size
+              assert asset.get("digest") == "sha256:" + sha, f"Huella incorrecta para {p.name}"
+          PY
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,isDraft,assets --jq '{url,isDraft,assets:[.assets[].name]}'
