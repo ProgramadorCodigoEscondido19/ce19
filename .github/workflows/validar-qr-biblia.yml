@@ -2,7 +2,7 @@ name: Validar QR de Biblia
 
 on:
   push:
-    branches: ['funcion-qr-biblia-20261229']
+    branches: [main, 'funcion-qr-biblia-20261229']
     paths:
       - 'services/qr_biblia_service.py'
       - 'ui/qr_biblia.py'
