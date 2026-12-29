@@ -1,0 +1,149 @@
+name: Auditar actualizaciones de CE19 y Santa Biblia
+on:
+  push:
+    branches: [migracion-ce19-compilaciones-20261229]
+    paths: ['.github/workflows/auditar-actualizaciones.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspeccionar:
+    if: github.repository == 'ProgramadorCodigoEscondido19/ce19'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Descargar y verificar paquetes existentes
+        run: |
+          set -euo pipefail
+          base="https://github.com/ProgramadorCodigoEscondido19/ce19/releases/download/v1.9_nc.220683693"
+          biblia="https://github.com/CODIGOESCONDIDO19APP/santa-biblia/releases/download/edicion-20261227"
+          curl -fsSL --retry 2 --max-time 240 "$base/CODIGO-ESCONDIDO-19-Windows-v1.9_nc.220683693.zip" -o ce19.zip
+          curl -fsSL --retry 2 --max-time 240 "$base/CODIGO-ESCONDIDO-19-Android-v1.9_nc.220683693.apk" -o ce19.apk
+          curl -fsSL --retry 2 --max-time 240 "$biblia/SantaBiblia-Windows.exe" -o santa.exe
+          curl -fsSL --retry 2 --max-time 240 "$biblia/SantaBiblia-Android.apk" -o santa.apk
+          cat <<'EOF' | sha256sum -c
+          44aad8cdd32fba32a80fb79a89bad72589b4d394b4ee96cc46f014411ce68d4b  ce19.zip
+          e7df44f5d471d5931eea131e63f1713b9586f981dce4166cfe8021083db3bfc3  ce19.apk
+          89afd85a87a54d001d0b89b48d225b1984394c8dedaa73289e7331f8f4a38909  santa.exe
+          944fcb413a488f453dd2715f4d5e27f4458146ff617e947c46455baf4c9d31cd  santa.apk
+          EOF
+      - name: Leer metadatos y rutas de actualizacion sin ejecutar binarios
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import ast, dis, importlib.util, io, json, marshal, re, types, zipfile
+          from pathlib import Path
+
+          UPDATE = re.compile(r"actualiz|updat|version_nativa|version_web|compilaci|buscar_paquete", re.I)
+          KNOWN = re.compile(r"actualiz|updat|version_nativa|version_web|compilaci|buscar_paquete|_nc\.|sha256|releases|github\.com|github\.io|CODIGO-ESCONDIDO|SantaBiblia|SANTA-BIBLIA", re.I)
+          STARTUP = {"main", "router", "inicio", "app_startup_service", "intro", "tema", "santa_biblia", "app", "biblia"}
+
+          def codes(c):
+              yield c
+              for x in c.co_consts:
+                  if isinstance(x, types.CodeType):
+                      yield from codes(x)
+
+          def allowed(s):
+              if not isinstance(s, str) or len(s) > 180:
+                  return False
+              return bool(KNOWN.search(s))
+
+          def inspect_file(name, data):
+              if name.endswith(".pyc"):
+                  if data[:4] != importlib.util.MAGIC_NUMBER:
+                      print(name, "bytecode Python incompatible para lectura:", data[:4].hex())
+                      return
+                  try:
+                      root = marshal.loads(data[16:])
+                  except Exception as e:
+                      print(name, "bytecode no legible:", type(e).__name__)
+                      return
+                  if not isinstance(root, types.CodeType):
+                      return
+                  relevant = []
+                  for c in codes(root):
+                      matches = sorted({s for s in c.co_names if UPDATE.search(s)})
+                      strings = sorted({s for s in c.co_consts if allowed(s)})
+                      if UPDATE.search(c.co_name) or matches or strings:
+                          relevant.append((c.co_name, matches, strings))
+                  if relevant:
+                      print("MODULO", name)
+                      for fn,names,strings in relevant[:25]:
+                          print("  FUNCION",fn,"REFERENCIAS",names,"TEXTOS",strings[:20])
+                      for c in codes(root):
+                          if c.co_name == "buscar_paquete":
+                              print("  PROTOCOLO buscar_paquete:",[(i.opname, str(i.argval)[:180]) for i in dis.get_instructions(c) if i.opname in {"LOAD_CONST","LOAD_ATTR","LOAD_GLOBAL","LOAD_METHOD"} and isinstance(i.argval,str) and (KNOWN.search(i.argval) or i.argval in {"version","compilacion","plataforma","nombre","archivo","assets","size","digest","tag_name","state","uploaded","draft","prerelease"})])
+              elif name.endswith(".py"):
+                  try:
+                      root=ast.parse(data.decode("utf-8"))
+                      refs=sorted({node.id for node in ast.walk(root) if isinstance(node,ast.Name) and UPDATE.search(node.id)})
+                      strings=sorted({node.value for node in ast.walk(root) if isinstance(node,ast.Constant) and allowed(node.value)})
+                      if refs or strings:
+                          print("MODULO", name,"REFERENCIAS",refs[:35],"TEXTOS",strings[:25])
+                  except Exception as e:
+                      print(name,"fuente no legible:",type(e).__name__)
+
+          def inspect_app(z):
+              names=z.namelist()
+              print("Cantidad de entradas:",len(names))
+              candidates=[n for n in names if n.endswith((".py",".pyc",".json")) and UPDATE.search(n.rsplit("/",1)[-1])]
+              print("Archivos de version/actualizacion:",candidates[:60])
+              for n in candidates:
+                  if n.rsplit("/",1)[-1] in ("version_nativa.json","version_web.json"):
+                      d=json.loads(z.read(n))
+                      print("MANIFIESTO",n,{k:d.get(k) for k in ("version","compilacion","plataforma","revision") if k in d})
+              target=[]
+              for n in names:
+                  if not n.endswith((".py",".pyc")):
+                      continue
+                  if any(n.startswith(p) for p in ("site-packages/","packages/","lib/","stdlib/","flet/","flet_core/")):
+                      continue
+                  stem=Path(n).stem
+                  if UPDATE.search(stem) or stem in STARTUP:
+                      target.append(n)
+              for n in target[:80]:
+                  inspect_file(n,z.read(n))
+
+          for filename in ["ce19.zip","ce19.apk","santa.apk","santa.exe"]:
+              print("\n=== PAQUETE",filename,"===")
+              if not zipfile.is_zipfile(filename):
+                  data=Path(filename).read_bytes()
+                  print("Formato EXE:", "PyInstaller" if b"MEI\x0c\x0b\x0a\x0b\x0e" in data else "Inno Setup" if b"Inno Setup" in data else "NSIS" if b"Nullsoft" in data else "otro")
+                  print("No es un ZIP directamente legible; no se ejecuta.")
+                  continue
+              with zipfile.ZipFile(filename) as outer:
+                  nested=[n for n in outer.namelist() if n.endswith("/app/app.zip") or n.endswith("/app.zip")]
+                  print("Contenedores internos:",nested[:5])
+                  if nested:
+                      with zipfile.ZipFile(io.BytesIO(outer.read(nested[0]))) as app:
+                          inspect_app(app)
+                  else:
+                      inspect_app(outer)
+          PY
+          if command -v 7z >/dev/null; then
+            echo "=== ESTRUCTURA EXE SANTA BIBLIA (lectura) ==="
+            7z l santa.exe | grep -Ei 'Type =|app\.zip|actualiz|update|version_nativa|version_web|README|Files:' | head -35 || true
+          fi
+      - name: Comprobar manifiestos publicos y version web
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "=== Assets de ultima publicacion CE19 ==="
+          gh release view v1.9_nc.220683693 --repo ProgramadorCodigoEscondido19/ce19 --json tagName,assets --jq '{tag:.tagName,archivos:[.assets[].name]}'
+          echo "=== Manifiestos de la version anterior CE19 ==="
+          for plataforma in Windows Android; do
+            curl -fsSL --max-time 30 "https://github.com/ProgramadorCodigoEscondido19/ce19/releases/download/v1.9.1/CE19-$plataforma-actualizacion.json" || true
+            echo
+          done
+          echo "=== Actualizacion web ==="
+          curl -fsSL --max-time 30 "https://programadorcodigoescondido19.github.io/ce19/actualizacion.json" || true
+          echo
+          echo "=== Assets de Santa Biblia ==="
+          gh release view edicion-20261227 --repo CODIGOESCONDIDO19APP/santa-biblia --json tagName,assets --jq '{tag:.tagName,archivos:[.assets[].name]}' || true
