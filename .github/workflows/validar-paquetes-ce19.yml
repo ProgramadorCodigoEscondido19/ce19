@@ -64,7 +64,10 @@ jobs:
           PY
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           if [ -d "$sdk/build-tools" ]; then
-            tools_dir="$(find "$sdk/build-tools" -maxdepth 1 -mindepth 1 -type d | grep -E '/(35|36)\.[0-9]+\.[0-9]+
+            tools_dir="$(find "$sdk/build-tools" -maxdepth 1 -mindepth 1 -type d \( -name '35.*' -o -name '36.*' \) | sort -V | tail -n1)"
+            if [ -z "$tools_dir" ]; then
+              tools_dir="$(find "$sdk/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n1)"
+            fi
             for carpeta in antes nueva; do
               echo "=== Android $carpeta ==="
               "$tools_dir/aapt" dump badging "$carpeta/app.apk" | grep '^package:'
@@ -82,18 +85,6 @@ jobs:
           print("Firmas iguales:", bool(anteriores) and anteriores == nuevas)
           assert anteriores and nuevas, "No se pudo extraer la huella del certificado"
           PY
-          else
-            echo "Sin herramientas Android; no se puede verificar compatibilidad de firma."
-          fi
- | sort -V | tail -n1 || true)"
-            if [ -z "$tools_dir" ]; then
-              tools_dir="$(find "$sdk/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n1)"
-            fi
-            for carpeta in antes nueva; do
-              echo "=== Android $carpeta ==="
-              "$tools_dir/aapt" dump badging "$carpeta/app.apk" | grep '^package:'
-              "$tools_dir/apksigner" verify --print-certs "$carpeta/app.apk" | grep -E '^Signer #[0-9]+ certificate SHA-256 digest:'
-            done
           else
             echo "Sin herramientas Android; no se puede verificar compatibilidad de firma."
           fi
