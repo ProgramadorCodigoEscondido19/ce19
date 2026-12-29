@@ -10,6 +10,10 @@ Inicio actualiza su lista cuando se elimina un diccionario en Ajustes.
 La página **Aro Arcoiris** representa dinámicamente cada libro bíblico con una
 corona de capítulos y otra de cantidades de versículos, y permite exportarla a PNG.
 
+### QR de versículos en la versión web
+
+En Biblia, abre **Herramientas → QR** para elegir uno o varios versículos o pulsa **QR** en las acciones de un versículo. El código contiene el texto y las referencias, sin enlace ni envío a Internet. Si el texto no cabe en un QR, reduce la selección. La compilación nativa 220683693 publicada anteriormente aún no contiene esta función: se incorporará a los instaladores cuando se sincronice la fuente nativa más reciente.
+
 La versión 1.9 descarta los accesos recordados de versiones anteriores. Ingresa
 la clave de cada nivel y marca «Recordar acceso» solo si deseas conservarlo.
 Los instaladores excluyen la configuración y los accesos del equipo de desarrollo.

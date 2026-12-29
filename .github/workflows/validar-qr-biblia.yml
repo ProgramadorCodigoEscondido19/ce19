@@ -1,0 +1,46 @@
+name: Validar QR de Biblia
+
+on:
+  push:
+    branches: [main, 'funcion-qr-biblia-20261229']
+    paths:
+      - 'services/qr_biblia_service.py'
+      - 'ui/qr_biblia.py'
+      - 'vistas/biblia.py'
+      - 'tests/test_qr_biblia.py'
+      - 'pyproject.toml'
+      - '.github/workflows/validar-qr-biblia.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  comprobar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar dependencias de prueba y el lector QR
+        run: python -m pip install "segno>=1.6,<2" pillow zxing-cpp "flet==0.85.3"
+      - name: Validar compilación e integración de la interfaz
+        run: |
+          python -m py_compile services/qr_biblia_service.py ui/qr_biblia.py vistas/biblia.py
+          python - <<'PY'
+          import ast
+          from pathlib import Path
+          import flet as ft
+          assert ft.Icons.QR_CODE
+          assert ft.ScrollMode.AUTO
+          assert ft.Image(src=b"\x89PNG")
+          tree = ast.parse(Path("vistas/biblia.py").read_text(encoding="utf-8"))
+          methods = {node.name:node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+          for name in ("_menu_herramientas_biblia", "dialog_acciones_numero_versiculo"):
+              assert any(isinstance(n,ast.Call) and isinstance(n.func,ast.Name) and n.func.id=="abrir_qr_biblia" for n in ast.walk(methods[name])), name
+          print("Acceso QR verificado desde ambas entradas de Biblia")
+          PY
+      - name: Comprobar generación y lectura real del QR
+        run: python -m unittest discover -s tests -p test_qr_biblia.py -v
