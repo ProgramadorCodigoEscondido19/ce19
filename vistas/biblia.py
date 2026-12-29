@@ -30,6 +30,7 @@ from services.imagen_versiculo_service import ImagenVersiculoService
 from services.palabras_jesus_service import PalabrasJesusService
 from ui.clipboard import copiar_al_portapapeles
 from ui.compartir import compartir_archivo, descargar_archivo
+from ui.qr_biblia import abrir_qr_biblia
 from ui.desplazamiento import teclado_flotante
 from ui.responsive import Responsive
 from ui.voz_biblia import TOMA_CAPITULO, DialogoVozBiblia, servicio_voz_biblia, voz_biblia_disponible
@@ -2280,6 +2281,11 @@ class BibliaView:
                 icon=ft.Icons.TEXT_FIELDS,
                 mouse_cursor=ft.MouseCursor.CLICK,
                 on_click=self.dialog_tamano_fuente_lectura,
+            ),
+            ft.PopupMenuItem(
+                "QR", icon=ft.Icons.QR_CODE,
+                mouse_cursor=ft.MouseCursor.CLICK,
+                on_click=lambda e: abrir_qr_biblia(self),
             ),
             ft.PopupMenuItem(
                 "Codificar secciones en números",
@@ -5152,6 +5158,7 @@ class BibliaView:
             wrap=True, spacing=5, alignment=ft.MainAxisAlignment.SPACE_AROUND,
             controls=[
                 self._boton_herramienta_verso("Copiar", ft.Icons.COPY_OUTLINED, copiar_verso),
+                self._boton_herramienta_verso("QR", ft.Icons.QR_CODE, lambda e: (cerrar(), abrir_qr_biblia(self, verso))),
                 self._boton_herramienta_verso("Crear imagen", ft.Icons.IMAGE_OUTLINED, lambda e: (cerrar(), self.abrir_creador_imagen_versiculo(verso))),
                 self._boton_herramienta_verso("Despintar", ft.Icons.FORMAT_COLOR_RESET, despintar_verso),
             ],
