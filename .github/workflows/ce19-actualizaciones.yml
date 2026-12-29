@@ -1,0 +1,174 @@
+name: CE19 - habilitar actualizaciones
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/ce19-actualizaciones.yml']
+  release:
+    types: [published]
+  schedule:
+    - cron: '37 * * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Etiqueta de compilación; vacía = última compilación publicada'
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      tag:
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ce19-publicar-actualizacion
+  cancel-in-progress: false
+
+jobs:
+  habilitar:
+    if: github.repository == 'ProgramadorCodigoEscondido19/ce19'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag || github.event.release.tag_name || '' }}
+    steps:
+      - name: Validar paquetes y publicar metadatos de actualizacion
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib, io, json, os, pathlib, re, shutil, subprocess, tempfile, zipfile
+          repo = os.environ['REPO']
+          pattern = re.compile(r'v1\.9_nc\.([1-9][0-9]*)\Z')
+          def run(*args):
+              return subprocess.check_output(args, text=True)
+          def api(path):
+              return json.loads(run('gh', 'api', path))
+          def build(tag):
+              match = pattern.fullmatch(tag)
+              return int(match[1]) if match else 0
+          def valid(condition, explanation):
+              if not condition:
+                  raise RuntimeError(explanation)
+          releases = api(f'repos/{repo}/releases?per_page=100')
+          releases = [r for r in releases if not r['draft'] and not r['prerelease']]
+          candidates = [r for r in releases if 0 < build(r['tag_name']) <= 2100000000]
+          if not candidates:
+              print('No hay compilaciones públicas.')
+              raise SystemExit(0)
+          newest = max(candidates, key=lambda r: build(r['tag_name']))
+          tag = os.environ.get('TAG') or newest['tag_name']
+          if not build(tag):
+              print('Etiqueta ajena al actualizador, sin cambios:', tag)
+              raise SystemExit(0)
+          valid(tag == newest['tag_name'], 'Solo se habilita la mayor compilación pública; se evita una regresión.')
+          valid(any(r['tag_name'] == tag for r in releases[:20]), 'La publicación no está en las 20 más recientes.')
+          for r in releases:
+              if r['tag_name'] == tag:
+                  break
+              valid(not any(a['name'] in ('CE19-Windows-actualizacion.json', 'CE19-Android-actualizacion.json') for a in r['assets']), 'Una publicación anterior a esta en el listado ocultaría esta actualización.')
+          nc = build(tag)
+          def assets():
+              rel = api(f'repos/{repo}/releases/tags/{tag}')
+              valid(not rel['draft'] and not rel['prerelease'], 'Solo se admiten publicaciones estables.')
+              return {a['name']: a for a in rel['assets']}
+          current = assets()
+          def digest(a):
+              val = a.get('digest') or ''
+              valid(a['state'] == 'uploaded' and 0 < a['size'] <= 1024**3 and re.fullmatch(r'sha256:[0-9a-f]{64}', val), 'Activo no íntegro: ' + a['name'])
+              return val[7:]
+          with tempfile.TemporaryDirectory() as tmp:
+              root = pathlib.Path(tmp)
+              def download(name):
+                  p = root / name
+                  if not p.exists():
+                      subprocess.run(['gh', 'release', 'download', tag, '--repo', repo, '--pattern', name, '--dir', tmp], check=True)
+                  a = current[name]
+                  with p.open('rb') as f:
+                      checksum = hashlib.file_digest(f, 'sha256').hexdigest()
+                  valid(p.stat().st_size == a['size'] and checksum == digest(a), 'Descarga no verificada: ' + name)
+                  return p
+              def upload(p):
+                  subprocess.run(['gh', 'release', 'upload', tag, str(p), '--repo', repo], check=True)
+              official = {p: f'CODIGO-ESCONDIDO-19-{p}-{tag}.{e}' for p,e in [('Windows','zip'),('Android','apk')]}
+              exe = f'CODIGO-ESCONDIDO-19-Windows-{tag}.exe'
+              names = [official['Android'], exe, official['Windows']]
+              valid(all(n in current for n in names), 'Faltan paquetes oficiales APK, EXE o ZIP.')
+              checksums = {n:digest(current[n]) for n in names}
+              alias = {'Windows':'CODIGO-ESCONDIDO-19-Windows-v1.9.zip', 'Android':'CODIGO-ESCONDIDO-19-Android-v1.9.apk'}
+              manifests = {p: f'CE19-{p}-actualizacion.json' for p in official}
+              expected = {p: {'version':'1.9','compilacion':nc,'plataforma':p.lower()} for p in official}
+              def check_manifest(p):
+                  if manifests[p] not in current:
+                      return False
+                  valid(json.loads(download(manifests[p]).read_text(encoding='utf-8')) == expected[p], 'Manifiesto existente incompatible: ' + p)
+                  return True
+              def check_alias(p):
+                  if alias[p] not in current:
+                      return False
+                  a, original = current[alias[p]], current[official[p]]
+                  valid(digest(a) == digest(original) and a['size'] == original['size'], 'Alias incompatible: ' + p)
+                  return True
+              def check_sums():
+                  if 'SHA256SUMS.txt' not in current:
+                      return False
+                  found = {}
+                  for line in download('SHA256SUMS.txt').read_text(encoding='utf-8').splitlines():
+                      if line.strip():
+                          h, n = line.split(maxsplit=1)
+                          found[n.lstrip('*')] = h.lower()
+                  valid(all(found.get(n) == h for n,h in checksums.items()), 'SHA256SUMS no coincide con los paquetes oficiales.')
+                  return True
+              existing = [check_manifest(p) for p in official] + [check_alias(p) for p in official] + [check_sums()]
+              if all(existing):
+                  print('Compilación ya habilitada y metadatos íntegros:', nc)
+                  raise SystemExit(0)
+              paths = {n:download(n) for n in names}
+              for p, name in official.items():
+                  with zipfile.ZipFile(paths[name]) as outer:
+                      nested = 'CODIGO ESCONDIDO 19/data/flutter_assets/app/app.zip' if p == 'Windows' else 'assets/flutter_assets/app/app.zip'
+                      if p == 'Windows':
+                          for f in ('CODIGO ESCONDIDO 19/CODIGO ESCONDIDO 19.exe','CODIGO ESCONDIDO 19/flutter_windows.dll'):
+                              valid(f in outer.namelist(), 'Falta binario: ' + f)
+                      with zipfile.ZipFile(io.BytesIO(outer.read(nested))) as inner:
+                          valid(json.loads(inner.read('datos/version_nativa.json')) == expected[p], 'Compilación interna incorrecta: ' + p)
+                          candidates = [n for n in inner.namelist() if n.endswith(('actualizacion_service.py','actualizacion_service.pyc'))]
+                          valid(any(b'ProgramadorCodigoEscondido19/ce19' in inner.read(n) for n in candidates), 'Actualizador no apunta al repositorio recuperado: ' + p)
+                  print('Validada compilación interna de', p, nc)
+              with paths[exe].open('rb') as f:
+                  valid(f.read(2) == b'MZ', 'El instalador Windows no es un ejecutable PE.')
+              sdk = pathlib.Path(os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT') or '/usr/local/lib/android/sdk')
+              versions = sorted((sdk/'build-tools').glob('*'), reverse=True)
+              bt = next((d for d in versions if (d/'aapt').is_file() and (d/'apksigner').is_file()), None)
+              valid(bt is not None, 'No se encontraron herramientas de verificación Android.')
+              apk = str(paths[official['Android']])
+              badging = run(str(bt/'aapt'), 'dump', 'badging', apk)
+              valid(re.search(r"package: name='com\.flet\.app_ce_19' versionCode='"+str(nc)+r"'",badging), 'Identidad o número de versión Android incompatible.')
+              signing = run(str(bt/'apksigner'), 'verify', '--print-certs', apk)
+              valid('2b67520c2e70953151b1a74d65dc7623fc5976a53c72d3715519185317c4d433' in signing.lower(), 'Firma Android no coincide con la app instalada.')
+              if not check_sums():
+                  f = root/'SHA256SUMS.txt'
+                  f.write_text(''.join(f'{h}  {n}\n' for n,h in checksums.items()), encoding='utf-8')
+                  upload(f)
+              for p in official:
+                  if not check_alias(p):
+                      f = root/alias[p]
+                      shutil.copyfile(paths[official[p]], f)
+                      upload(f)
+              current = assets()
+              valid(all(check_alias(p) for p in official) and check_sums(), 'No se publicaron correctamente los paquetes compatibles.')
+              for p in official:
+                  if not check_manifest(p):
+                      f = root/manifests[p]
+                      f.write_text(json.dumps(expected[p], ensure_ascii=False)+'\n', encoding='utf-8')
+                      upload(f)
+              current = assets()
+              valid(all(check_manifest(p) and check_alias(p) for p in official), 'Metadatos de actualización incompletos.')
+              for p in official:
+                  print(f'{p}: aviso habilitado para instalaciones con compilación menor a {nc}; paquete oficial {official[p]}; alias idéntico verificado; sha256 {checksums[official[p]]}')
+              print('ACTUALIZACION CE19 HABILITADA:', tag)
+          PY
