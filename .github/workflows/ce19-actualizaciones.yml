@@ -156,6 +156,18 @@ jobs:
                       first = next((r for r in public if not r['draft'] and not r['prerelease'] and any(a['name'] == manifests[p] and a['state'] == 'uploaded' for a in r['assets'])), None)
                       valid(first is not None and first['tag_name'] == tag, 'La publicación detectada por el cliente no es la nueva: ' + p)
                       print('Primera actualización visible para', p, ':', tag)
+                  # Mostrar el estado comprobado sin eliminar las notas del autor.
+                  release = api(f'repos/{repo}/releases/tags/{tag}')
+                  body = release.get('body') or ''
+                  marker = '<!-- CE19_ACTUALIZACION_HABILITADA -->'
+                  if marker not in body:
+                      notice = (marker + '\n## Actualización habilitada\n\n'
+                                + f'La compilación {nc} está disponible para el actualizador de Windows y Android. '
+                                + 'Los manifiestos, paquetes y compatibilidad con clientes anteriores se han verificado en GitHub Actions. '
+                                + 'Este estado sustituye cualquier aviso anterior de descarga exclusivamente manual. '
+                                + 'La instalación en dispositivos reales requiere confirmación y aún debe probarse.\n\n---\n\n')
+                      edited = json.loads(run('gh','api','--method','PATCH',f"repos/{repo}/releases/{release['id']}",'-f','body='+notice+body))
+                      valid(marker in (edited.get('body') or ''), 'No se actualizaron las notas de la publicación.')
               if all(existing):
                   retire_obsolete()
                   print('Compilación ya habilitada y metadatos íntegros:', nc)
