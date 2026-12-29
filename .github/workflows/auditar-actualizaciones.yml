@@ -147,3 +147,65 @@ jobs:
           echo
           echo "=== Assets de Santa Biblia ==="
           gh release view edicion-20261227 --repo CODIGOESCONDIDO19APP/santa-biblia --json tagName,assets --jq '{tag:.tagName,archivos:[.assets[].name]}' || true
+
+      - name: Comprobar inicio CE19 y buscar actualizador en todo el codigo Santa Biblia
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import ast,io,zipfile,types,marshal,importlib.util,re
+          from pathlib import Path
+          def codewalk(c):
+              yield c
+              for x in c.co_consts:
+                  if isinstance(x,types.CodeType):
+                      yield from codewalk(x)
+          with zipfile.ZipFile("ce19.zip") as outer:
+              with zipfile.ZipFile(io.BytesIO(outer.read("CODIGO ESCONDIDO 19/data/flutter_assets/app/app.zip"))) as app:
+                  root=marshal.loads(app.read("router.pyc")[16:])
+                  for c in codewalk(root):
+                      if "_consultar_al_inicio" in c.co_names and c.co_name not in {"<module>","Router"}:
+                          print("CE19: funcion",c.co_name,"llama consulta inicial:", "_consultar_al_inicio" in c.co_names,"run_task:", "run_task" in c.co_names)
+                  root=marshal.loads(app.read("services/actualizacion_service.pyc")[16:])
+                  for c in codewalk(root):
+                      if c.co_name=="<module>":
+                          print("CE19 apunta a cuenta recuperada:",any(isinstance(x,str) and "programadorcodigoescondido19/ce19" in x.lower() for x in c.co_consts))
+                      if c.co_name=="buscar_paquete":
+                          print("CE19 nombre con _nc:", "_nc." in c.co_consts, "manifiesto:", "-actualizacion.json" in c.co_consts)
+          pat = re.compile(r"buscar_paquete|avisar_actualizacion|actualizar_app|instalar_actualizacion|ruta_actualizacion|version_instalada|verificar_actualizacion|comprobar_actualizacion|check_for_updates|check_update|app_update|auto_update|api\.github\.com/repos|/releases/(latest|download)|version_nativa\.json|actualizacion\.json",re.I)
+          with zipfile.ZipFile("santa.apk") as outer:
+              with zipfile.ZipFile(io.BytesIO(outer.read("assets/flutter_assets/app/app.zip"))) as app:
+                  files=[n for n in app.namelist() if n.endswith((".py",".pyc")) and not n.startswith(("site-packages/","packages/","lib/","stdlib/"))]
+                  print("Santa Biblia: cantidad de archivos Python inspeccionados:",len(files))
+                  hits=[]
+                  for n in files:
+                      b=app.read(n)
+                      if n.endswith(".py"):
+                          try:
+                              t=ast.parse(b.decode("utf-8"))
+                              for node in ast.walk(t):
+                                  if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef)):
+                                      if pat.search(node.name): hits.append((n,"funcion",node.name))
+                                  elif isinstance(node,ast.Constant) and isinstance(node.value,str) and pat.search(node.value):
+                                      hits.append((n,"constante relacionada con actualizacion",node.value[:150]))
+                          except (SyntaxError,UnicodeDecodeError):
+                              print("Archivo sin analizar:",n)
+                      elif b[:4]==importlib.util.MAGIC_NUMBER:
+                          for c in codewalk(marshal.loads(b[16:])):
+                              if pat.search(c.co_name): hits.append((n,"funcion",c.co_name))
+                              for x in c.co_consts:
+                                  if isinstance(x,str) and pat.search(x):
+                                      hits.append((n,"constante relacionada con actualizacion",x[:150]))
+                      else:
+                          print("Bytecode sin analizar:",n)
+                  print("Santa Biblia: indicadores especificos de actualizador:",hits[:50])
+                  print("Santa Biblia: archivos de manifiesto:",[n for n in app.namelist() if n.endswith(("version_nativa.json","version_web.json","actualizacion.json"))])
+          PY
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -d "$sdk/build-tools" ]; then
+            tools_dir="$(find "$sdk/build-tools" -maxdepth 1 -mindepth 1 -type d \( -name '35.*' -o -name '36.*' \) | sort -V | tail -n1)"
+            if [ -n "$tools_dir" ]; then
+              echo '=== Identidad del APK de Santa Biblia ==='
+              "$tools_dir/aapt" dump badging santa.apk | grep '^package:'
+            fi
+          fi
