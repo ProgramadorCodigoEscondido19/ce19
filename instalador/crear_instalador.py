@@ -52,8 +52,14 @@ def leer_constante_tema(nombre, predeterminado):
 
 
 VERSION = leer_constante_tema("APP_VERSION", "1.9")
-# Supera los versionCode anteriores (AAAAMMDD) y avanza por minuto.
-BUILD_NUMBER = str(int(time.time() // 60))
+# Número de compilación separado de la versión pública. Segundos desde 2020 UTC.
+# CE19_BUILD_NUMBER permite usar el mismo identificador para Windows y Android.
+ULTIMA_COMPILACION_CONOCIDA = 220683693
+EPOCA_COMPILACION = 1577836800
+_build_number = int(os.environ.get("CE19_BUILD_NUMBER", max(int(time.time()) - EPOCA_COMPILACION, ULTIMA_COMPILACION_CONOCIDA + 1)))
+if not ULTIMA_COMPILACION_CONOCIDA < _build_number <= 2_100_000_000:
+    raise ValueError("CE19_BUILD_NUMBER debe superar la compilación conocida y respetar el límite de Android.")
+BUILD_NUMBER = str(_build_number)
 # Cada componente de la versión de un ejecutable de Windows ocupa 16 bits.
 WINDOWS_BUILD_NUMBER = str(int(BUILD_NUMBER) % 65_536)
 VERSION_NATIVA = VERSION if VERSION.count(".") >= 2 else f"{VERSION}.0"
@@ -647,7 +653,7 @@ def copiar_salida_windows():
             shutil.copy2(elemento, salida)
 
     (ROOT / "Para_compartir").mkdir(exist_ok=True)
-    zip_base = ROOT / "Para_compartir" / f"CODIGO-ESCONDIDO-19-Windows-v{VERSION}"
+    zip_base = ROOT / "Para_compartir" / f"CODIGO-ESCONDIDO-19-Windows-v{VERSION}_nc.{BUILD_NUMBER}"
     zip_path = Path(str(zip_base) + ".zip")
     if zip_path.exists():
         zip_path.unlink()
@@ -1106,7 +1112,7 @@ def copiar_salida_android():
         shutil.copy2(origen, salida_flet)
 
     (ROOT / "Para_compartir").mkdir(exist_ok=True)
-    destino = ROOT / "Para_compartir" / f"CODIGO-ESCONDIDO-19-Android-v{VERSION}.apk"
+    destino = ROOT / "Para_compartir" / f"CODIGO-ESCONDIDO-19-Android-v{VERSION}_nc.{BUILD_NUMBER}.apk"
     if destino.exists():
         destino.unlink()
     shutil.copy2(origen, destino)
