@@ -67,10 +67,17 @@ jobs:
               raise SystemExit(0)
           valid(tag == newest['tag_name'], 'Solo se habilita la mayor compilación pública; se evita una regresión.')
           valid(any(r['tag_name'] == tag for r in releases[:20]), 'La publicación no está en las 20 más recientes.')
+          # Los clientes históricos consultan en el orden de la API y se
+          # detienen en el primer manifiesto. Conservar los manifiestos
+          # obsoletos como archivos históricos evita bloquear una nueva versión.
+          blockers = []
           for r in releases:
               if r['tag_name'] == tag:
                   break
-              valid(not any(a['name'] in ('CE19-Windows-actualizacion.json', 'CE19-Android-actualizacion.json') for a in r['assets']), 'Una publicación anterior a esta en el listado ocultaría esta actualización.')
+              for a in r['assets']:
+                  if a['name'] in ('CE19-Windows-actualizacion.json', 'CE19-Android-actualizacion.json'):
+                      blockers.append((r, a))
+          print('Publicación elegida:', tag, '; avisos históricos que la ocultan:', [(r['tag_name'], a['name']) for r,a in blockers])
           nc = build(tag)
           def assets():
               rel = api(f'repos/{repo}/releases/tags/{tag}')
@@ -124,7 +131,33 @@ jobs:
                   valid(all(found.get(n) == h for n,h in checksums.items()), 'SHA256SUMS no coincide con los paquetes oficiales.')
                   return True
               existing = [check_manifest(p) for p in official] + [check_alias(p) for p in official] + [check_sums()]
+              def retire_obsolete():
+                  # Primero comprobar todos los manifiestos antiguos. No
+                  # retirar nada hasta verificar que el nuevo está completo.
+                  changes = []
+                  for r, a in blockers:
+                      older = r['tag_name']
+                      target = a['name'].replace('-actualizacion.json', '-actualizacion-historica.json')
+                      valid(not any(x['name'] == target for x in r['assets']), 'Ya existe un archivo histórico: ' + older + '/' + target)
+                      with tempfile.TemporaryDirectory() as oldtmp:
+                          subprocess.run(['gh','release','download',older,'--repo',repo,'--pattern',a['name'],'--dir',oldtmp],check=True)
+                          data = (pathlib.Path(oldtmp)/a['name']).read_bytes()
+                      valid(hashlib.sha256(data).hexdigest() == digest(a) and len(data) == a['size'], 'Manifiesto histórico no íntegro.')
+                      m = json.loads(data)
+                      platform = 'windows' if 'Windows' in a['name'] else 'android'
+                      valid(m.get('plataforma') == platform and type(m.get('compilacion')) is int and 0 < m['compilacion'] < nc, 'No se puede retirar un aviso igual o más reciente.')
+                      changes.append((older, a, target))
+                  for older, a, target in changes:
+                      result = json.loads(run('gh','api','--method','PATCH',f"repos/{repo}/releases/assets/{a['id']}",'-f',f'name={target}'))
+                      valid(result.get('name') == target and result.get('digest') == a['digest'], 'No se pudo conservar el manifiesto histórico.')
+                      print('Aviso histórico conservado:', older, target)
+                  public = api(f'repos/{repo}/releases?per_page=20')
+                  for p in official:
+                      first = next((r for r in public if not r['draft'] and not r['prerelease'] and any(a['name'] == manifests[p] and a['state'] == 'uploaded' for a in r['assets'])), None)
+                      valid(first is not None and first['tag_name'] == tag, 'La publicación detectada por el cliente no es la nueva: ' + p)
+                      print('Primera actualización visible para', p, ':', tag)
               if all(existing):
+                  retire_obsolete()
                   print('Compilación ya habilitada y metadatos íntegros:', nc)
                   raise SystemExit(0)
               paths = {n:download(n) for n in names}
@@ -168,6 +201,7 @@ jobs:
                       upload(f)
               current = assets()
               valid(all(check_manifest(p) and check_alias(p) for p in official), 'Metadatos de actualización incompletos.')
+              retire_obsolete()
               for p in official:
                   print(f'{p}: aviso habilitado para instalaciones con compilación menor a {nc}; paquete oficial {official[p]}; alias idéntico verificado; sha256 {checksums[official[p]]}')
               print('ACTUALIZACION CE19 HABILITADA:', tag)
