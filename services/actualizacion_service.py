@@ -57,6 +57,7 @@ def _url_archivo(release, nombre):
 def buscar_paquete(plataforma, compilacion_instalada):
     nombre_manifest = f"CE19-{NOMBRES[plataforma]}-actualizacion.json"
     releases = _leer_json(f"{URL_RELEASES}?per_page=20", 3 * BLOQUE)
+    candidato = None
     for release in releases:
         if release.get("draft") or release.get("prerelease"):
             continue
@@ -68,14 +69,19 @@ def buscar_paquete(plataforma, compilacion_instalada):
         compilacion = manifiesto["compilacion"]
         if (
             manifiesto["plataforma"] != plataforma
-            or not isinstance(compilacion, int)
+            or type(compilacion) is not int
             or not 0 < compilacion <= 2_100_000_000
             or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,3}", version)
         ):
             raise ValueError("La información del paquete publicado no es válida.")
-        if compilacion <= compilacion_instalada:
-            return None
-        nombre = f"CODIGO-ESCONDIDO-19-{NOMBRES[plataforma]}-v{version}.{EXTENSIONES[plataforma]}"
+        if compilacion <= compilacion_instalada or (candidato is not None and compilacion <= candidato.compilacion):
+            continue
+        prefijo = f"CODIGO-ESCONDIDO-19-{NOMBRES[plataforma]}-v{version}"
+        extension = EXTENSIONES[plataforma]
+        nombre = f"{prefijo}_nc.{compilacion}.{extension}"
+        if nombre not in archivos:
+            # Compatibilidad con publicaciones antiguas.
+            nombre = f"{prefijo}.{extension}"
         archivo = archivos.get(nombre)
         if archivo is None:
             raise ValueError("La publicación todavía no incluye el paquete de la app.")
@@ -83,8 +89,8 @@ def buscar_paquete(plataforma, compilacion_instalada):
         tamano = archivo["size"]
         if not re.fullmatch(r"sha256:[0-9a-f]{64}", huella) or not 0 < tamano <= MAXIMO:
             raise ValueError("GitHub no proporciona una verificación válida para el paquete.")
-        return Paquete(compilacion, version, _url_archivo(release, nombre), huella[7:], tamano)
-    return None
+        candidato = Paquete(compilacion, version, _url_archivo(release, nombre), huella[7:], tamano)
+    return candidato
 
 
 def descargar_paquete(paquete, destino):
