@@ -1,0 +1,75 @@
+name: Validar compatibilidad de actualizacion CE19
+on:
+  push:
+    branches: [migracion-ce19-compilaciones-20261229]
+    paths: ['.github/workflows/validar-paquetes-ce19.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  analizar:
+    if: github.repository == 'ProgramadorCodigoEscondido19/ce19'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Comparar paquetes oficiales sin ejecutarlos
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir antes nueva
+          base="https://github.com/ProgramadorCodigoEscondido19/ce19/releases/download"
+          for ext in zip apk; do
+            if [ "$ext" = zip ]; then plataforma=Windows; else plataforma=Android; fi
+            curl -fsSL --retry 2 --max-time 240 "$base/v1.9.1/CODIGO-ESCONDIDO-19-$plataforma-v1.9.1.$ext" -o "antes/app.$ext"
+            curl -fsSL --retry 2 --max-time 240 "$base/v1.9_nc.220683693/CODIGO-ESCONDIDO-19-$plataforma-v1.9_nc.220683693.$ext" -o "nueva/app.$ext"
+          done
+          cat <<'EOF' | sha256sum --check
+          5a5ad9d2ac08e6ce026d66416cbd42e9ccaf794ceaf7a909f8e2763d6192d88b  antes/app.zip
+          b3d6aa907d0f60942ef8f29edbcfb64c9e4fb82491907edb5fac8b63002914b6  antes/app.apk
+          44aad8cdd32fba32a80fb79a89bad72589b4d394b4ee96cc46f014411ce68d4b  nueva/app.zip
+          e7df44f5d471d5931eea131e63f1713b9586f981dce4166cfe8021083db3bfc3  nueva/app.apk
+          EOF
+          python - <<'PY'
+          from zipfile import ZipFile
+          from pathlib import Path
+          from io import BytesIO
+          import json
+          for carpeta in ("antes", "nueva"):
+              for ext in ("zip", "apk"):
+                  print(f"=== {carpeta}/{ext} ===")
+                  with ZipFile(f"{carpeta}/app.{ext}") as paquete:
+                      nombres = paquete.namelist()
+                      if ext == "zip":
+                          esperados = ["CODIGO ESCONDIDO 19/CODIGO ESCONDIDO 19.exe", "CODIGO ESCONDIDO 19/flutter_windows.dll", "CODIGO ESCONDIDO 19/data/flutter_assets/app/app.zip"]
+                          print("Estructura compatible con actualizador Windows:", all(n in nombres for n in esperados))
+                      internos = [n for n in nombres if n.endswith("/app/app.zip")]
+                      print("Archivos app.zip:", internos[:4])
+                      for interno in internos[:1]:
+                          with ZipFile(BytesIO(paquete.read(interno))) as app:
+                              archivos = app.namelist()
+                              versiones = [n for n in archivos if n.endswith("version_nativa.json")]
+                              for vn in versiones:
+                                  data = json.loads(app.read(vn))
+                                  print("Manifiesto nativo:", {k:data.get(k) for k in ("version","compilacion","plataforma")})
+                              if not versiones:
+                                  print("Sin manifiesto nativo")
+                              fuentes = [n for n in archivos if n.endswith(".py") and not n.startswith(("site-packages/","packages/"))]
+                              compiladas = [n for n in archivos if n.endswith(".pyc")]
+                              print("Fuentes Python y bytecode:",len(fuentes),len(compiladas))
+                              print("Archivos clave:",[n for n in archivos if n in ("main.py","main.pyc","services/actualizacion_service.py","services/actualizacion_service.pyc","vistas/biblia.py","vistas/biblia.pyc","ui/tema.py","ui/tema.pyc")])
+                              objetivos = [n for n in archivos if ("actualizacion" in n or "version_nativa" in n) and n.endswith((".py",".pyc",".json"))]
+                              for n in objetivos[:20]:
+                                  datos = app.read(n)
+                                  print(n, "contiene cuenta recuperada:", b"programadorcodigoescondido19" in datos.lower(), "contiene cuenta anterior:", any(c in datos.lower() for c in (b"codigoescondido19app",b"ibanezlunamatias-glitch")))
+          PY
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -d "$sdk/build-tools" ]; then
+            tools_dir="$(find "$sdk/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n1)"
+            for carpeta in antes nueva; do
+              echo "=== Android $carpeta ==="
+              "$tools_dir/aapt" dump badging "$carpeta/app.apk" | grep '^package:'
+              "$tools_dir/apksigner" verify --print-certs "$carpeta/app.apk" | grep -E '^Signer #[0-9]+ certificate SHA-256 digest:'
+            done
+          else
+            echo "Sin herramientas Android; no se puede verificar compatibilidad de firma."
+          fi
