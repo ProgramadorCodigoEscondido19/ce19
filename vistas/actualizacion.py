@@ -108,7 +108,7 @@ class ActualizacionView:
                 self.estado.value = "Tienes la última actualización publicada para tu plataforma."
                 return
             self.estado.value = (
-                f"Actualización disponible · Versión {self.paquete.version} · "
+                f"Actualización disponible · Versión {self.paquete.version} · Compilación {self.paquete.compilacion} · "
                 f"{self.paquete.bytes / 1024**2:.0f} MB"
             )
             self.actualizar.on_click = self._instalar
@@ -176,6 +176,10 @@ class ActualizacionView:
                     controls=[
                         ft.Text("Actualizar app", size=24, weight=ft.FontWeight.BOLD),
                         ft.Text(f"Versión actual: {APP_VERSION}"),
+                        ft.Text(
+                            f"N.º de compilación: {self.instalada.get('compilacion', 'No disponible')}",
+                            visible=not self.page.web,
+                        ),
                         ft.Text(f"No se pudo completar la actualización anterior. {self.incidencia}",
                                 visible=bool(self.incidencia)),
                         self.estado,
