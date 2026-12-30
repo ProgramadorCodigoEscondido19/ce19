@@ -334,9 +334,9 @@ class Router:
         contenido_principal = ft.Container(
             expand=True,
             padding=ft.Padding(
-                left=4 if es_movil else 10,
+                left=4 if es_movil else (20 if barra_superior else 10),
                 top=4 if es_movil or barra_superior else 10,
-                right=4 if es_movil else 12,
+                right=4 if es_movil else (22 if barra_superior else 12),
                 bottom=4 if es_movil else 10,
             ),
             content=ft.Column(
@@ -349,7 +349,7 @@ class Router:
         if barra_superior:
             contenido_responsivo = ft.Column(
                 expand=True,
-                spacing=2,
+                spacing=0,
                 controls=[self._barra_superior(), contenido_principal],
             )
         elif es_movil:
@@ -431,9 +431,9 @@ class Router:
                         content=ft.Container(
                             expand=True,
                             padding=ft.Padding(
-                                left=padding,
-                                top=padding,
-                                right=padding,
+                                left=0 if barra_superior else padding,
+                                top=0 if barra_superior else padding,
+                                right=0 if barra_superior else padding,
                                 bottom=bottom_padding,
                             ),
                             content=contenido_responsivo,
@@ -443,32 +443,86 @@ class Router:
             ),
         )
 
-    def _estilo_boton_menu_superior(self, seleccionado, compacto):
+    def _estilo_boton_menu_superior(self):
         return ft.ButtonStyle(
-            bgcolor=ft.Colors.SECONDARY_CONTAINER if seleccionado else ft.Colors.TRANSPARENT,
-            side=ft.BorderSide(1, PURPURA_IOS if seleccionado else ft.Colors.OUTLINE_VARIANT),
-            shape=ft.RoundedRectangleBorder(radius=6),
-            padding=ft.Padding(left=7 if compacto else 10, top=0, right=7 if compacto else 10, bottom=0),
+            bgcolor=ft.Colors.TRANSPARENT,
+            side=ft.BorderSide(0, ft.Colors.TRANSPARENT),
+            shape=ft.RoundedRectangleBorder(radius=0),
+            padding=0,
+            overlay_color={
+                ft.ControlState.HOVERED: opacidad(0.08, PURPURA_IOS),
+                ft.ControlState.FOCUSED: opacidad(0.15, PURPURA_IOS),
+                ft.ControlState.PRESSED: opacidad(0.18, PURPURA_IOS),
+            },
+            mouse_cursor=ft.MouseCursor.CLICK,
+        )
+
+    def _color_menu_superior(self, seleccionado):
+        if seleccionado:
+            return "#D9BDF8" if self.apariencia.noche else "#7144A6"
+        return ft.Colors.ON_SURFACE_VARIANT
+
+    def _contenido_menu_superior(self, etiqueta, icono, seleccionado, compacto,
+                                  bloqueado=False, desplegable=False):
+        color = self._color_menu_superior(seleccionado)
+        controles = [
+            ft.Icon(
+                ft.Icons.BLOCK if bloqueado else icono,
+                size=16,
+                color=ft.Colors.ERROR if bloqueado else color,
+            ),
+        ]
+        if not compacto:
+            controles.append(ft.Text(
+                etiqueta, size=12, color=color,
+                weight=ft.FontWeight.W_600 if seleccionado else ft.FontWeight.NORMAL,
+                max_lines=1,
+                no_wrap=True,
+            ))
+        if desplegable:
+            controles.append(ft.Icon(ft.Icons.KEYBOARD_ARROW_DOWN, size=16, color=color))
+        return ft.Row(
+            tight=True, spacing=5,
+            alignment=ft.MainAxisAlignment.CENTER,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            controls=controles,
+        )
+
+    def _pestana_menu_superior(self, boton, ancho, seleccionado):
+        # El indicador ocupa el borde inferior de la pestaña, sin recuadros.
+        return ft.Container(
+            width=ancho,
+            content=ft.Column(
+                tight=True, spacing=0,
+                controls=[
+                    boton,
+                    ft.Container(
+                        height=3,
+                        bgcolor=self._color_menu_superior(True) if seleccionado else ft.Colors.TRANSPARENT,
+                    ),
+                ],
+            ),
         )
 
     def _opciones_menu_superior(self, compacto):
+        # 657 px en total + márgenes: todas las etiquetas caben desde 700 px.
+        anchos = {"inicio": 72, "colores": 96, "biblia": 108,
+                  "aro_arcoiris": 86, "tiempo": 79, "calculadora": 65}
         opciones = []
         for ruta in self.orden_navegacion_principal:
             etiqueta, icono = self.meta_rutas[ruta]
             seleccionado = ruta == self.ruta_actual
             bloqueado = not self.puede_acceder(ruta)
-            opciones.append(ft.MenuItemButton(
-                height=32,
-                tooltip=etiqueta,
-                semantic_label=etiqueta,
-                leading=ft.Icon(ft.Icons.BLOCK if bloqueado else icono, size=16,
-                                color=ft.Colors.ERROR if bloqueado else ft.Colors.ON_SURFACE_VARIANT),
-                content=None if compacto else ft.Text(etiqueta, size=12, weight=(
-                    ft.FontWeight.BOLD if seleccionado else ft.FontWeight.NORMAL
-                )),
-                style=self._estilo_boton_menu_superior(seleccionado, compacto),
+            ancho = 48 if compacto else anchos[ruta]
+            boton = ft.TextButton(
+                width=ancho, height=35, tooltip=etiqueta,
+                content=self._contenido_menu_superior(
+                    etiqueta, icono, seleccionado, compacto, bloqueado=bloqueado,
+                ),
+                style=self._estilo_boton_menu_superior(),
                 on_click=lambda e, destino=ruta: self.navegar(destino),
-            ))
+            )
+            opciones.append(self._pestana_menu_superior(boton, ancho, seleccionado))
 
         otras = [
             ("Pizarra", self.meta_rutas["pizarra"][1], lambda e: self.navegar("pizarra")),
@@ -477,46 +531,46 @@ class Router:
             ("Actualizar app", self.meta_rutas["actualizacion"][1], lambda e: self.navegar("actualizacion")),
             ("Vistas", ft.Icons.VISIBILITY_OUTLINED, self.abrir_vistas),
         ]
-        opciones.append(ft.SubmenuButton(
-            height=32,
-            tooltip="Otras funciones",
-            leading=ft.Icon(ft.Icons.MORE_HORIZ, size=16),
-            content=None if compacto else ft.Text("Otras funciones", size=12),
-            trailing=ft.Icon(ft.Icons.KEYBOARD_ARROW_DOWN, size=16),
-            style=self._estilo_boton_menu_superior(
-                self.ruta_actual in {"pizarra", "ajustes", "actualizacion"}, compacto,
+        seleccionado = self.ruta_actual in {"pizarra", "ajustes", "actualizacion"}
+        ancho = 56 if compacto else 151
+        boton = ft.PopupMenuButton(
+            width=ancho, height=35, padding=0, tooltip="Otras funciones",
+            content=self._contenido_menu_superior(
+                "Otras funciones", ft.Icons.MORE_HORIZ, seleccionado, compacto,
+                desplegable=True,
             ),
-            menu_style=ft.MenuStyle(
-                bgcolor=ft.Colors.SURFACE,
-                side=ft.BorderSide(1, ft.Colors.OUTLINE_VARIANT),
-                shape=ft.RoundedRectangleBorder(radius=6),
-            ),
-            controls=[
-                ft.MenuItemButton(
-                    content=ft.Text(etiqueta, size=13), leading=ft.Icon(icono, size=18), on_click=accion,
+            style=self._estilo_boton_menu_superior(),
+            menu_position=ft.PopupMenuPosition.UNDER,
+            bgcolor=ft.Colors.SURFACE,
+            items=[
+                ft.PopupMenuItem(
+                    content=ft.Text(etiqueta, size=13), icon=icono,
+                    on_click=accion,
                 ) for etiqueta, icono, accion in otras
             ],
-        ))
+        )
+        opciones.append(self._pestana_menu_superior(boton, ancho, seleccionado))
         return opciones
 
     def _barra_superior(self):
-        compacto = self._ancho() < 790
-        self._menu_superior = ft.MenuBar(
-            data=compacto,
+        compacto = self._ancho() < 700
+        self._menu_superior = ft.Row(
+            data=compacto, spacing=0,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
             controls=self._opciones_menu_superior(compacto),
-            style=ft.MenuStyle(
-                bgcolor=ft.Colors.SURFACE,
-                side=ft.BorderSide(1, ft.Colors.OUTLINE_VARIANT),
-                shape=ft.RoundedRectangleBorder(radius=6),
-                padding=4,
-                elevation=0,
-            ),
         )
-        return ft.Row(scroll=ft.ScrollMode.AUTO, controls=[self._menu_superior])
+        return ft.Container(
+            bgcolor="#211B27" if self.apariencia.noche else BLANCO,
+            padding=ft.Padding(left=10, top=0, right=10, bottom=0),
+            border=ft.Border.only(bottom=ft.BorderSide(
+                1, "#39303F" if self.apariencia.noche else "#E9E4EF",
+            )),
+            content=self._menu_superior,
+        )
 
     def actualizar_barra_superior(self):
         menu = self._menu_superior
-        compacto = self._ancho() < 790
+        compacto = self._ancho() < 700
         if menu is not None and menu.data != compacto:
             menu.controls = self._opciones_menu_superior(compacto)
             menu.data = compacto
